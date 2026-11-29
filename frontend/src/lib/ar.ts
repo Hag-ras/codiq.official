@@ -261,4 +261,12 @@ export const ar: Record<string, string> = {
   "They log in and see a yellow box on their home page asking to accept you. Nothing is shared until they do.": "بيسجّل دخول ويشوف مربع أصفر في صفحته بيطلب منه يوافق عليك. مفيش حاجة بتتشارك قبل ما يوافق.",
   "Follow your child's learning in 3 steps": "تابع تعلّم ابنك في ٣ خطوات",
   "Once linked you can see their progress, scores, attendance and certificates, buy packages for them, and get a weekly summary by email.": "بعد الربط تقدر تشوف مستواه ودرجاته وحضوره وشهاداته، وتشتري له باقات، وتوصلك ملخص أسبوعي على الإيميل.",
+
+  // Complete-profile step after sign-up
+  'Complete your profile': 'كمّل بياناتك',
+  'Welcome, {name}! A few details so we can set up the right classes for you.': 'أهلًا يا {name}! شوية بيانات عشان نجهّزلك الحصص المناسبة.',
+  'Choose a track': 'اختار المسار',
+  "We couldn't find a Codiq account for that Google email. Continue with Google below to create one.": 'مش لاقيين حساب كوديك بإيميل جوجل ده. كمّل بجوجل تحت عشان تعمل حساب.',
+  'Loading…': 'جارٍ التحميل…',
+  'Saving…': 'جارٍ الحفظ…',
 };

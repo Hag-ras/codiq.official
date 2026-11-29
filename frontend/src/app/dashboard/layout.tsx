@@ -7,6 +7,7 @@ import type { Me } from '@/lib/types';
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const me = await serverApi<Me>('/auth/me');
   if (!me) redirect('/login?next=/dashboard');
+  if (!me.profileComplete) redirect('/complete-profile');
   return (
     <div data-track={me.role === 'STUDENT' ? me.track ?? undefined : undefined} className="min-h-dvh md:grid md:grid-cols-[240px_1fr]">
       <DashboardNav me={me} />

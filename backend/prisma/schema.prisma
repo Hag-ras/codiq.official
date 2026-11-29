@@ -88,6 +88,8 @@ model User {
   /// When they accepted the Terms and Privacy Policy (and which version)
   termsAcceptedAt   DateTime?
   termsVersion      String?
+  /// Set once they chose student/parent, track and mobile. Null right after sign-up, so the app asks for them first.
+  profileCompletedAt DateTime?
   /// Set when a parent/guardian linked to this student account confirmed they are the legal guardian
   guardianConsentAt DateTime?
   /// Class reminders, renewal reminders, grade and progress emails. Users can turn this off in their profile.

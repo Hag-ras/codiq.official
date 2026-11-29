@@ -8,7 +8,7 @@ import { createHash, randomBytes } from 'crypto';
 import { MailService, PrismaService } from '../common/infra.module';
 import { asLang, resetPasswordMail, welcomeMail } from '../common/mail-templates';
 import { avatarSrc } from '../common/avatar';
-import { GoogleDto, LoginDto, RegisterDto } from './dto';
+import { CompleteProfileDto, GoogleDto, LoginDto, RegisterDto } from './dto';
 
 /** Bump when the Terms or Privacy Policy change in a way users must accept again. Shown on the legal pages too. */
 export const TERMS_VERSION = '2026-10-30';
@@ -28,6 +28,8 @@ export class AuthService {
     const email = dto.email.toLowerCase();
     if (await this.prisma.user.findUnique({ where: { email } })) throw new ConflictException('An account with this email already exists');
     const isParent = dto.accountType === 'PARENT';
+    // Complete only when everything the profile step asks for came with the sign-up (the mobile app sends it all)
+    const complete = !!dto.accountType && !!dto.phone && (isParent || !!dto.track);
     const user = await this.prisma.user.create({
       data: {
         email,
@@ -35,6 +37,7 @@ export class AuthService {
         phone: dto.phone,
         role: isParent ? Role.PARENT : Role.STUDENT,
         track: isParent ? null : dto.track,
+        profileCompletedAt: complete ? new Date() : null,
         passwordHash: await argon2.hash(dto.password),
         termsAcceptedAt: new Date(),
         termsVersion: TERMS_VERSION,
@@ -74,9 +77,7 @@ export class AuthService {
       if (!user.googleId) user = await this.prisma.user.update({ where: { id: user.id }, data: { googleId: payload.sub, avatarUrl: payload.picture } });
       return { needsProfile: false as const, ...(await this.issue(user)) };
     }
-    if (!dto.accountType) return { needsProfile: true as const, name: payload.name ?? '', email };
-    if (dto.acceptTerms !== true) throw new BadRequestException('Please accept the Terms and Privacy Policy to create an account');
-
+    // New Google account: create it now; student/parent, track, mobile and (if not ticked yet) the Terms are asked next
     const isParent = dto.accountType === 'PARENT';
     user = await this.prisma.user.create({
       data: {
@@ -88,8 +89,9 @@ export class AuthService {
         track: isParent ? null : dto.track,
         // Google-only accounts get an unusable random password; they can set one via "Forgot password"
         passwordHash: await argon2.hash(randomBytes(32).toString('hex')),
-        termsAcceptedAt: new Date(),
-        termsVersion: TERMS_VERSION,
+        termsAcceptedAt: dto.acceptTerms === true ? new Date() : null,
+        termsVersion: dto.acceptTerms === true ? TERMS_VERSION : null,
+        profileCompletedAt: null,
         language: asLang(dto.language),
       },
     });
@@ -145,10 +147,33 @@ export class AuthService {
   async me(id: string) {
     const u = await this.prisma.user.findUniqueOrThrow({
       where: { id },
-      select: { id: true, email: true, name: true, phone: true, role: true, track: true, avatarKey: true, avatarUrl: true, children: { select: { id: true, name: true, track: true } } },
+      select: { id: true, email: true, name: true, phone: true, role: true, track: true, avatarKey: true, avatarUrl: true, profileCompletedAt: true, termsAcceptedAt: true, children: { select: { id: true, name: true, track: true } } },
     });
-    const { avatarKey, avatarUrl, ...rest } = u;
-    return { ...rest, avatar: avatarSrc({ id, avatarKey, avatarUrl }) };
+    const { avatarKey, avatarUrl, profileCompletedAt, termsAcceptedAt, ...rest } = u;
+    // Staff accounts are made by an admin and never go through the profile step
+    const staff = u.role === Role.ADMIN || u.role === Role.INSTRUCTOR;
+    return { ...rest, avatar: avatarSrc({ id, avatarKey, avatarUrl }), profileComplete: staff || !!profileCompletedAt, needsTerms: !termsAcceptedAt };
+  }
+
+  /** The step after sign-up. Only allowed once: after that, role and track change through support/admin. */
+  async completeProfile(id: string, dto: CompleteProfileDto) {
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id } });
+    if (user.profileCompletedAt) throw new BadRequestException('Your profile is already complete');
+    if (user.role !== Role.STUDENT && user.role !== Role.PARENT) throw new BadRequestException('This account does not need this step');
+    if (!user.termsAcceptedAt && dto.acceptTerms !== true) throw new BadRequestException('Please accept the Terms and Privacy Policy to continue');
+    const isParent = dto.accountType === 'PARENT';
+    const updated = await this.prisma.user.update({
+      where: { id },
+      data: {
+        role: isParent ? Role.PARENT : Role.STUDENT,
+        track: isParent ? null : dto.track,
+        phone: dto.phone,
+        profileCompletedAt: new Date(),
+        ...(user.termsAcceptedAt ? {} : { termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION }),
+      },
+    });
+    // The role is inside the access token, so hand out fresh tokens
+    return this.issue(updated);
   }
 
   private async issue(user: User) {

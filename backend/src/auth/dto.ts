@@ -8,7 +8,8 @@ export class RegisterDto {
   @IsEmail() email!: string;
   @IsString() @MinLength(8) password!: string;
   @IsOptional() @Matches(EG_MOBILE, { message: 'Enter an Egyptian mobile number like 01012345678' }) phone?: string;
-  @IsIn(['STUDENT', 'PARENT']) accountType!: 'STUDENT' | 'PARENT';
+  /** Optional: the web asks for it after sign-up (complete-profile). The mobile app may still send it here. */
+  @IsOptional() @IsIn(['STUDENT', 'PARENT']) accountType?: 'STUDENT' | 'PARENT';
   @ValidateIf((o) => o.accountType === 'STUDENT') @IsEnum(Track) track?: Track;
   /** Must be true: the Terms and Privacy Policy were accepted (for under-18 students, with a parent's permission) */
   @Equals(true, { message: 'Please accept the Terms and Privacy Policy to create an account' }) acceptTerms!: boolean;
@@ -39,4 +40,13 @@ export class GoogleDto {
   /** Needed only when the account is created */
   @IsOptional() acceptTerms?: boolean;
   @IsOptional() @IsIn(['en', 'ar']) language?: 'en' | 'ar';
+}
+
+/** The step right after sign-up: who they are, their track and a mobile number. */
+export class CompleteProfileDto {
+  @IsIn(['STUDENT', 'PARENT']) accountType!: 'STUDENT' | 'PARENT';
+  @ValidateIf((o) => o.accountType === 'STUDENT') @IsEnum(Track) track?: Track;
+  @Matches(EG_MOBILE, { message: 'Enter an Egyptian mobile number like 01012345678' }) phone!: string;
+  /** Required when they have not accepted the Terms yet (Google sign-up without ticking the box) */
+  @IsOptional() acceptTerms?: boolean;
 }

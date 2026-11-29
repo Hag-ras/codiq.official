@@ -7,6 +7,9 @@ export type PayStatus = 'PENDING' | 'AWAITING_REVIEW' | 'PAID' | 'FAILED' | 'REF
 export interface Me {
   id: string; name: string; email: string; phone?: string | null; role: Role; track: Track | null; avatar: string | null;
   children: { id: string; name: string; track: Track | null }[];
+  /** False right after sign-up, until they chose student/parent, track and mobile */
+  profileComplete: boolean;
+  needsTerms: boolean;
 }
 
 export interface Package {

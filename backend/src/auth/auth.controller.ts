@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common'
 import { Throttle } from '@nestjs/throttler';
 import type { CookieOptions, Request, Response } from 'express';
 import { AuthService } from './auth.service';
-import { ForgotPasswordDto, GoogleDto, LoginDto, RegisterDto, ResetPasswordDto } from './dto';
+import { CompleteProfileDto, ForgotPasswordDto, GoogleDto, LoginDto, RegisterDto, ResetPasswordDto } from './dto';
 import { AuthUser, CurrentUser, Public } from '../common/decorators';
 
 const base = (): CookieOptions => ({ httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/' });
@@ -75,6 +75,13 @@ export class AuthController {
   async reset(@Body() dto: ResetPasswordDto) {
     await this.auth.resetPassword(dto.token, dto.password);
     return { ok: true };
+  }
+
+  @Post('complete-profile') @HttpCode(200)
+  async completeProfile(@CurrentUser() user: AuthUser, @Body() dto: CompleteProfileDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const r = await this.auth.completeProfile(user.id, dto);
+    setAuthCookies(res, r);
+    return isMobile(req) ? mobileBody(r) : r.user;
   }
 
   @Get('me')
