@@ -84,6 +84,9 @@ export const ar: Record<string, string> = {
 
   // Profile
   'Profile picture': 'صورة الملف الشخصي', 'JPEG, PNG or WebP. We crop it to a circle from the middle of the image.': 'JPEG أو PNG أو WebP. بنقصّها على شكل دائرة من منتصف الصورة.',
+  'Files can be up to 20 MB': 'أقصى حجم للملف 20 ميجا', 'Remove file': 'شيل الملف', 'Attach an image or document': 'ابعت صورة أو ملف',
+  'File removed by an admin': 'الملف اتشال من الإدارة', 'Checking file…': 'جاري فحص الملف…', 'Hidden: flagged by the check': 'مخفي: الفحص لقى فيه مشكلة',
+  'Waiting for an admin to review': 'مستني مراجعة الإدارة', 'Not available': 'مش متاح',
   'Uploading…': 'جاري الرفع…', 'Change picture': 'غيّر الصورة', 'Upload picture': 'ارفع صورة', 'Remove': 'إزالة', 'Saved': 'اتحفظ', 'Your details': 'بياناتك',
   "Your email can't be changed here": 'مش ممكن تغيّر الإيميل من هنا', 'Mobile': 'الموبايل', 'Save changes': 'حفظ التغييرات',
   'Password changed. You will be asked to log in again.': 'اتغيّرت كلمة المرور. هيطلب منك تسجيل الدخول تاني.', 'Change password': 'تغيير كلمة المرور',

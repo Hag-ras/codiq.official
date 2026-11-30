@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
-import { chatSocket, send, type ChatMessage, type ThreadSummary } from '@/lib/chat';
+import { chatSocket, replaceMessage, send, type ChatMessage, type ThreadSummary } from '@/lib/chat';
 import { ChatBox } from '@/components/chat-box';
 import { TeamSettings } from '@/components/team-settings';
 import { Avatar } from '@/components/avatar';
@@ -49,13 +49,14 @@ export default function InboxPage() {
       setTypingId(userId); clearTimeout(typingTimer.current); typingTimer.current = setTimeout(() => setTypingId(null), 3000);
     };
     const onCleared = ({ threadId }: { threadId: string }) => { if (threadId === activeRef.current) setMessages([]); };
+    const onUpdate = ({ threadId, message }: { threadId: string; message: ChatMessage }) => { if (threadId === activeRef.current) setMessages((cur) => replaceMessage(cur, message)); };
     const onRemoved = ({ threadId }: { threadId: string }) => {
       setThreads((cur) => cur.filter((x) => x.id !== threadId));
       if (threadId === activeRef.current) { setActiveId(null); setMessages([]); }
     };
     const onConnect = () => { void loadList(); if (activeRef.current) void open(activeRef.current); };
-    s.on('chat:thread', onThread); s.on('chat:message', onMessage); s.on('chat:typing', onTyping); s.on('connect', onConnect); s.on('chat:cleared', onCleared); s.on('chat:removed', onRemoved);
-    return () => { s.off('chat:thread', onThread); s.off('chat:message', onMessage); s.off('chat:typing', onTyping); s.off('connect', onConnect); s.off('chat:cleared', onCleared); s.off('chat:removed', onRemoved); clearTimeout(typingTimer.current); };
+    s.on('chat:thread', onThread); s.on('chat:message', onMessage); s.on('chat:typing', onTyping); s.on('connect', onConnect); s.on('chat:cleared', onCleared); s.on('chat:removed', onRemoved); s.on('chat:update', onUpdate);
+    return () => { s.off('chat:thread', onThread); s.off('chat:message', onMessage); s.off('chat:typing', onTyping); s.off('connect', onConnect); s.off('chat:cleared', onCleared); s.off('chat:removed', onRemoved); s.off('chat:update', onUpdate); clearTimeout(typingTimer.current); };
   }, [loadList, open]);
 
   // Search everyone with an account (debounced); empty box shows the conversations again
@@ -187,7 +188,7 @@ export default function InboxPage() {
             </div>
             {settings && active.team ? (
               <TeamSettings key={active.id} group={active} meId={me?.id} onClose={() => setSettings(false)} onSaved={(t) => setThreads((cur) => cur.map((x) => (x.id === t.id ? t : x)))} />
-            ) : <ChatBox messages={messages} typing={typingId === active.user.id} mine={(m) => (active.team ? m.senderId === me?.id : m.fromStaff)} onSend={(body) => send('chat:reply', { threadId: active.id, body })} placeholder={active.team ? `Message ${active.user.name}` : `Reply to ${active.user.name}`} />}
+            ) : <ChatBox messages={messages} typing={typingId === active.user.id} mine={(m) => (active.team ? m.senderId === me?.id : m.fromStaff)} allowFiles staffView onSend={(body, file) => send('chat:reply', { threadId: active.id, body, file })} placeholder={active.team ? `Message ${active.user.name}` : `Reply to ${active.user.name}`} />}
           </Card>
         ) : <div className="max-md:hidden"><Empty>Pick a conversation to read and reply.</Empty></div>}
       </div>

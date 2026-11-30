@@ -1,19 +1,28 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { chatSocket, send, timeLabel, type ChatMessage } from '@/lib/chat';
+import { chatSocket, send, timeLabel, type ChatFile, type ChatMessage } from '@/lib/chat';
+import { uploadFile } from '@/lib/api';
 import { Button, cx } from './ui';
 import { Avatar } from './avatar';
 import { useT } from '@/components/i18n-provider';
 
 /** The message list and the composer. Callers own the messages; this only renders and sends. */
-export function ChatBox({ messages, mine, onSend, typing, disabled, placeholder }: {
-  messages: ChatMessage[]; mine: (m: ChatMessage) => boolean; onSend: (body: string) => Promise<unknown>; typing?: boolean; disabled?: boolean; placeholder?: string;
+type Sent = { key: string; name: string };
+const ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain,.doc,.docx,.xls,.xlsx,.ppt,.pptx';
+const MAX_FILE = 20 * 1024 * 1024;
+
+export function ChatBox({ messages, mine, onSend, typing, disabled, placeholder, allowFiles, staffView }: {
+  messages: ChatMessage[]; mine: (m: ChatMessage) => boolean; onSend: (body: string, file?: Sent) => Promise<unknown>; typing?: boolean; disabled?: boolean; placeholder?: string;
+  /** Show the attach button (only for people who are logged in) */ allowFiles?: boolean;
+  /** Admins and assistants see files that are still being checked or were flagged */ staffView?: boolean;
 }) {
   const t = useT();
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [online, setOnline] = useState(true);
+  const [file, setFile] = useState<File | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const lastTyping = useRef(0);
 
@@ -28,9 +37,18 @@ export function ChatBox({ messages, mine, onSend, typing, disabled, placeholder 
 
   const submit = async () => {
     const body = text.trim();
-    if (!body || busy) return;
+    if ((!body && !file) || busy) return;
     setBusy(true); setError('');
-    try { await onSend(body); setText(''); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+    try {
+      const sent = file ? { key: (await uploadFile(file, 'chat')).key, name: file.name } : undefined;
+      await onSend(body, sent); setText(''); setFile(null);
+    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  };
+  const pick = (f?: File) => {
+    if (fileInput.current) fileInput.current.value = '';
+    if (!f) return;
+    if (f.size > MAX_FILE) { setError(t('Files can be up to 20 MB')); return; }
+    setError(''); setFile(f);
   };
 
   return (
@@ -49,7 +67,8 @@ export function ChatBox({ messages, mine, onSend, typing, disabled, placeholder 
               <div className={cx('flex min-w-0 flex-col', own && 'items-end')}>
                 {head && <span className="mb-0.5 px-1 text-xs font-semibold text-muted">{name}</span>}
                 <div className={cx('rounded-2xl px-3.5 py-2 text-[15px] animate-msg', own ? 'bg-ink text-paper' : 'bg-paper')}>
-                  <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.body}</p>
+                  {m.file && <FileView file={m.file} visible={m.file.check === 'SAFE' || own || !!staffView} own={own} />}
+                  {m.body && <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.body}</p>}
                   <p className={cx('mt-0.5 text-[11px]', own ? 'text-[#b4b2ac]' : 'text-muted')}>{timeLabel(m.createdAt)}</p>
                 </div>
               </div>
@@ -60,7 +79,19 @@ export function ChatBox({ messages, mine, onSend, typing, disabled, placeholder 
         <div ref={end} />
       </div>
       {error && <p className="mx-4 mb-2 rounded-lg bg-[#f7e1df] px-3 py-2 text-sm text-danger">{error}</p>}
+      {file && (
+        <div className="mx-3 mb-2 flex items-center gap-2 rounded-lg border border-line bg-paper px-3 py-2 text-sm">
+          <span aria-hidden>📎</span><span className="min-w-0 flex-1 truncate">{file.name}</span><span className="text-muted">{sizeLabel(file.size)}</span>
+          <button type="button" onClick={() => setFile(null)} aria-label={t('Remove file')} className="px-1 text-lg leading-none text-muted hover:text-ink">×</button>
+        </div>
+      )}
       <form className="flex gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+        {allowFiles && (<>
+          <input ref={fileInput} type="file" accept={ACCEPT} className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
+          <Button type="button" variant="ghost" className="px-2.5" disabled={busy || disabled} onClick={() => fileInput.current?.click()} aria-label={t('Attach an image or document')} title={t('Attach an image or document')}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5" /></svg>
+          </Button>
+        </>)}
         <textarea
           rows={1} value={text} maxLength={2000} disabled={disabled} placeholder={placeholder ?? t('Write a message')} aria-label={t('Message')}
           className="min-h-11 flex-1 resize-none rounded-[10px] border border-line bg-white px-3 py-2.5 text-[15px] outline-none focus:border-ink"
@@ -70,8 +101,34 @@ export function ChatBox({ messages, mine, onSend, typing, disabled, placeholder 
           }}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit(); } }}
         />
-        <Button type="submit" disabled={busy || disabled || !text.trim()}>{t('Send')}</Button>
+        <Button type="submit" disabled={busy || disabled || (!text.trim() && !file)}>{busy && file ? t('Sending…') : t('Send')}</Button>
       </form>
+    </div>
+  );
+}
+
+const sizeLabel = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+
+/** A file in a message. Until it passes the check, other students see only its name. */
+function FileView({ file, visible, own }: { file: ChatFile; visible: boolean; own: boolean }) {
+  const t = useT();
+  if (file.check === 'REMOVED') return <p className="mb-1 text-sm italic opacity-80">{t('File removed by an admin')}</p>;
+  const status = file.check === 'PENDING' ? t('Checking file…') : file.check === 'FLAGGED' ? `⚠ ${t('Hidden: flagged by the check')}` : file.check === 'REVIEW' ? t('Waiting for an admin to review') : null;
+  if (!visible || !file.url) return <p className="mb-1 text-sm opacity-80">📎 {file.name} · {status ?? t('Not available')}</p>;
+  const isImage = file.type.startsWith('image/');
+  return (
+    <div className="mb-1">
+      {isImage ? (
+        <a href={file.url} target="_blank" rel="noreferrer" className="block">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={file.url} alt={file.name} className={cx('max-h-60 max-w-full rounded-lg', file.check === 'FLAGGED' && 'blur-md hover:blur-none')} />
+        </a>
+      ) : (
+        <a href={file.url} target="_blank" rel="noreferrer" className={cx('flex items-center gap-2 rounded-lg border px-3 py-2 text-sm underline-offset-2 hover:underline', own ? 'border-white/30' : 'border-line bg-white')}>
+          <span aria-hidden>📄</span><span className="min-w-0 truncate">{file.name}</span><span className="shrink-0 opacity-70">{sizeLabel(file.size)}</span>
+        </a>
+      )}
+      {status && <p className={cx('mt-1 text-xs', file.check === 'FLAGGED' ? 'font-semibold text-danger' : 'opacity-80')} title={file.note ?? undefined}>{status}{file.note && file.check !== 'PENDING' ? `: ${file.note}` : ''}</p>}
     </div>
   );
 }

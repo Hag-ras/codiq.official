@@ -18,7 +18,9 @@ class GradeDto {
 class AttemptDto {
   @IsArray() @IsInt({ each: true }) answers!: number[];
 }
-const PURPOSES = ['material', 'recording', 'submission', 'receipt', 'avatar'] as const;
+const PURPOSES = ['material', 'recording', 'submission', 'receipt', 'avatar', 'chat'] as const;
+/** Files people can send in the chat. Images and PDFs are checked automatically; other documents go to an admin. */
+export const CHAT_TYPES = /^(image\/(jpeg|png|webp|gif)|application\/pdf|text\/plain|application\/msword|application\/vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|spreadsheetml\.sheet|presentationml\.presentation)|application\/vnd\.ms-(excel|powerpoint))$/;
 class PresignDto {
   @IsIn(PURPOSES) purpose!: (typeof PURPOSES)[number];
   @IsString() fileName!: string;
@@ -35,6 +37,7 @@ class LearningController {
     if ((dto.purpose === 'material' || dto.purpose === 'recording') && !this.access.isStaff(u)) throw new ForbiddenException();
     if (dto.purpose === 'submission' && u.role !== Role.STUDENT) throw new ForbiddenException();
     if (dto.purpose === 'avatar' && !/^image\/(jpeg|png|webp)$/.test(dto.contentType)) throw new BadRequestException('Profile pictures must be JPEG, PNG or WebP');
+    if (dto.purpose === 'chat' && !CHAT_TYPES.test(dto.contentType)) throw new BadRequestException('You can send images (JPEG, PNG, WebP, GIF), PDF, Word, Excel, PowerPoint or text files');
     const safe = dto.fileName.replace(/[^\w.\-]+/g, '_').slice(-80);
     const key = `${dto.purpose}/${u.id}/${randomUUID()}-${safe}`;
     return { key, url: await this.storage.uploadUrl(key, dto.contentType) };

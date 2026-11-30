@@ -2,7 +2,11 @@
 import { io, type Socket } from 'socket.io-client';
 import { api, AUTH_CHANGED } from './api';
 
-export type ChatMessage = { id: string; threadId: string; senderId: string; fromStaff: boolean; body: string; createdAt: string; sender?: { name: string; avatar: string | null } };
+export type FileCheck = 'PENDING' | 'SAFE' | 'FLAGGED' | 'REVIEW' | 'REMOVED';
+export type ChatFile = { name: string; type: string; size: number; check: FileCheck; note: string | null; url: string | null };
+export type ChatMessage = { id: string; threadId: string; senderId: string; fromStaff: boolean; body: string; createdAt: string; sender?: { name: string; avatar: string | null }; file?: ChatFile | null };
+/** Replaces a message that changed (its file was checked, approved or removed). */
+export const replaceMessage = (cur: ChatMessage[], m: ChatMessage) => cur.map((x) => (x.id === m.id ? m : x));
 export type ThreadSummary = {
   id: string; team?: boolean; memberIds?: string[]; status: 'OPEN' | 'RESOLVED'; lastMessageAt: string; unreadForStaff: number; unreadForUser: number;
   user: { id: string; name: string; email: string; phone: string | null; role: string; avatar: string | null }; // role is "visitor" for people who are not logged in, "team" for a staff group chat

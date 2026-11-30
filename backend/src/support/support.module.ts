@@ -10,6 +10,9 @@ import { PrismaService, StorageService } from '../common/infra.module';
 import type { Response } from 'express';
 import { AuthUser, CurrentUser, Public, Roles } from '../common/decorators';
 import { avatarSrc } from '../common/avatar';
+import { CHAT_TYPES } from '../learning/learning.module';
+import { FileCheckService } from './file-check';
+import type { FileCheck } from '@prisma/client';
 
 const MAX_BODY = 2000;
 const STAFF_ROOM = 'staff';
@@ -22,14 +25,20 @@ const isStaff = (r: Role) => r === Role.ADMIN || r === Role.ASSISTANT;
 const userSelect = { id: true, name: true, email: true, phone: true, role: true, avatarKey: true, avatarUrl: true } as const;
 const shapeUser = ({ avatarKey, avatarUrl, ...u }: { id: string; name: string; email: string; phone: string | null; role: Role; avatarKey: string | null; avatarUrl: string | null }) => ({ ...u, avatar: avatarSrc({ id: u.id, avatarKey, avatarUrl }) });
 
-type Msg = { id: string; threadId: string; senderId: string; fromStaff: boolean; body: string; createdAt: Date };
+type Msg = { id: string; threadId: string; senderId: string; fromStaff: boolean; body: string; createdAt: Date; fileKey?: string | null; fileName?: string | null; fileType?: string | null; fileSize?: number | null; fileCheck?: FileCheck | null; fileCheckNote?: string | null };
+/** What clients get about a message's file. The storage key never leaves the server; the file is opened through /support/files/:id, which checks access. */
+const shapeMsg = ({ fileKey, fileName, fileType, fileSize, fileCheck, fileCheckNote, ...m }: Msg & Record<string, unknown>) => ({
+  id: m.id, threadId: m.threadId, senderId: m.senderId, fromStaff: m.fromStaff, body: m.body, createdAt: m.createdAt,
+  file: fileCheck ? { name: fileName ?? 'file', type: fileType ?? '', size: fileSize ?? 0, check: fileCheck, note: fileCheckNote ?? null, url: fileKey ? `/api/support/files/${m.id}` : null } : null,
+});
+type ChatFile = { key: string; name: string; type: string; size: number };
 /** Adds the sender's name and picture to each message. Guests' messages use the thread id as senderId, so they get the guest's name. */
 async function withSenders(prisma: PrismaService, msgs: Msg[]) {
   const ids = [...new Set(msgs.map((m) => m.senderId))];
   const users = new Map((await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, avatarKey: true, avatarUrl: true } })).map((u) => [u.id, { name: u.name, avatar: avatarSrc(u) }]));
   const guestIds = ids.filter((id) => !users.has(id));
   const guests = new Map(guestIds.length ? (await prisma.supportThread.findMany({ where: { id: { in: guestIds } }, select: { id: true, guestName: true } })).map((t) => [t.id, { name: t.guestName ?? 'Visitor', avatar: null as string | null }]) : []);
-  return msgs.map((m) => ({ ...m, sender: users.get(m.senderId) ?? guests.get(m.senderId) ?? { name: m.fromStaff ? 'Codiq team' : 'Visitor', avatar: null } }));
+  return msgs.map((m) => ({ ...shapeMsg(m), sender: users.get(m.senderId) ?? guests.get(m.senderId) ?? { name: m.fromStaff ? 'Codiq team' : 'Visitor', avatar: null } }));
 }
 
 type ChatUser = { id: string; role: Role; name: string };
@@ -53,7 +62,7 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
   private log = new Logger('SupportChat');
   private timer?: NodeJS.Timeout;
   private guestStarts = new Map<string, number[]>();
-  constructor(private prisma: PrismaService, private jwt: JwtService, private config: ConfigService) {}
+  constructor(private prisma: PrismaService, private jwt: JwtService, private config: ConfigService, private storage: StorageService, private checker: FileCheckService) {}
 
   onModuleDestroy() { clearInterval(this.timer); }
 
@@ -119,12 +128,14 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
         await this.post(thread.id, thread.id, false, body);
         return { guestKey };
       });
-      on('chat:send', async (d: { body?: string }) => {
+      on('chat:send', async (d: { body?: string; file?: unknown }) => {
         if (me && isStaff(me.role)) throw new ChatError('Staff reply to a conversation instead');
-        const body = this.cleanBody(d.body);
+        const file = me ? await this.cleanFile(d.file, me.id) : null;
+        if (!me && d.file) throw new ChatError('Log in to send files');
+        const body = this.cleanBody(d.body, !!file);
         if (me) {
           const thread = (await this.prisma.supportThread.findFirst({ where: { userId: me.id, status: 'OPEN' } })) ?? (await this.prisma.supportThread.create({ data: { userId: me.id } }));
-          return void (await this.post(thread.id, me.id, false, body));
+          return void (await this.post(thread.id, me.id, false, body, false, file));
         }
         const gid = socket.data.guest?.threadId as string | undefined;
         if (!gid) throw new ChatError('Start the conversation first');
@@ -132,15 +143,16 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
         await this.prisma.supportThread.update({ where: { id: gid }, data: { status: 'OPEN' } });
         await this.post(gid, gid, false, body);
       });
-      on('chat:reply', async (d: { threadId?: string; body?: string }) => {
+      on('chat:reply', async (d: { threadId?: string; body?: string; file?: unknown }) => {
         if (!me) throw new ChatError('Not allowed');
         await this.assertStaff(me.id);
         const thread = await this.prisma.supportThread.findUnique({ where: { id: String(d.threadId) } });
         if (!thread) throw new ChatError('Conversation not found');
         if (thread.isTeam && me.role !== Role.ADMIN && !thread.memberIds.includes(me.id)) throw new ChatError('You are not in this group');
-        const body = this.cleanBody(d.body);
+        const file = await this.cleanFile(d.file, me.id);
+        const body = this.cleanBody(d.body, !!file);
         if (thread.status === 'RESOLVED') await this.prisma.supportThread.update({ where: { id: thread.id }, data: { status: 'OPEN' } });
-        await this.post(thread.id, me.id, true, body, thread.isTeam);
+        await this.post(thread.id, me.id, true, body, thread.isTeam, file);
       });
       on('chat:read', async (d: { threadId?: string }) => {
         if (me && isStaff(me.role)) {
@@ -183,11 +195,39 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
     this.timer.unref();
   }
 
-  private cleanBody(raw: unknown) {
+  private cleanBody(raw: unknown, hasFile = false) {
     const body = typeof raw === 'string' ? raw.trim() : '';
+    if (!body && hasFile) return '';
     if (!body) throw new ChatError('Write a message first');
     if (body.length > MAX_BODY) throw new ChatError(`Messages can be up to ${MAX_BODY} characters`);
     return body;
+  }
+
+  /** A file the sender uploaded themselves (purpose "chat"), of an allowed type and size. */
+  private async cleanFile(raw: unknown, uploaderId: string): Promise<ChatFile | null> {
+    if (raw == null) return null;
+    const f = raw as Partial<ChatFile>;
+    if (typeof f.key !== 'string' || !f.key.startsWith(`chat/${uploaderId}/`)) throw new ChatError('Upload the file again');
+    const head = await this.storage.head(f.key);
+    if (!head) throw new ChatError('Upload the file again');
+    if (head.size > 20 * 1024 * 1024) { await this.storage.remove(f.key); throw new ChatError('Files can be up to 20 MB'); }
+    if (!CHAT_TYPES.test(head.contentType)) { await this.storage.remove(f.key); throw new ChatError('This kind of file cannot be sent'); }
+    const name = (typeof f.name === 'string' && f.name.trim() ? f.name.trim() : 'file').slice(0, 120);
+    return { key: f.key, name, type: head.contentType, size: head.size };
+  }
+
+  /** Runs the automatic check and tells everyone in the chat the result. */
+  private async runCheck(messageId: string, file: ChatFile) {
+    const r = await this.checker.check(file);
+    const msg = await this.prisma.supportChatMessage.update({ where: { id: messageId }, data: { fileCheck: r.check, fileCheckNote: r.note, fileCheckedAt: new Date(), fileCheckedBy: 'auto' } }).catch(() => null);
+    if (msg) await this.announceUpdate(msg);
+    if (r.check !== 'SAFE') this.server.to(ADMIN_ROOM).emit('chat:file-review', { messageId });
+  }
+
+  /** A message changed (its file was checked, approved or removed). */
+  async announceUpdate(msg: Msg) {
+    const t = await this.prisma.supportThread.findUnique({ where: { id: msg.threadId }, select: { id: true, userId: true, isTeam: true, memberIds: true } });
+    if (t) this.server.to(roomsFor(t)).emit('chat:update', { threadId: t.id, message: (await withSenders(this.prisma, [msg]))[0] });
   }
 
   private async assertStaff(id: string) {
@@ -195,9 +235,10 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
     if (!u || !isStaff(u.role)) throw new ChatError('Not allowed');
   }
 
-  private async post(threadId: string, senderId: string, fromStaff: boolean, body: string, team = false) {
+  private async post(threadId: string, senderId: string, fromStaff: boolean, body: string, team = false, file: ChatFile | null = null) {
+    const fileData = file ? { fileKey: file.key, fileName: file.name, fileType: file.type, fileSize: file.size, fileCheck: 'PENDING' as const } : {};
     const [message, thread] = await this.prisma.$transaction([
-      this.prisma.supportChatMessage.create({ data: { threadId, senderId, fromStaff, body } }),
+      this.prisma.supportChatMessage.create({ data: { threadId, senderId, fromStaff, body, ...fileData } }),
       this.prisma.supportThread.update({
         where: { id: threadId },
         data: { lastMessageAt: new Date(), ...(team ? {} : fromStaff ? { unreadForUser: { increment: 1 } } : { unreadForStaff: { increment: 1 } }) },
@@ -206,6 +247,7 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
     ]);
     this.server.to(roomsFor(thread)).emit('chat:message', { threadId, message: (await withSenders(this.prisma, [message]))[0] });
     await this.pushThread(threadId);
+    if (file) void this.runCheck(message.id, file);
   }
 
   /** Tells the inbox and the chat's owner that it was emptied or deleted, so open screens update at once. */
@@ -228,10 +270,10 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
 
 class ChatError extends Error {}
 
-const summarize = (t: { id: string; isTeam: boolean; title: string | null; imageKey: string | null; memberIds: string[]; status: SupportStatus; lastMessageAt: Date; unreadForStaff: number; unreadForUser: number; userId: string | null; guestName: string | null; guestContact: string | null; user: Parameters<typeof shapeUser>[0] | null; messages: { body: string; fromStaff: boolean }[] }) => ({
+const summarize = (t: { id: string; isTeam: boolean; title: string | null; imageKey: string | null; memberIds: string[]; status: SupportStatus; lastMessageAt: Date; unreadForStaff: number; unreadForUser: number; userId: string | null; guestName: string | null; guestContact: string | null; user: Parameters<typeof shapeUser>[0] | null; messages: { body: string; fromStaff: boolean; fileName?: string | null }[] }) => ({
   id: t.id, team: t.isTeam, memberIds: t.isTeam ? t.memberIds : undefined, status: t.status, lastMessageAt: t.lastMessageAt, unreadForStaff: t.unreadForStaff, unreadForUser: t.unreadForUser,
   user: t.isTeam ? { id: `t_${t.id}`, name: t.title ?? 'Team', email: '', phone: null, role: 'team', avatar: t.imageKey ? `/api/support/inbox/team/${t.id}/image?v=${encodeURIComponent(t.imageKey.slice(-20))}` : null } : t.user ? shapeUser(t.user) : { id: `g_${t.id}`, name: t.guestName ?? 'Visitor', email: t.guestContact ?? '', phone: null, role: 'visitor', avatar: null },
-  last: t.messages[0] ? { body: t.messages[0].body.slice(0, 120), fromStaff: t.messages[0].fromStaff } : null,
+  last: t.messages[0] ? { body: (t.messages[0].body || (t.messages[0].fileName ? `📎 ${t.messages[0].fileName}` : '')).slice(0, 120), fromStaff: t.messages[0].fromStaff } : null,
 });
 
 /** History for the signed-in user's own conversation (the live part goes over the socket). */
@@ -349,10 +391,12 @@ class SupportInboxController {
   async clear(@Param('id') id: string) {
     const t = await this.prisma.supportThread.findUnique({ where: { id }, select: { id: true, userId: true, isTeam: true, memberIds: true } });
     if (!t) throw new NotFoundException('Conversation not found');
+    const files = await this.prisma.supportChatMessage.findMany({ where: { threadId: id, fileKey: { not: null } }, select: { fileKey: true } });
     await this.prisma.$transaction([
       this.prisma.supportChatMessage.deleteMany({ where: { threadId: id } }),
       this.prisma.supportThread.update({ where: { id }, data: { unreadForStaff: 0, unreadForUser: 0 } }),
     ]);
+    await Promise.all(files.map((f) => this.storage.remove(f.fileKey!)));
     await this.gateway.announceCleared(t);
     return this.summary(id);
   }
@@ -363,6 +407,8 @@ class SupportInboxController {
   async remove(@Param('id') id: string) {
     const t = await this.prisma.supportThread.findUnique({ where: { id }, select: { id: true, userId: true, isTeam: true, memberIds: true } });
     if (!t) throw new NotFoundException('Conversation not found');
+    const files = await this.prisma.supportChatMessage.findMany({ where: { threadId: id, fileKey: { not: null } }, select: { fileKey: true } });
+    await Promise.all(files.map((f) => this.storage.remove(f.fileKey!)));
     const gone = await this.prisma.supportThread.delete({ where: { id }, select: { imageKey: true } });
     if (gone.imageKey) await this.storage.remove(gone.imageKey).catch(() => null);
     this.gateway.announceRemoved(t);
@@ -428,5 +474,61 @@ class SupportInboxController {
   }
 }
 
-@Module({ imports: [JwtModule.register({})], controllers: [SupportController, GuestChatController, SupportInboxController], providers: [SupportGateway] })
+/** Opening chat files, and the admin review of files the automatic check did not pass. */
+@Controller('support/files')
+class ChatFilesController {
+  constructor(private prisma: PrismaService, private storage: StorageService, private gateway: SupportGateway) {}
+
+  /** Files waiting for a decision (FLAGGED, REVIEW, PENDING) or already decided. Newest first. */
+  @Roles(Role.ADMIN)
+  @Get()
+  async list(@Query('status') status?: string) {
+    const valid = ['PENDING', 'SAFE', 'FLAGGED', 'REVIEW', 'REMOVED'];
+    const where = status && valid.includes(status) ? { fileCheck: status as FileCheck } : { fileCheck: { in: ['FLAGGED', 'REVIEW'] as FileCheck[] } };
+    const rows = await this.prisma.supportChatMessage.findMany({ where, orderBy: { createdAt: 'desc' }, take: 200, include: { thread: { select: { id: true, isTeam: true, title: true, guestName: true, user: { select: { name: true } } } } } });
+    const withS = await withSenders(this.prisma, rows);
+    return withS.map((m, i) => ({ ...m, checkedAt: rows[i].fileCheckedAt, checkedBy: rows[i].fileCheckedBy, chat: rows[i].thread.isTeam ? rows[i].thread.title ?? 'Team' : rows[i].thread.user?.name ?? rows[i].thread.guestName ?? 'Visitor' }));
+  }
+
+  @Roles(Role.ADMIN)
+  @Get('counts')
+  async counts() {
+    const rows = await this.prisma.supportChatMessage.groupBy({ by: ['fileCheck'], where: { fileCheck: { not: null } }, _count: true });
+    return Object.fromEntries(rows.map((r) => [r.fileCheck, r._count]));
+  }
+
+  /** An admin approves a file (everyone can see it) or removes it (deleted from storage). */
+  @Roles(Role.ADMIN)
+  @Patch(':id')
+  async decide(@CurrentUser() me: AuthUser, @Param('id') id: string, @Body() b: { decision?: unknown }) {
+    if (b?.decision !== 'SAFE' && b?.decision !== 'REMOVE') throw new BadRequestException('decision must be SAFE or REMOVE');
+    const m = await this.prisma.supportChatMessage.findUnique({ where: { id } });
+    if (!m?.fileCheck) throw new NotFoundException('File not found');
+    if (b.decision === 'REMOVE' && m.fileKey) await this.storage.remove(m.fileKey);
+    const updated = await this.prisma.supportChatMessage.update({
+      where: { id },
+      data: b.decision === 'SAFE'
+        ? { fileCheck: 'SAFE', fileCheckNote: `Approved by an admin${m.fileCheckNote ? `. Check said: ${m.fileCheckNote}` : ''}`.slice(0, 400), fileCheckedAt: new Date(), fileCheckedBy: me.id }
+        : { fileCheck: 'REMOVED', fileKey: null, fileCheckNote: 'Removed by an admin', fileCheckedAt: new Date(), fileCheckedBy: me.id },
+    });
+    await this.gateway.announceUpdate(updated);
+    return { ok: true };
+  }
+
+  /** Opens a chat file. Until it passes the check, only the sender and admins/assistants can open it. */
+  @Get(':id')
+  async open(@CurrentUser() me: AuthUser, @Param('id') id: string, @Res() res: Response) {
+    const m = await this.prisma.supportChatMessage.findUnique({ where: { id }, include: { thread: { select: { userId: true, isTeam: true, memberIds: true } } } });
+    if (!m?.fileKey) throw new NotFoundException();
+    const staff = isStaff(me.role);
+    const inChat = m.thread.isTeam ? me.role === Role.ADMIN || m.thread.memberIds.includes(me.id) : staff || m.thread.userId === me.id;
+    if (!inChat) throw new NotFoundException();
+    if (m.fileCheck !== 'SAFE' && m.senderId !== me.id && !staff) throw new NotFoundException();
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    const inline = /^image\//.test(m.fileType ?? '') || m.fileType === 'application/pdf';
+    return res.redirect(302, inline ? await this.storage.inlineUrl(m.fileKey) : await this.storage.downloadUrl(m.fileKey, m.fileName ?? undefined));
+  }
+}
+
+@Module({ imports: [JwtModule.register({})], controllers: [SupportController, GuestChatController, SupportInboxController, ChatFilesController], providers: [SupportGateway, FileCheckService] })
 export class SupportModule {}

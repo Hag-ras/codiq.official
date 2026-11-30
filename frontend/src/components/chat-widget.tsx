@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, AUTH_CHANGED } from '@/lib/api';
-import { chatSocket, getGuestKey, saveGuestKey, send, type ChatMessage } from '@/lib/chat';
+import { chatSocket, getGuestKey, saveGuestKey, send, type ChatMessage, replaceMessage } from '@/lib/chat';
 import { ChatBox } from './chat-box';
 import { Button, Field, Input, Textarea } from './ui';
 import { useT } from '@/components/i18n-provider';
@@ -59,9 +59,10 @@ export function ChatWidget({ raised = false }: { raised?: boolean }) {
     const onTyping = () => { setTyping(true); clearTimeout(typingTimer.current); typingTimer.current = setTimeout(() => setTyping(false), 3000); };
     const onConnect = () => void load(mode);
     const onCleared = () => { setMessages([]); setUnread(0); };
-    s.on('chat:cleared', onCleared);
+    const onUpdate = ({ message }: { message: ChatMessage }) => setMessages((cur) => replaceMessage(cur, message));
+    s.on('chat:cleared', onCleared); s.on('chat:update', onUpdate);
     s.on('chat:message', onMessage); s.on('chat:typing', onTyping); s.on('connect', onConnect);
-    return () => { s.off('chat:cleared', onCleared); s.off('chat:message', onMessage); s.off('chat:typing', onTyping); s.off('connect', onConnect); clearTimeout(typingTimer.current); };
+    return () => { s.off('chat:cleared', onCleared); s.off('chat:update', onUpdate); s.off('chat:message', onMessage); s.off('chat:typing', onTyping); s.off('connect', onConnect); clearTimeout(typingTimer.current); };
   }, [mode, load]);
 
   // Logged in or out on this page: forget the old conversation and work out who this is again
@@ -83,7 +84,7 @@ export function ChatWidget({ raised = false }: { raised?: boolean }) {
           </div>
           {mode.kind === 'loading' ? <div className="m-auto text-sm text-muted">{t('Connecting…')}</div>
             : mode.kind === 'guest' && !hasGuestChat ? <GuestStart onStarted={() => { setHasGuestChat(true); void load(mode); }} />
-            : <ChatBox messages={messages} typing={typing} mine={(m) => !m.fromStaff} onSend={async (body) => { await send('chat:send', { body }); }} placeholder={t('Write a message')} />}
+            : <ChatBox messages={messages} typing={typing} mine={(m) => !m.fromStaff} allowFiles={mode.kind === 'user'} onSend={async (body, file) => { await send('chat:send', { body, file }); }} placeholder={t('Write a message')} />}
         </div>
       )}
       <button onClick={() => setOpen((o) => !o)} aria-label={open ? t('Close chat') : t('Chat with us')} aria-expanded={open}

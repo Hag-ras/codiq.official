@@ -382,8 +382,29 @@ model SupportChatMessage {
   fromStaff Boolean
   body      String
   createdAt DateTime      @default(now())
+  /// An image or document sent with the message
+  fileKey   String?
+  fileName  String?
+  fileType  String?
+  fileSize  Int?
+  /// Result of the automatic check of the file (null when there is no file)
+  fileCheck      FileCheck?
+  fileCheckNote  String?
+  fileCheckedAt  DateTime?
+  fileCheckedBy  String?
 
   @@index([threadId, createdAt])
+  @@index([fileCheck])
+}
+
+/// PENDING: being checked. SAFE: shown to everyone. FLAGGED: hidden, waiting for an admin.
+/// REVIEW: could not be checked automatically, hidden until an admin looks. REMOVED: deleted by an admin.
+enum FileCheck {
+  PENDING
+  SAFE
+  FLAGGED
+  REVIEW
+  REMOVED
 }
 
 enum LinkStatus {

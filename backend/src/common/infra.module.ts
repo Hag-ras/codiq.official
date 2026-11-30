@@ -40,6 +40,15 @@ export class StorageService {
       return null;
     }
   }
+  /** Reads a whole object into memory. Only for small files (chat attachments being checked). */
+  async bytes(key: string) {
+    const r = await this.s3.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+    return Buffer.from(await r.Body!.transformToByteArray());
+  }
+  /** A signed link that opens the file in the browser instead of downloading it (images). */
+  inlineUrl(key: string) {
+    return getSignedUrl(this.s3, new GetObjectCommand({ Bucket: this.bucket, Key: key }), { expiresIn: 3600 });
+  }
   async remove(key: string) {
     await this.s3.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key })).catch(() => null);
   }

@@ -42,7 +42,7 @@ export async function api<T>(path: string, init: Init = {}, retry = true): Promi
   return res.status === 204 ? (undefined as T) : res.json();
 }
 
-export type UploadPurpose = 'material' | 'recording' | 'submission' | 'receipt' | 'avatar';
+export type UploadPurpose = 'material' | 'recording' | 'submission' | 'receipt' | 'avatar' | 'chat';
 
 /** Presign, then PUT the file straight to storage. Returns the storage key. */
 export async function uploadFile(file: File, purpose: UploadPurpose) {
