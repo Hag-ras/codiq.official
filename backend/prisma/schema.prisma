@@ -357,6 +357,10 @@ model SupportThread {
   isTeam         Boolean              @default(false)
   /// The group's name, for team chats
   title          String?
+  /// Storage key of a team group's picture
+  imageKey       String?
+  /// Who is in a team chat (admins and assistants). Admins can always see and manage every group.
+  memberIds      String[]             @default([])
   status         SupportStatus        @default(OPEN)
   createdAt      DateTime             @default(now())
   lastMessageAt  DateTime             @default(now())

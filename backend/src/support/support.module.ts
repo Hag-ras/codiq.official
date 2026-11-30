@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, Headers, HttpCode, Injectable, Logger, Module, NotFoundException, OnModuleDestroy, Param, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Patch, Headers, HttpCode, Injectable, Logger, Module, NotFoundException, OnModuleDestroy, Param, Post, Query, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { randomBytes } from 'crypto';
 import { ConfigService } from '@nestjs/config';
@@ -6,12 +6,17 @@ import { JwtModule, JwtService } from '@nestjs/jwt';
 import { OnGatewayInit, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import { Role, SupportStatus } from '@prisma/client';
 import type { Server, Socket } from 'socket.io';
-import { PrismaService } from '../common/infra.module';
+import { PrismaService, StorageService } from '../common/infra.module';
+import type { Response } from 'express';
 import { AuthUser, CurrentUser, Public, Roles } from '../common/decorators';
 import { avatarSrc } from '../common/avatar';
 
 const MAX_BODY = 2000;
 const STAFF_ROOM = 'staff';
+const ADMIN_ROOM = 'admins';
+type Room = { id: string; userId: string | null; isTeam?: boolean; memberIds?: string[] };
+/** Support chats go to their owner and all staff. Team groups go only to their members, plus admins (who manage every group). */
+const roomsFor = (t: Room) => (t.isTeam ? [ADMIN_ROOM, ...(t.memberIds ?? []).map((id) => `member:${id}`)] : [ownerRoom(t), STAFF_ROOM]);
 /** Admins and assistants answer the chat. */
 const isStaff = (r: Role) => r === Role.ADMIN || r === Role.ASSISTANT;
 const userSelect = { id: true, name: true, email: true, phone: true, role: true, avatarKey: true, avatarUrl: true } as const;
@@ -83,7 +88,8 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
       const me = socket.data.user as ChatUser | undefined;
       const stamps: number[] = [];
       const allowed = () => { const now = Date.now(); while (stamps.length && now - stamps[0] > 60_000) stamps.shift(); stamps.push(now); return stamps.length <= 30; };
-      if (me) void socket.join(isStaff(me.role) ? STAFF_ROOM : `user:${me.id}`);
+      if (me && isStaff(me.role)) void socket.join([STAFF_ROOM, `member:${me.id}`, ...(me.role === Role.ADMIN ? [ADMIN_ROOM] : [])]);
+      else if (me) void socket.join(`user:${me.id}`);
       else if (socket.data.guest) void socket.join(`guest:${socket.data.guest.threadId}`);
       const ip = String(socket.handshake.headers['x-forwarded-for'] ?? socket.handshake.address).split(',')[0].trim();
 
@@ -131,6 +137,7 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
         await this.assertStaff(me.id);
         const thread = await this.prisma.supportThread.findUnique({ where: { id: String(d.threadId) } });
         if (!thread) throw new ChatError('Conversation not found');
+        if (thread.isTeam && me.role !== Role.ADMIN && !thread.memberIds.includes(me.id)) throw new ChatError('You are not in this group');
         const body = this.cleanBody(d.body);
         if (thread.status === 'RESOLVED') await this.prisma.supportThread.update({ where: { id: thread.id }, data: { status: 'OPEN' } });
         await this.post(thread.id, me.id, true, body, thread.isTeam);
@@ -156,8 +163,8 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
       });
       on('chat:typing', async (d: { threadId?: string }) => {
         if (me && isStaff(me.role)) {
-          const t = await this.prisma.supportThread.findUnique({ where: { id: String(d.threadId) }, select: { id: true, userId: true, isTeam: true } });
-          if (t?.isTeam) socket.to(STAFF_ROOM).emit('chat:typing', { userId: `t_${t.id}`, name: me.name });
+          const t = await this.prisma.supportThread.findUnique({ where: { id: String(d.threadId) }, select: { id: true, userId: true, isTeam: true, memberIds: true } });
+          if (t?.isTeam) socket.to(roomsFor(t)).emit('chat:typing', { userId: `t_${t.id}`, name: me.name });
           else if (t) this.server.to(ownerRoom(t)).emit('chat:typing', { staff: true });
         } else if (me) this.server.to(STAFF_ROOM).emit('chat:typing', { userId: me.id });
         else if (socket.data.guest) this.server.to(STAFF_ROOM).emit('chat:typing', { userId: `g_${socket.data.guest.threadId}` });
@@ -194,31 +201,36 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
       this.prisma.supportThread.update({
         where: { id: threadId },
         data: { lastMessageAt: new Date(), ...(team ? {} : fromStaff ? { unreadForUser: { increment: 1 } } : { unreadForStaff: { increment: 1 } }) },
-        select: { id: true, userId: true },
+        select: { id: true, userId: true, isTeam: true, memberIds: true },
       }),
     ]);
-    this.server.to(ownerRoom(thread)).to(STAFF_ROOM).emit('chat:message', { threadId, message: (await withSenders(this.prisma, [message]))[0] });
+    this.server.to(roomsFor(thread)).emit('chat:message', { threadId, message: (await withSenders(this.prisma, [message]))[0] });
     await this.pushThread(threadId);
   }
 
   /** Tells the inbox and the chat's owner that it was emptied or deleted, so open screens update at once. */
-  announceCleared(t: { id: string; userId: string | null }) { this.server.to(ownerRoom(t)).to(STAFF_ROOM).emit('chat:cleared', { threadId: t.id }); return this.pushThread(t.id); }
-  announceRemoved(t: { id: string; userId: string | null }) { this.server.to(ownerRoom(t)).to(STAFF_ROOM).emit('chat:cleared', { threadId: t.id }); this.server.to(STAFF_ROOM).emit('chat:removed', { threadId: t.id }); }
+  announceCleared(t: Room) { this.server.to(roomsFor(t)).emit('chat:cleared', { threadId: t.id }); return this.pushThread(t.id); }
+  announceRemoved(t: Room) { this.server.to(roomsFor(t)).emit('chat:cleared', { threadId: t.id }); this.server.to(t.isTeam ? roomsFor(t) : STAFF_ROOM).emit('chat:removed', { threadId: t.id }); }
+  /** People taken out of a group lose it from their inbox at once; everyone left gets the new member list. */
+  async announceMembers(id: string, removed: string[]) {
+    if (removed.length) this.server.to(removed.map((u) => `member:${u}`)).except(ADMIN_ROOM).emit('chat:removed', { threadId: id });
+    await this.pushThread(id);
+  }
   announceThread(id: string) { return this.pushThread(id); }
 
   /** Sends the thread's latest summary to the staff inbox and to the thread's owner. */
   private async pushThread(threadId: string) {
     const t = await this.prisma.supportThread.findUnique({ where: { id: threadId }, include: { user: { select: userSelect }, messages: { orderBy: { createdAt: 'desc' }, take: 1 } } });
     if (!t) return;
-    this.server.to(ownerRoom(t)).to(STAFF_ROOM).emit('chat:thread', summarize(t));
+    this.server.to(roomsFor(t)).emit('chat:thread', summarize(t));
   }
 }
 
 class ChatError extends Error {}
 
-const summarize = (t: { id: string; isTeam: boolean; title: string | null; status: SupportStatus; lastMessageAt: Date; unreadForStaff: number; unreadForUser: number; userId: string | null; guestName: string | null; guestContact: string | null; user: Parameters<typeof shapeUser>[0] | null; messages: { body: string; fromStaff: boolean }[] }) => ({
-  id: t.id, team: t.isTeam, status: t.status, lastMessageAt: t.lastMessageAt, unreadForStaff: t.unreadForStaff, unreadForUser: t.unreadForUser,
-  user: t.isTeam ? { id: `t_${t.id}`, name: t.title ?? 'Team', email: '', phone: null, role: 'team', avatar: null } : t.user ? shapeUser(t.user) : { id: `g_${t.id}`, name: t.guestName ?? 'Visitor', email: t.guestContact ?? '', phone: null, role: 'visitor', avatar: null },
+const summarize = (t: { id: string; isTeam: boolean; title: string | null; imageKey: string | null; memberIds: string[]; status: SupportStatus; lastMessageAt: Date; unreadForStaff: number; unreadForUser: number; userId: string | null; guestName: string | null; guestContact: string | null; user: Parameters<typeof shapeUser>[0] | null; messages: { body: string; fromStaff: boolean }[] }) => ({
+  id: t.id, team: t.isTeam, memberIds: t.isTeam ? t.memberIds : undefined, status: t.status, lastMessageAt: t.lastMessageAt, unreadForStaff: t.unreadForStaff, unreadForUser: t.unreadForUser,
+  user: t.isTeam ? { id: `t_${t.id}`, name: t.title ?? 'Team', email: '', phone: null, role: 'team', avatar: t.imageKey ? `/api/support/inbox/team/${t.id}/image?v=${encodeURIComponent(t.imageKey.slice(-20))}` : null } : t.user ? shapeUser(t.user) : { id: `g_${t.id}`, name: t.guestName ?? 'Visitor', email: t.guestContact ?? '', phone: null, role: 'visitor', avatar: null },
   last: t.messages[0] ? { body: t.messages[0].body.slice(0, 120), fromStaff: t.messages[0].fromStaff } : null,
 });
 
@@ -256,18 +268,78 @@ class GuestChatController {
 @Roles(Role.ADMIN, Role.ASSISTANT)
 @Controller('support/inbox')
 class SupportInboxController {
-  constructor(private prisma: PrismaService, private gateway: SupportGateway) {}
+  constructor(private prisma: PrismaService, private gateway: SupportGateway, private storage: StorageService) {}
 
-  /** A group chat for admins and assistants. Every staff member sees every team chat. */
+  /** Admins and assistants who can be put in a team group. */
+  @Roles(Role.ADMIN)
+  @Get('staff')
+  async staff() {
+    const rows = await this.prisma.user.findMany({ where: { role: { in: [Role.ADMIN, Role.ASSISTANT] } }, orderBy: { name: 'asc' }, select: userSelect });
+    return rows.map(shapeUser);
+  }
+
+  /** A group chat for chosen admins and assistants. The admin who creates it is always in it. */
   @Roles(Role.ADMIN)
   @Post('team')
   @HttpCode(200)
-  async createTeam(@Body() b: { title?: unknown }) {
+  async createTeam(@CurrentUser() me: AuthUser, @Body() b: { title?: unknown; memberIds?: unknown }) {
     const title = typeof b?.title === 'string' ? b.title.trim() : '';
     if (title.length < 2 || title.length > 60) throw new BadRequestException('Name the group (2 to 60 characters)');
-    const t = await this.prisma.supportThread.create({ data: { isTeam: true, title } });
+    const memberIds = await this.validMembers([me.id, ...(Array.isArray(b?.memberIds) ? b.memberIds : [])]);
+    const t = await this.prisma.supportThread.create({ data: { isTeam: true, title, memberIds } });
     await this.gateway.announceThread(t.id);
     return this.summary(t.id);
+  }
+
+  /** Renames a group and/or changes its picture (imageKey: an uploaded "avatar" file, or null to remove it). */
+  @Roles(Role.ADMIN)
+  @Patch('team/:id')
+  async editTeam(@CurrentUser() me: AuthUser, @Param('id') id: string, @Body() b: { title?: unknown; imageKey?: unknown }) {
+    const t = await this.prisma.supportThread.findUnique({ where: { id }, select: { isTeam: true, imageKey: true } });
+    if (!t?.isTeam) throw new NotFoundException('Group not found');
+    const data: { title?: string; imageKey?: string | null } = {};
+    if (b?.title !== undefined) {
+      const title = typeof b.title === 'string' ? b.title.trim() : '';
+      if (title.length < 2 || title.length > 60) throw new BadRequestException('Name the group (2 to 60 characters)');
+      data.title = title;
+    }
+    if (b?.imageKey !== undefined) {
+      if (b.imageKey !== null && (typeof b.imageKey !== 'string' || !b.imageKey.startsWith(`avatar/${me.id}/`))) throw new BadRequestException('Upload the picture first');
+      data.imageKey = b.imageKey as string | null;
+    }
+    await this.prisma.supportThread.update({ where: { id }, data });
+    if (data.imageKey !== undefined && t.imageKey && t.imageKey !== data.imageKey) await this.storage.remove(t.imageKey).catch(() => null);
+    await this.gateway.announceThread(id);
+    return this.summary(id);
+  }
+
+  @Get('team/:id/image')
+  async teamImage(@CurrentUser() me: AuthUser, @Param('id') id: string, @Res() res: Response) {
+    const t = await this.prisma.supportThread.findUnique({ where: { id }, select: { isTeam: true, imageKey: true, memberIds: true } });
+    if (!t?.isTeam || !t.imageKey || (me.role !== Role.ADMIN && !t.memberIds.includes(me.id))) throw new NotFoundException();
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    return res.redirect(302, await this.storage.downloadUrl(t.imageKey));
+  }
+
+  /** Replaces a group's member list. Only admins and assistants can be members. */
+  @Roles(Role.ADMIN)
+  @Patch('team/:id/members')
+  async setMembers(@Param('id') id: string, @Body() b: { memberIds?: unknown }) {
+    const t = await this.prisma.supportThread.findUnique({ where: { id }, select: { isTeam: true, memberIds: true } });
+    if (!t?.isTeam) throw new NotFoundException('Group not found');
+    if (!Array.isArray(b?.memberIds)) throw new BadRequestException('memberIds is required');
+    const memberIds = await this.validMembers(b.memberIds);
+    if (!memberIds.length) throw new BadRequestException('A group needs at least one member. Delete the group instead.');
+    await this.prisma.supportThread.update({ where: { id }, data: { memberIds } });
+    await this.gateway.announceMembers(id, t.memberIds.filter((u) => !memberIds.includes(u)));
+    return this.summary(id);
+  }
+
+  private async validMembers(ids: unknown[]) {
+    const wanted = [...new Set(ids.filter((x): x is string => typeof x === 'string'))].slice(0, 200);
+    const ok = await this.prisma.user.findMany({ where: { id: { in: wanted }, role: { in: [Role.ADMIN, Role.ASSISTANT] } }, select: { id: true } });
+    if (ok.length !== wanted.length) throw new BadRequestException('Only admins and assistants can be in a team group');
+    return wanted;
   }
 
   /** Deletes every message but keeps the conversation (and the person) in the inbox. */
@@ -275,7 +347,7 @@ class SupportInboxController {
   @Post(':id/clear')
   @HttpCode(200)
   async clear(@Param('id') id: string) {
-    const t = await this.prisma.supportThread.findUnique({ where: { id }, select: { id: true, userId: true } });
+    const t = await this.prisma.supportThread.findUnique({ where: { id }, select: { id: true, userId: true, isTeam: true, memberIds: true } });
     if (!t) throw new NotFoundException('Conversation not found');
     await this.prisma.$transaction([
       this.prisma.supportChatMessage.deleteMany({ where: { threadId: id } }),
@@ -289,9 +361,10 @@ class SupportInboxController {
   @Roles(Role.ADMIN)
   @Delete(':id')
   async remove(@Param('id') id: string) {
-    const t = await this.prisma.supportThread.findUnique({ where: { id }, select: { id: true, userId: true } });
+    const t = await this.prisma.supportThread.findUnique({ where: { id }, select: { id: true, userId: true, isTeam: true, memberIds: true } });
     if (!t) throw new NotFoundException('Conversation not found');
-    await this.prisma.supportThread.delete({ where: { id } });
+    const gone = await this.prisma.supportThread.delete({ where: { id }, select: { imageKey: true } });
+    if (gone.imageKey) await this.storage.remove(gone.imageKey).catch(() => null);
     this.gateway.announceRemoved(t);
     return { ok: true };
   }
@@ -301,8 +374,9 @@ class SupportInboxController {
   }
 
   @Get()
-  async list() {
+  async list(@CurrentUser() me: AuthUser) {
     const rows = await this.prisma.supportThread.findMany({
+      where: me.role === Role.ADMIN ? {} : { OR: [{ isTeam: false }, { memberIds: { has: me.id } }] },
       orderBy: [{ status: 'asc' }, { lastMessageAt: 'desc' }], take: 300,
       include: { user: { select: userSelect }, messages: { orderBy: { createdAt: 'desc' }, take: 1 } },
     });
@@ -346,9 +420,9 @@ class SupportInboxController {
   }
 
   @Get(':id')
-  async one(@Param('id') id: string) {
+  async one(@CurrentUser() me: AuthUser, @Param('id') id: string) {
     const t = await this.prisma.supportThread.findUnique({ where: { id }, include: { user: { select: userSelect }, messages: { orderBy: { createdAt: 'desc' }, take: 1 } } });
-    if (!t) throw new NotFoundException('Conversation not found');
+    if (!t || (t.isTeam && me.role !== Role.ADMIN && !t.memberIds.includes(me.id))) throw new NotFoundException('Conversation not found');
     const messages = await this.prisma.supportChatMessage.findMany({ where: { threadId: id }, orderBy: { createdAt: 'asc' }, take: 500 });
     return { thread: summarize(t), messages: await withSenders(this.prisma, messages) };
   }

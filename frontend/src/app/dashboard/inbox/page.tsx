@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { chatSocket, send, type ChatMessage, type ThreadSummary } from '@/lib/chat';
 import { ChatBox } from '@/components/chat-box';
+import { TeamSettings } from '@/components/team-settings';
 import { Avatar } from '@/components/avatar';
 import { Badge, Button, Card, Empty, Input, PageTitle, cx } from '@/components/ui';
 
@@ -13,6 +14,7 @@ export default function InboxPage() {
   const [filter, setFilter] = useState<'OPEN' | 'RESOLVED' | 'TEAM'>('OPEN');
   const [me, setMe] = useState<{ id: string; role: string } | null>(null);
   const [menu, setMenu] = useState(false);
+  const [settings, setSettings] = useState(false);
   const [newGroup, setNewGroup] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -81,7 +83,7 @@ export default function InboxPage() {
     try {
       const t = await api<ThreadSummary>('/support/inbox/team', { method: 'POST', json: { title: newGroup ?? '' } });
       setThreads((cur) => [t, ...cur.filter((x) => x.id !== t.id)]);
-      setNewGroup(null); setFilter('TEAM'); void open(t.id);
+      setNewGroup(null); setFilter('TEAM'); void open(t.id); setSettings(true);
     } catch (e) { setStartError((e as Error).message); }
   };
   const clearChat = async (t: ThreadSummary) => {
@@ -137,7 +139,7 @@ export default function InboxPage() {
           {!shown.length ? <Empty>{filter === 'TEAM' ? `No team groups yet.${isAdmin ? ' Create one for the staff to talk together.' : ''}` : `No ${filter === 'OPEN' ? 'open' : 'resolved'} conversations.`}</Empty> : (
             <div className="flex flex-col gap-2">
               {shown.map((t) => (
-                <button key={t.id} onClick={() => { setMenu(false); void open(t.id); }} className={cx('flex items-center gap-3 rounded-xl border bg-white p-3 text-left hover:border-ink', t.id === activeId ? 'border-ink' : 'border-line')}>
+                <button key={t.id} onClick={() => { setMenu(false); setSettings(false); void open(t.id); }} className={cx('flex items-center gap-3 rounded-xl border bg-white p-3 text-left hover:border-ink', t.id === activeId ? 'border-ink' : 'border-line')}>
                   <Avatar name={t.user.name} src={t.user.avatar} size={40} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2"><span className="truncate font-semibold">{t.user.name}</span>{!t.team && t.unreadForStaff > 0 && <Badge tone="accent">{t.unreadForStaff}</Badge>}</div>
@@ -157,13 +159,16 @@ export default function InboxPage() {
                 <Button variant="ghost" className="min-h-9 py-1.5 md:hidden" onClick={() => setActiveId(null)} aria-label="Back to list">←</Button>
                 <Avatar name={active.user.name} src={active.user.avatar} size={36} />
                 <div className="min-w-0"><div className="truncate font-semibold">{active.user.name} <span className="text-sm font-normal text-muted">· {active.team ? 'team group' : active.user.role.toLowerCase()}</span></div>
-                  <div className="truncate text-sm text-muted">{active.team ? 'Every admin and assistant can read and write here.' : <>{active.user.email}{active.user.phone ? ` · ${active.user.phone}` : ''}</>}</div></div>
+                  <div className="truncate text-sm text-muted">{active.team ? `${active.memberIds?.length ?? 0} member${active.memberIds?.length === 1 ? '' : 's'}` : <>{active.user.email}{active.user.phone ? ` · ${active.user.phone}` : ''}</>}</div></div>
               </div>
               <div className="flex items-center gap-2">
                 {!active.team && (
                   <Button variant="secondary" className="min-h-9 py-1.5" onClick={() => void send('chat:resolve', { threadId: active.id, resolved: active.status === 'OPEN' })}>
                     {active.status === 'OPEN' ? 'Mark resolved' : 'Reopen'}
                   </Button>
+                )}
+                {isAdmin && active.team && (
+                  <Button variant="secondary" className="min-h-9 py-1.5" onClick={() => { setMenu(false); setSettings((v) => !v); }} aria-expanded={settings}>Members & settings</Button>
                 )}
                 {isAdmin && (
                   <div className="relative">
@@ -180,7 +185,9 @@ export default function InboxPage() {
                 )}
               </div>
             </div>
-            <ChatBox messages={messages} typing={typingId === active.user.id} mine={(m) => (active.team ? m.senderId === me?.id : m.fromStaff)} onSend={(body) => send('chat:reply', { threadId: active.id, body })} placeholder={active.team ? `Message ${active.user.name}` : `Reply to ${active.user.name}`} />
+            {settings && active.team ? (
+              <TeamSettings key={active.id} group={active} meId={me?.id} onClose={() => setSettings(false)} onSaved={(t) => setThreads((cur) => cur.map((x) => (x.id === t.id ? t : x)))} />
+            ) : <ChatBox messages={messages} typing={typingId === active.user.id} mine={(m) => (active.team ? m.senderId === me?.id : m.fromStaff)} onSend={(body) => send('chat:reply', { threadId: active.id, body })} placeholder={active.team ? `Message ${active.user.name}` : `Reply to ${active.user.name}`} />}
           </Card>
         ) : <div className="max-md:hidden"><Empty>Pick a conversation to read and reply.</Empty></div>}
       </div>
