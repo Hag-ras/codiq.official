@@ -1,4 +1,5 @@
 'use client';
+import { OnlineDot, seenLabel, usePresence } from '@/components/online-now';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -101,6 +102,8 @@ const roleWarning = (u: AdminUser, to: Role) =>
 
 export default function AdminUsersPage() {
   const qc = useQueryClient();
+  const presence = usePresence();
+  const seen = new Map(presence?.users.map((p) => [p.id, p]) ?? []);
   const [q, setQ] = useState('');
   const [role, setRole] = useState('');
   const { data } = useQuery({ queryKey: ['users', role, q], queryFn: () => api<AdminUser[]>(`/users?${new URLSearchParams({ ...(role && { role }), ...(q && { q }) })}`) });
@@ -158,7 +161,7 @@ export default function AdminUsersPage() {
       </div>
       <div className="mb-10 overflow-x-auto rounded-xl border border-line bg-white">
         <table className="w-full min-w-[960px] text-left text-[15px]">
-          <thead className="border-b border-line text-sm text-muted"><tr>{['User', 'Joined', 'Packages', 'Role', ''].map((h, i) => <th key={i} className="px-4 py-3 font-semibold">{h}</th>)}</tr></thead>
+          <thead className="border-b border-line text-sm text-muted"><tr>{['User', 'Last seen', 'Joined', 'Packages', 'Role', ''].map((h, i) => <th key={i} className="px-4 py-3 font-semibold">{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-line">
             {data?.map((u) => (
               <tr key={u.id}>
@@ -168,6 +171,7 @@ export default function AdminUsersPage() {
                     <div className="min-w-0"><div className="truncate font-semibold">{u.name}</div><div className="truncate text-sm text-muted">{u.email}</div></div>
                   </div>
                 </td>
+                <td className="px-4 py-3 text-sm">{(() => { const p = seen.get(u.id); return <span className="flex items-center gap-2"><OnlineDot on={!!p?.online} />{p ? `${seenLabel(p)}${p.inChat ? ' · in chat' : ''}` : 'Never'}</span>; })()}</td>
                 <td className="px-4 py-3">{fmtDate(u.createdAt)}</td>
                 <td className="px-4 py-3 font-mono">{u._count.enrollments}</td>
                 <td className="px-4 py-2">

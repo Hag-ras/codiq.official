@@ -62,6 +62,12 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
   private log = new Logger('SupportChat');
   private timer?: NodeJS.Timeout;
   private guestStarts = new Map<string, number[]>();
+  /** Open connections per signed-in user, and which of them have a chat on screen. In memory: one server instance. */
+  private online = new Map<string, number>();
+  private chatOpen = new Map<string, Set<string>>();
+  private guestsOnline = new Set<string>();
+  private guestsInChat = new Set<string>();
+  private presenceTimer?: NodeJS.Timeout;
   constructor(private prisma: PrismaService, private jwt: JwtService, private config: ConfigService, private storage: StorageService, private checker: FileCheckService) {}
 
   onModuleDestroy() { clearInterval(this.timer); }
@@ -97,6 +103,9 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
       const me = socket.data.user as ChatUser | undefined;
       const stamps: number[] = [];
       const allowed = () => { const now = Date.now(); while (stamps.length && now - stamps[0] > 60_000) stamps.shift(); stamps.push(now); return stamps.length <= 30; };
+      this.trackConnect(socket, me);
+      socket.on('presence:chat', (d: { open?: unknown }) => this.trackChat(socket.id, me?.id ?? `g_${socket.id}`, d?.open === true));
+      socket.on('disconnect', () => this.trackDisconnect(socket.id, me));
       if (me && isStaff(me.role)) void socket.join([STAFF_ROOM, `member:${me.id}`, ...(me.role === Role.ADMIN ? [ADMIN_ROOM] : [])]);
       else if (me) void socket.join(`user:${me.id}`);
       else if (socket.data.guest) void socket.join(`guest:${socket.data.guest.threadId}`);
@@ -193,6 +202,42 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
       } catch (e) { this.log.error(`Role re-check failed: ${(e as Error).message}`); }
     }, 60_000);
     this.timer.unref();
+  }
+
+  private trackConnect(socket: Socket, me?: ChatUser) {
+    if (me) {
+      const n = this.online.get(me.id) ?? 0;
+      this.online.set(me.id, n + 1);
+      if (!n) void this.prisma.user.update({ where: { id: me.id }, data: { lastSeenAt: new Date() } }).catch(() => null);
+    } else this.guestsOnline.add(socket.id);
+    this.presenceChanged();
+  }
+  private trackChat(socketId: string, who: string, open: boolean) {
+    if (who.startsWith('g_')) { if (open) this.guestsInChat.add(socketId); else this.guestsInChat.delete(socketId); }
+    else {
+      const set = this.chatOpen.get(who) ?? new Set<string>();
+      if (open) set.add(socketId); else set.delete(socketId);
+      if (set.size) this.chatOpen.set(who, set); else this.chatOpen.delete(who);
+    }
+    this.presenceChanged();
+  }
+  private trackDisconnect(socketId: string, me?: ChatUser) {
+    if (me) {
+      const n = (this.online.get(me.id) ?? 1) - 1;
+      if (n > 0) this.online.set(me.id, n);
+      else { this.online.delete(me.id); void this.prisma.user.update({ where: { id: me.id }, data: { lastSeenAt: new Date() } }).catch(() => null); }
+      this.trackChat(socketId, me.id, false);
+    } else { this.guestsOnline.delete(socketId); this.guestsInChat.delete(socketId); }
+    this.presenceChanged();
+  }
+  /** Tells admin and assistant screens at most once a second that the numbers changed. */
+  private presenceChanged() {
+    if (this.presenceTimer) return;
+    this.presenceTimer = setTimeout(() => { this.presenceTimer = undefined; this.server.to(STAFF_ROOM).emit('presence', this.presence()); }, 1000);
+    this.presenceTimer.unref();
+  }
+  presence() {
+    return { online: [...this.online.keys()], inChat: [...this.chatOpen.keys()], guestsOnline: this.guestsOnline.size, guestsInChat: this.guestsInChat.size };
   }
 
   private cleanBody(raw: unknown, hasFile = false) {
@@ -427,6 +472,18 @@ class SupportInboxController {
       include: { user: { select: userSelect }, messages: { orderBy: { createdAt: 'desc' }, take: 1 } },
     });
     return rows.map(summarize);
+  }
+
+  /** Who is online now, who has a chat open, and when everyone was last seen. */
+  @Get('presence')
+  async presence() {
+    const p = this.gateway.presence();
+    const seen = await this.prisma.user.findMany({ where: { OR: [{ lastSeenAt: { not: null } }, { id: { in: p.online } }] }, orderBy: { lastSeenAt: { sort: 'desc', nulls: 'last' } }, take: 1000, select: { ...userSelect, lastSeenAt: true } });
+    const online = new Set(p.online), inChat = new Set(p.inChat);
+    return {
+      onlineCount: online.size, inChatCount: inChat.size, guestsOnline: p.guestsOnline, guestsInChat: p.guestsInChat,
+      users: seen.map(({ lastSeenAt, ...u }) => ({ ...shapeUser(u), lastSeenAt, online: online.has(u.id), inChat: inChat.has(u.id) })),
+    };
   }
 
   /** Find anyone with an account by name, email or phone, to start or continue a conversation with them. */

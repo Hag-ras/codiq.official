@@ -53,6 +53,7 @@ export function DashboardNav({ me }: { me: Me }) {
   const router = useRouter();
   const t = useT();
   const items = NAV[me.role];
+  useEffect(() => { chatSocket(); }, []); // keeps everyone signed in counted as online
   const waiting = useWaitingChats(me.role === 'ADMIN' || me.role === 'ASSISTANT');
   const badge = (href: string) => href === '/dashboard/inbox' && waiting > 0
     ? <span className="ms-auto grid min-w-5 place-items-center rounded-full bg-clay px-1.5 text-[11px] font-bold leading-5 text-white" aria-label={`${waiting} waiting`}>{waiting > 99 ? '99+' : waiting}</span>

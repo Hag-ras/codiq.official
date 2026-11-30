@@ -66,6 +66,8 @@ enum SubmissionStatus {
 
 model User {
   id                String    @id @default(cuid())
+  /// Last time the person had the site open (updated when they connect and when they leave)
+  lastSeenAt        DateTime?
   email             String    @unique
   passwordHash      String
   /// Google account id (the "sub" claim). Null for email/password-only accounts.

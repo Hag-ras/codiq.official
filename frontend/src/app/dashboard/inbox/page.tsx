@@ -4,6 +4,7 @@ import { api } from '@/lib/api';
 import { chatSocket, replaceMessage, send, type ChatMessage, type ThreadSummary } from '@/lib/chat';
 import { ChatBox } from '@/components/chat-box';
 import { TeamSettings } from '@/components/team-settings';
+import { OnlineDot, seenLabel, usePresence } from '@/components/online-now';
 import { Avatar } from '@/components/avatar';
 import { Badge, Button, Card, Empty, Input, PageTitle, cx } from '@/components/ui';
 
@@ -79,6 +80,8 @@ export default function InboxPage() {
   };
 
   const isAdmin = me?.role === 'ADMIN';
+  const presence = usePresence();
+  const seenOf = (id: string) => presence?.users.find((p) => p.id === id);
   const createGroup = async () => {
     setStartError('');
     try {
@@ -141,7 +144,7 @@ export default function InboxPage() {
             <div className="flex flex-col gap-2">
               {shown.map((t) => (
                 <button key={t.id} onClick={() => { setMenu(false); setSettings(false); void open(t.id); }} className={cx('flex items-center gap-3 rounded-xl border bg-white p-3 text-left hover:border-ink', t.id === activeId ? 'border-ink' : 'border-line')}>
-                  <Avatar name={t.user.name} src={t.user.avatar} size={40} />
+                  <div className="relative shrink-0"><Avatar name={t.user.name} src={t.user.avatar} size={40} />{!t.team && seenOf(t.user.id)?.online && <OnlineDot on className="absolute -bottom-0.5 -right-0.5 ring-2 ring-white" />}</div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2"><span className="truncate font-semibold">{t.user.name}</span>{!t.team && t.unreadForStaff > 0 && <Badge tone="accent">{t.unreadForStaff}</Badge>}</div>
                     <p className="truncate text-sm text-muted">{t.last ? `${t.last.fromStaff && !t.team ? 'You: ' : ''}${t.last.body}` : '-'}</p>
@@ -160,7 +163,7 @@ export default function InboxPage() {
                 <Button variant="ghost" className="min-h-9 py-1.5 md:hidden" onClick={() => setActiveId(null)} aria-label="Back to list">←</Button>
                 <Avatar name={active.user.name} src={active.user.avatar} size={36} />
                 <div className="min-w-0"><div className="truncate font-semibold">{active.user.name} <span className="text-sm font-normal text-muted">· {active.team ? 'team group' : active.user.role.toLowerCase()}</span></div>
-                  <div className="truncate text-sm text-muted">{active.team ? `${active.memberIds?.length ?? 0} member${active.memberIds?.length === 1 ? '' : 's'}` : <>{active.user.email}{active.user.phone ? ` · ${active.user.phone}` : ''}</>}</div></div>
+                  <div className="truncate text-sm text-muted">{active.team ? `${active.memberIds?.length ?? 0} member${active.memberIds?.length === 1 ? '' : 's'}` : <>{(() => { const p = seenOf(active.user.id); return p ? <span className={p.online ? 'font-semibold text-[#3d7a5a]' : ''}>{p.inChat ? 'In this chat now' : seenLabel(p)} · </span> : null; })()}{active.user.email}{active.user.phone ? ` · ${active.user.phone}` : ''}</>}</div></div>
               </div>
               <div className="flex items-center gap-2">
                 {!active.team && (

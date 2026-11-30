@@ -5,6 +5,7 @@ import { api } from '@/lib/api';
 import { egp, fmtDate } from '@/lib/format';
 import { Badge, Card, Empty, PageTitle, Progress } from '@/components/ui';
 import { Avatar } from '@/components/avatar';
+import { OnlineNow } from '@/components/online-now';
 import { TRACK_LABEL } from '@/lib/types';
 import type { AdminStats, Track } from '@/lib/types';
 
@@ -48,6 +49,8 @@ export default function AdminOverviewPage() {
         <Stat label="Users" value={String(data.users.total)} sub={`+${data.users.newLast30Days} in 30 days`} href="/dashboard/admin/users" />
         <Stat label="Active enrollments" value={String(data.enrollments.active)} sub={`${data.content.packages} packages · ${data.content.sessions} sessions`} href="/dashboard/admin/packages" />
       </div>
+
+      <div className="grid gap-4 lg:grid-cols-3"><OnlineNow /></div>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">

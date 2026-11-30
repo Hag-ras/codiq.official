@@ -27,6 +27,13 @@ export function ChatBox({ messages, mine, onSend, typing, disabled, placeholder,
   const lastTyping = useRef(0);
 
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [messages.length, typing]);
+  // Tell the server this chat is on screen (for the admin's "in a chat now" count)
+  useEffect(() => {
+    const s = chatSocket();
+    const open = () => s.emit('presence:chat', { open: true });
+    open(); s.on('connect', open);
+    return () => { s.off('connect', open); s.emit('presence:chat', { open: false }); };
+  }, []);
   useEffect(() => {
     const s = chatSocket();
     const up = () => setOnline(true), down = () => setOnline(false);
