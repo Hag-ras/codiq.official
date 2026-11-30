@@ -12,14 +12,15 @@ export default function AdminPaymentsPage() {
   const qc = useQueryClient();
   const [status, setStatus] = useState<PayStatus | ''>('AWAITING_REVIEW');
   const { data } = useQuery({ queryKey: ['admin-payments', status], queryFn: () => api<Payment[]>(`/payments${status ? `?status=${status}` : ''}`) });
-  const act = async (id: string, a: 'approve' | 'reject') => {
+  const act = async (id: string, a: 'approve' | 'reject' | 'confirm') => {
+    if (a === 'confirm' && !window.confirm('Mark this payment as paid and give the student access? Only do this after you see the money in Paymob or Fawry.')) return;
     await api(`/payments/${id}/${a}`, { method: 'PATCH' });
     qc.invalidateQueries({ queryKey: ['admin-payments'] });
   };
 
   return (
     <>
-      <PageTitle title="Payments" sub="Card, wallet, installment and Fawry payments confirm automatically. InstaPay needs a manual check." />
+      <PageTitle title="Payments" sub="Card, wallet, installment and Fawry payments confirm automatically. InstaPay needs a manual check. You can also confirm a pending payment by hand once you see the money in Paymob or Fawry." />
       <div className="mb-4 flex flex-wrap gap-2">
         {TABS.map(([s, label]) => (
           <button key={label} onClick={() => setStatus(s)} className={cx('min-h-10 rounded-full border px-4 text-sm font-semibold', status === s ? 'border-ink bg-ink text-paper' : 'border-line bg-white')}>{label}</button>
@@ -44,6 +45,11 @@ export default function AdminPaymentsPage() {
                         <Button variant="ghost" onClick={() => openSignedUrl(`/payments/${p.id}/receipt`)}>Receipt</Button>
                         <Button variant="danger" onClick={() => act(p.id, 'reject')}>Reject</Button>
                         <Button onClick={() => act(p.id, 'approve')}>Approve</Button>
+                      </div>
+                    )}
+                    {p.status === 'PENDING' && (
+                      <div className="flex justify-end">
+                        <Button variant="ghost" onClick={() => act(p.id, 'confirm')}>Confirm paid</Button>
                       </div>
                     )}
                   </td>

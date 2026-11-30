@@ -98,7 +98,13 @@ export class PaymentsService {
         return { paymentId: payment.id, method: dto.method, amount, fawryReference: r.providerRef, expiresAt: r.expiresAt };
       }
       case 'INSTAPAY':
-        return { paymentId: payment.id, method: dto.method, amount, instapayAddress: this.config.get('INSTAPAY_ADDRESS') };
+        return {
+          paymentId: payment.id, method: dto.method, amount,
+          instapayAddress: this.config.get('INSTAPAY_ADDRESS') || null,
+          instapayLink: this.config.get('INSTAPAY_LINK') || null,
+          walletNumber: this.config.get('MANUAL_WALLET_NUMBER') || null,
+          walletName: this.config.get('MANUAL_WALLET_NAME') || null,
+        };
     }
   }
 
@@ -310,7 +316,7 @@ class PaymentsController {
       WALLET: paymob && has('PAYMOB_WALLET_INTEGRATION_ID'),
       INSTALLMENTS: paymob && has('PAYMOB_INSTALLMENT_INTEGRATION_IDS'),
       FAWRY: has('FAWRY_MERCHANT_CODE', 'FAWRY_SECURE_KEY'),
-      INSTAPAY: has('INSTAPAY_ADDRESS'),
+      INSTAPAY: has('INSTAPAY_ADDRESS') || has('INSTAPAY_LINK') || has('MANUAL_WALLET_NUMBER'),
     };
   }
 
@@ -354,6 +360,17 @@ class PaymentsController {
   async approve(@Param('id') id: string) {
     await this.assertAwaitingReview(id);
     await this.payments.markPaid(id, { approvedManually: true });
+    return { ok: true };
+  }
+
+  /** Confirm a PENDING card/wallet/Fawry payment by hand, after checking the money arrived in the provider's dashboard (e.g. before webhooks are live). */
+  @Roles(Role.ADMIN)
+  @Patch(':id/confirm')
+  async confirm(@Param('id') id: string, @CurrentUser() admin: AuthUser) {
+    const p = await this.prisma.payment.findUnique({ where: { id }, select: { status: true } });
+    if (!p) throw new NotFoundException();
+    if (p.status !== 'PENDING') throw new BadRequestException('Only pending payments can be confirmed by hand');
+    await this.payments.markPaid(id, { confirmedManually: true, by: admin.id, at: new Date().toISOString() });
     return { ok: true };
   }
 
