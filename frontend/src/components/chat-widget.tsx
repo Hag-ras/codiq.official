@@ -58,8 +58,10 @@ export function ChatWidget({ raised = false }: { raised?: boolean }) {
     };
     const onTyping = () => { setTyping(true); clearTimeout(typingTimer.current); typingTimer.current = setTimeout(() => setTyping(false), 3000); };
     const onConnect = () => void load(mode);
+    const onCleared = () => { setMessages([]); setUnread(0); };
+    s.on('chat:cleared', onCleared);
     s.on('chat:message', onMessage); s.on('chat:typing', onTyping); s.on('connect', onConnect);
-    return () => { s.off('chat:message', onMessage); s.off('chat:typing', onTyping); s.off('connect', onConnect); clearTimeout(typingTimer.current); };
+    return () => { s.off('chat:cleared', onCleared); s.off('chat:message', onMessage); s.off('chat:typing', onTyping); s.off('connect', onConnect); clearTimeout(typingTimer.current); };
   }, [mode, load]);
 
   // Logged in or out on this page: forget the old conversation and work out who this is again

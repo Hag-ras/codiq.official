@@ -33,8 +33,9 @@ export default function SupportChatPage() {
     };
     const onThread = (t: { status: 'OPEN' | 'RESOLVED' }) => setStatus(t.status);
     const onTyping = () => { setTyping(true); clearTimeout(typingTimer.current); typingTimer.current = setTimeout(() => setTyping(false), 3000); };
-    s.on('chat:message', onMessage); s.on('chat:thread', onThread); s.on('chat:typing', onTyping); s.on('connect', load);
-    return () => { live = false; s.off('chat:message', onMessage); s.off('chat:thread', onThread); s.off('chat:typing', onTyping); s.off('connect', load); clearTimeout(typingTimer.current); };
+    const onCleared = () => setMessages([]);
+    s.on('chat:message', onMessage); s.on('chat:thread', onThread); s.on('chat:cleared', onCleared); s.on('chat:typing', onTyping); s.on('connect', load);
+    return () => { live = false; s.off('chat:message', onMessage); s.off('chat:thread', onThread); s.off('chat:cleared', onCleared); s.off('chat:typing', onTyping); s.off('connect', load); clearTimeout(typingTimer.current); };
   }, []);
 
   return (

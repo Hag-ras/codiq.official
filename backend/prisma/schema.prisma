@@ -353,6 +353,10 @@ model SupportThread {
   guestContact   String?
   /// Secret kept in the visitor's browser; whoever holds it can read and continue this chat
   guestKey       String?              @unique
+  /// A group chat for the team (admins and assistants), not a support conversation
+  isTeam         Boolean              @default(false)
+  /// The group's name, for team chats
+  title          String?
   status         SupportStatus        @default(OPEN)
   createdAt      DateTime             @default(now())
   lastMessageAt  DateTime             @default(now())

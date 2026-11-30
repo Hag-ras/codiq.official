@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Headers, HttpCode, Injectable, Logger, Module, NotFoundException, OnModuleDestroy, Param, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Headers, HttpCode, Injectable, Logger, Module, NotFoundException, OnModuleDestroy, Param, Post, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { randomBytes } from 'crypto';
 import { ConfigService } from '@nestjs/config';
@@ -133,7 +133,7 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
         if (!thread) throw new ChatError('Conversation not found');
         const body = this.cleanBody(d.body);
         if (thread.status === 'RESOLVED') await this.prisma.supportThread.update({ where: { id: thread.id }, data: { status: 'OPEN' } });
-        await this.post(thread.id, me.id, true, body);
+        await this.post(thread.id, me.id, true, body, thread.isTeam);
       });
       on('chat:read', async (d: { threadId?: string }) => {
         if (me && isStaff(me.role)) {
@@ -156,8 +156,9 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
       });
       on('chat:typing', async (d: { threadId?: string }) => {
         if (me && isStaff(me.role)) {
-          const t = await this.prisma.supportThread.findUnique({ where: { id: String(d.threadId) }, select: { id: true, userId: true } });
-          if (t) this.server.to(ownerRoom(t)).emit('chat:typing', { staff: true });
+          const t = await this.prisma.supportThread.findUnique({ where: { id: String(d.threadId) }, select: { id: true, userId: true, isTeam: true } });
+          if (t?.isTeam) socket.to(STAFF_ROOM).emit('chat:typing', { userId: `t_${t.id}`, name: me.name });
+          else if (t) this.server.to(ownerRoom(t)).emit('chat:typing', { staff: true });
         } else if (me) this.server.to(STAFF_ROOM).emit('chat:typing', { userId: me.id });
         else if (socket.data.guest) this.server.to(STAFF_ROOM).emit('chat:typing', { userId: `g_${socket.data.guest.threadId}` });
       });
@@ -187,18 +188,23 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
     if (!u || !isStaff(u.role)) throw new ChatError('Not allowed');
   }
 
-  private async post(threadId: string, senderId: string, fromStaff: boolean, body: string) {
+  private async post(threadId: string, senderId: string, fromStaff: boolean, body: string, team = false) {
     const [message, thread] = await this.prisma.$transaction([
       this.prisma.supportChatMessage.create({ data: { threadId, senderId, fromStaff, body } }),
       this.prisma.supportThread.update({
         where: { id: threadId },
-        data: { lastMessageAt: new Date(), ...(fromStaff ? { unreadForUser: { increment: 1 } } : { unreadForStaff: { increment: 1 } }) },
+        data: { lastMessageAt: new Date(), ...(team ? {} : fromStaff ? { unreadForUser: { increment: 1 } } : { unreadForStaff: { increment: 1 } }) },
         select: { id: true, userId: true },
       }),
     ]);
     this.server.to(ownerRoom(thread)).to(STAFF_ROOM).emit('chat:message', { threadId, message: (await withSenders(this.prisma, [message]))[0] });
     await this.pushThread(threadId);
   }
+
+  /** Tells the inbox and the chat's owner that it was emptied or deleted, so open screens update at once. */
+  announceCleared(t: { id: string; userId: string | null }) { this.server.to(ownerRoom(t)).to(STAFF_ROOM).emit('chat:cleared', { threadId: t.id }); return this.pushThread(t.id); }
+  announceRemoved(t: { id: string; userId: string | null }) { this.server.to(ownerRoom(t)).to(STAFF_ROOM).emit('chat:cleared', { threadId: t.id }); this.server.to(STAFF_ROOM).emit('chat:removed', { threadId: t.id }); }
+  announceThread(id: string) { return this.pushThread(id); }
 
   /** Sends the thread's latest summary to the staff inbox and to the thread's owner. */
   private async pushThread(threadId: string) {
@@ -210,9 +216,9 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
 
 class ChatError extends Error {}
 
-const summarize = (t: { id: string; status: SupportStatus; lastMessageAt: Date; unreadForStaff: number; unreadForUser: number; userId: string | null; guestName: string | null; guestContact: string | null; user: Parameters<typeof shapeUser>[0] | null; messages: { body: string; fromStaff: boolean }[] }) => ({
-  id: t.id, status: t.status, lastMessageAt: t.lastMessageAt, unreadForStaff: t.unreadForStaff, unreadForUser: t.unreadForUser,
-  user: t.user ? shapeUser(t.user) : { id: `g_${t.id}`, name: t.guestName ?? 'Visitor', email: t.guestContact ?? '', phone: null, role: 'visitor', avatar: null },
+const summarize = (t: { id: string; isTeam: boolean; title: string | null; status: SupportStatus; lastMessageAt: Date; unreadForStaff: number; unreadForUser: number; userId: string | null; guestName: string | null; guestContact: string | null; user: Parameters<typeof shapeUser>[0] | null; messages: { body: string; fromStaff: boolean }[] }) => ({
+  id: t.id, team: t.isTeam, status: t.status, lastMessageAt: t.lastMessageAt, unreadForStaff: t.unreadForStaff, unreadForUser: t.unreadForUser,
+  user: t.isTeam ? { id: `t_${t.id}`, name: t.title ?? 'Team', email: '', phone: null, role: 'team', avatar: null } : t.user ? shapeUser(t.user) : { id: `g_${t.id}`, name: t.guestName ?? 'Visitor', email: t.guestContact ?? '', phone: null, role: 'visitor', avatar: null },
   last: t.messages[0] ? { body: t.messages[0].body.slice(0, 120), fromStaff: t.messages[0].fromStaff } : null,
 });
 
@@ -250,7 +256,49 @@ class GuestChatController {
 @Roles(Role.ADMIN, Role.ASSISTANT)
 @Controller('support/inbox')
 class SupportInboxController {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private gateway: SupportGateway) {}
+
+  /** A group chat for admins and assistants. Every staff member sees every team chat. */
+  @Roles(Role.ADMIN)
+  @Post('team')
+  @HttpCode(200)
+  async createTeam(@Body() b: { title?: unknown }) {
+    const title = typeof b?.title === 'string' ? b.title.trim() : '';
+    if (title.length < 2 || title.length > 60) throw new BadRequestException('Name the group (2 to 60 characters)');
+    const t = await this.prisma.supportThread.create({ data: { isTeam: true, title } });
+    await this.gateway.announceThread(t.id);
+    return this.summary(t.id);
+  }
+
+  /** Deletes every message but keeps the conversation (and the person) in the inbox. */
+  @Roles(Role.ADMIN)
+  @Post(':id/clear')
+  @HttpCode(200)
+  async clear(@Param('id') id: string) {
+    const t = await this.prisma.supportThread.findUnique({ where: { id }, select: { id: true, userId: true } });
+    if (!t) throw new NotFoundException('Conversation not found');
+    await this.prisma.$transaction([
+      this.prisma.supportChatMessage.deleteMany({ where: { threadId: id } }),
+      this.prisma.supportThread.update({ where: { id }, data: { unreadForStaff: 0, unreadForUser: 0 } }),
+    ]);
+    await this.gateway.announceCleared(t);
+    return this.summary(id);
+  }
+
+  /** Deletes the conversation and all its messages. A visitor's saved chat key stops working. */
+  @Roles(Role.ADMIN)
+  @Delete(':id')
+  async remove(@Param('id') id: string) {
+    const t = await this.prisma.supportThread.findUnique({ where: { id }, select: { id: true, userId: true } });
+    if (!t) throw new NotFoundException('Conversation not found');
+    await this.prisma.supportThread.delete({ where: { id } });
+    this.gateway.announceRemoved(t);
+    return { ok: true };
+  }
+
+  private async summary(id: string) {
+    return summarize(await this.prisma.supportThread.findUniqueOrThrow({ where: { id }, include: { user: { select: userSelect }, messages: { orderBy: { createdAt: 'desc' }, take: 1 } } }));
+  }
 
   @Get()
   async list() {

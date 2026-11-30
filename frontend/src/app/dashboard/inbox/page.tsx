@@ -10,7 +10,10 @@ type Found = ThreadSummary['user'] & { threadId: string | null };
 
 export default function InboxPage() {
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
-  const [filter, setFilter] = useState<'OPEN' | 'RESOLVED'>('OPEN');
+  const [filter, setFilter] = useState<'OPEN' | 'RESOLVED' | 'TEAM'>('OPEN');
+  const [me, setMe] = useState<{ id: string; role: string } | null>(null);
+  const [menu, setMenu] = useState(false);
+  const [newGroup, setNewGroup] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [typingId, setTypingId] = useState<string | null>(null);
@@ -32,6 +35,7 @@ export default function InboxPage() {
 
   useEffect(() => {
     void loadList();
+    api<{ id: string; role: string }>('/auth/me').then(setMe).catch(() => null);
     const s = chatSocket();
     const onThread = (t: ThreadSummary) => setThreads((cur) => [t, ...cur.filter((x) => x.id !== t.id)].sort((a, b) => +new Date(b.lastMessageAt) - +new Date(a.lastMessageAt)));
     const onMessage = ({ threadId, message }: { threadId: string; message: ChatMessage }) => {
@@ -42,9 +46,14 @@ export default function InboxPage() {
     const onTyping = ({ userId }: { userId: string }) => {
       setTypingId(userId); clearTimeout(typingTimer.current); typingTimer.current = setTimeout(() => setTypingId(null), 3000);
     };
+    const onCleared = ({ threadId }: { threadId: string }) => { if (threadId === activeRef.current) setMessages([]); };
+    const onRemoved = ({ threadId }: { threadId: string }) => {
+      setThreads((cur) => cur.filter((x) => x.id !== threadId));
+      if (threadId === activeRef.current) { setActiveId(null); setMessages([]); }
+    };
     const onConnect = () => { void loadList(); if (activeRef.current) void open(activeRef.current); };
-    s.on('chat:thread', onThread); s.on('chat:message', onMessage); s.on('chat:typing', onTyping); s.on('connect', onConnect);
-    return () => { s.off('chat:thread', onThread); s.off('chat:message', onMessage); s.off('chat:typing', onTyping); s.off('connect', onConnect); clearTimeout(typingTimer.current); };
+    s.on('chat:thread', onThread); s.on('chat:message', onMessage); s.on('chat:typing', onTyping); s.on('connect', onConnect); s.on('chat:cleared', onCleared); s.on('chat:removed', onRemoved);
+    return () => { s.off('chat:thread', onThread); s.off('chat:message', onMessage); s.off('chat:typing', onTyping); s.off('connect', onConnect); s.off('chat:cleared', onCleared); s.off('chat:removed', onRemoved); clearTimeout(typingTimer.current); };
   }, [loadList, open]);
 
   // Search everyone with an account (debounced); empty box shows the conversations again
@@ -60,15 +69,35 @@ export default function InboxPage() {
     try {
       const t = await api<ThreadSummary>('/support/inbox/start', { method: 'POST', json: { userId: u.id } });
       setThreads((cur) => [t, ...cur.filter((x) => x.id !== t.id)]);
-      setFilter(t.status);
+      setFilter(t.team ? 'TEAM' : t.status);
       setQuery(''); setFound(null);
       void open(t.id);
     } catch (e) { setStartError((e as Error).message); }
   };
 
-  const shown = threads.filter((t) => t.status === filter);
+  const isAdmin = me?.role === 'ADMIN';
+  const createGroup = async () => {
+    setStartError('');
+    try {
+      const t = await api<ThreadSummary>('/support/inbox/team', { method: 'POST', json: { title: newGroup ?? '' } });
+      setThreads((cur) => [t, ...cur.filter((x) => x.id !== t.id)]);
+      setNewGroup(null); setFilter('TEAM'); void open(t.id);
+    } catch (e) { setStartError((e as Error).message); }
+  };
+  const clearChat = async (t: ThreadSummary) => {
+    setMenu(false);
+    if (!window.confirm(`Delete every message in the chat with ${t.user.name}? The conversation stays in the list. This can't be undone.`)) return;
+    await api(`/support/inbox/${t.id}/clear`, { method: 'POST' }).catch((e: Error) => setStartError(e.message));
+  };
+  const deleteChat = async (t: ThreadSummary) => {
+    setMenu(false);
+    if (!window.confirm(`Delete the chat with ${t.user.name} and all its messages? This can't be undone.`)) return;
+    await api(`/support/inbox/${t.id}`, { method: 'DELETE' }).catch((e: Error) => setStartError(e.message));
+  };
+
+  const shown = threads.filter((t) => (filter === 'TEAM' ? t.team : !t.team && t.status === filter));
   const active = threads.find((t) => t.id === activeId) ?? null;
-  const waiting = threads.reduce((n, t) => n + (t.status === 'OPEN' && t.unreadForStaff ? 1 : 0), 0);
+  const waiting = threads.reduce((n, t) => n + (!t.team && t.status === 'OPEN' && t.unreadForStaff ? 1 : 0), 0);
 
   return (
     <>
@@ -94,18 +123,25 @@ export default function InboxPage() {
             )
           ) : (<>
           <div className="flex gap-2">
-            {(['OPEN', 'RESOLVED'] as const).map((f) => (
-              <Button key={f} variant={filter === f ? 'primary' : 'secondary'} className="min-h-9 py-1.5" onClick={() => setFilter(f)}>{f === 'OPEN' ? 'Open' : 'Resolved'}</Button>
+            {(['OPEN', 'RESOLVED', 'TEAM'] as const).map((f) => (
+              <Button key={f} variant={filter === f ? 'primary' : 'secondary'} className="min-h-9 py-1.5" onClick={() => setFilter(f)}>{f === 'OPEN' ? 'Open' : f === 'RESOLVED' ? 'Resolved' : 'Team'}</Button>
             ))}
           </div>
-          {!shown.length ? <Empty>No {filter === 'OPEN' ? 'open' : 'resolved'} conversations.</Empty> : (
+          {filter === 'TEAM' && isAdmin && (newGroup === null
+            ? <Button variant="secondary" className="min-h-9 py-1.5" onClick={() => setNewGroup('')}>+ New group</Button>
+            : <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void createGroup(); }}>
+                <Input autoFocus value={newGroup} onChange={(e) => setNewGroup(e.target.value)} placeholder="Group name, e.g. Teaching team" aria-label="Group name" maxLength={60} />
+                <Button type="submit" className="min-h-9 py-1.5">Create</Button>
+                <Button type="button" variant="ghost" className="min-h-9 py-1.5" onClick={() => setNewGroup(null)}>Cancel</Button>
+              </form>)}
+          {!shown.length ? <Empty>{filter === 'TEAM' ? `No team groups yet.${isAdmin ? ' Create one for the staff to talk together.' : ''}` : `No ${filter === 'OPEN' ? 'open' : 'resolved'} conversations.`}</Empty> : (
             <div className="flex flex-col gap-2">
               {shown.map((t) => (
-                <button key={t.id} onClick={() => void open(t.id)} className={cx('flex items-center gap-3 rounded-xl border bg-white p-3 text-left hover:border-ink', t.id === activeId ? 'border-ink' : 'border-line')}>
+                <button key={t.id} onClick={() => { setMenu(false); void open(t.id); }} className={cx('flex items-center gap-3 rounded-xl border bg-white p-3 text-left hover:border-ink', t.id === activeId ? 'border-ink' : 'border-line')}>
                   <Avatar name={t.user.name} src={t.user.avatar} size={40} />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2"><span className="truncate font-semibold">{t.user.name}</span>{t.unreadForStaff > 0 && <Badge tone="accent">{t.unreadForStaff}</Badge>}</div>
-                    <p className="truncate text-sm text-muted">{t.last ? `${t.last.fromStaff ? 'You: ' : ''}${t.last.body}` : '-'}</p>
+                    <div className="flex items-center justify-between gap-2"><span className="truncate font-semibold">{t.user.name}</span>{!t.team && t.unreadForStaff > 0 && <Badge tone="accent">{t.unreadForStaff}</Badge>}</div>
+                    <p className="truncate text-sm text-muted">{t.last ? `${t.last.fromStaff && !t.team ? 'You: ' : ''}${t.last.body}` : '-'}</p>
                   </div>
                 </button>
               ))}
@@ -120,14 +156,31 @@ export default function InboxPage() {
               <div className="flex min-w-0 items-center gap-3">
                 <Button variant="ghost" className="min-h-9 py-1.5 md:hidden" onClick={() => setActiveId(null)} aria-label="Back to list">←</Button>
                 <Avatar name={active.user.name} src={active.user.avatar} size={36} />
-                <div className="min-w-0"><div className="truncate font-semibold">{active.user.name} <span className="text-sm font-normal text-muted">· {active.user.role.toLowerCase()}</span></div>
-                  <div className="truncate text-sm text-muted">{active.user.email}{active.user.phone ? ` · ${active.user.phone}` : ''}</div></div>
+                <div className="min-w-0"><div className="truncate font-semibold">{active.user.name} <span className="text-sm font-normal text-muted">· {active.team ? 'team group' : active.user.role.toLowerCase()}</span></div>
+                  <div className="truncate text-sm text-muted">{active.team ? 'Every admin and assistant can read and write here.' : <>{active.user.email}{active.user.phone ? ` · ${active.user.phone}` : ''}</>}</div></div>
               </div>
-              <Button variant="secondary" className="min-h-9 py-1.5" onClick={() => void send('chat:resolve', { threadId: active.id, resolved: active.status === 'OPEN' })}>
-                {active.status === 'OPEN' ? 'Mark resolved' : 'Reopen'}
-              </Button>
+              <div className="flex items-center gap-2">
+                {!active.team && (
+                  <Button variant="secondary" className="min-h-9 py-1.5" onClick={() => void send('chat:resolve', { threadId: active.id, resolved: active.status === 'OPEN' })}>
+                    {active.status === 'OPEN' ? 'Mark resolved' : 'Reopen'}
+                  </Button>
+                )}
+                {isAdmin && (
+                  <div className="relative">
+                    <Button variant="ghost" className="min-h-9 px-2.5 py-1.5" onClick={() => setMenu((v) => !v)} aria-label="Delete or clear this chat" aria-expanded={menu} title="Delete or clear">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" /></svg>
+                    </Button>
+                    {menu && (
+                      <div className="absolute end-0 top-full z-20 mt-1 w-52 overflow-hidden rounded-xl border border-line bg-white shadow-lg">
+                        <button className="block w-full px-4 py-2.5 text-left text-sm hover:bg-paper" onClick={() => void clearChat(active)}>Clear all messages</button>
+                        <button className="block w-full px-4 py-2.5 text-left text-sm text-danger hover:bg-paper" onClick={() => void deleteChat(active)}>Delete chat</button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
-            <ChatBox messages={messages} typing={typingId === active.user.id} mine={(m) => m.fromStaff} onSend={(body) => send('chat:reply', { threadId: active.id, body })} placeholder={`Reply to ${active.user.name}`} />
+            <ChatBox messages={messages} typing={typingId === active.user.id} mine={(m) => (active.team ? m.senderId === me?.id : m.fromStaff)} onSend={(body) => send('chat:reply', { threadId: active.id, body })} placeholder={active.team ? `Message ${active.user.name}` : `Reply to ${active.user.name}`} />
           </Card>
         ) : <div className="max-md:hidden"><Empty>Pick a conversation to read and reply.</Empty></div>}
       </div>
