@@ -77,7 +77,7 @@ export default function CompleteProfilePage() {
         {type === 'STUDENT' && (
           <Field label={t('Track')} error={formState.errors.track?.message && t(formState.errors.track.message)}>
             <Select {...register('track')}>
-              {(['KIDS', 'SCHOOL', 'COLLEGE'] as const).map((k) => <option key={k} value={k}>{t(TRACK_LABEL[k])} — {t(TRACK_AUDIENCE[k])}</option>)}
+              {(['KIDS', 'SCHOOL', 'COLLEGE'] as const).map((k) => <option key={k} value={k}>{t(TRACK_LABEL[k])}: {t(TRACK_AUDIENCE[k])}</option>)}
             </Select>
           </Field>
         )}

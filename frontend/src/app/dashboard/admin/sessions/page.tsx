@@ -39,7 +39,7 @@ export default function AdminSessionsPage() {
                   <td className="px-4 py-3"><Link href={`/dashboard/sessions/${s.id}`} className="font-semibold hover:underline">{s.title}</Link><div className="text-sm text-muted">{s._count.materials} materials</div></td>
                   <td className="px-4 py-3">{s.package.name}</td>
                   <td className="px-4 py-3">{s.type === 'LIVE' ? <Badge>Live · {fmtDate(s.startsAt, true)}</Badge> : <Badge tone={s.videoKey ? 'good' : 'warn'}>{s.videoKey ? 'Recorded' : 'No video'}</Badge>}</td>
-                  <td className="px-4 py-3">{s.instructor?.name ?? '—'}</td>
+                  <td className="px-4 py-3">{s.instructor?.name ?? '-'}</td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
                     <Link href={`/dashboard/admin/sessions/${s.id}/edit`} className="mr-4 text-sm font-semibold hover:underline">Edit</Link>
                     <button className="text-sm font-semibold text-danger hover:underline" onClick={async () => {

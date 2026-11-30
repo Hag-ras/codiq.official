@@ -68,8 +68,8 @@ export default function AdminCourseDetailPage({ params }: { params: Promise<{ id
               {data.students.map((s) => (
                 <tr key={s.enrollmentId} className="border-b border-line last:border-0 align-top">
                   <td className="px-4 py-3"><div className="flex items-center gap-3"><Avatar name={s.name} src={s.avatar} size={36} /><div><div className="font-semibold">{s.name}</div><div className="text-sm text-muted">{s.email}</div></div></div></td>
-                  <td className="px-4 py-3 font-mono text-sm">{s.phone ?? '—'}</td>
-                  <td className="px-4 py-3 text-sm">{s.parent ? <>{s.parent.name}<div className="text-muted">{s.parent.phone ?? s.parent.email}</div></> : '—'}</td>
+                  <td className="px-4 py-3 font-mono text-sm">{s.phone ?? '-'}</td>
+                  <td className="px-4 py-3 text-sm">{s.parent ? <>{s.parent.name}<div className="text-muted">{s.parent.phone ?? s.parent.email}</div></> : '-'}</td>
                   <td className="px-4 py-3 text-sm">{s.billing === 'MONTHLY' ? 'Monthly' : 'One-time'}</td>
                   <td className="px-4 py-3 font-mono text-sm">{s.completedSessions} / {data.totals.sessions}</td>
                   <td className="px-4 py-3 text-sm">{fmtDate(s.enrolledAt)}{s.activeUntil && <div className="text-muted">until {fmtDate(s.activeUntil)}</div>}</td>
@@ -96,7 +96,7 @@ export default function AdminCourseDetailPage({ params }: { params: Promise<{ id
                   <td className="px-4 py-3 font-semibold">{p.student.name}</td>
                   <td className="px-4 py-3 text-sm">{p.payer.name}<div className="text-muted">{p.payer.email}</div></td>
                   <td className="px-4 py-3 text-sm">{p.method}{p.billing === 'MONTHLY' ? ' · monthly' : ''}</td>
-                  <td className="px-4 py-3 font-mono text-sm">{p.coupon ? `${p.coupon.code} (−${egp(p.discountAmount)})` : '—'}</td>
+                  <td className="px-4 py-3 font-mono text-sm">{p.coupon ? `${p.coupon.code} (−${egp(p.discountAmount)})` : '-'}</td>
                   <td className="px-4 py-3 text-right font-mono">{egp(p.amount)}</td>
                   <td className="px-4 py-3"><Badge tone={TONE[p.status]}>{p.status.replace('_', ' ').toLowerCase()}</Badge></td>
                 </tr>

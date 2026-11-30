@@ -67,9 +67,9 @@ export default function ChildProgressPage({ params }: { params: Promise<{ id: st
                           {s.completed ? <Badge tone="good">{t('Completed')}</Badge> : s.minutesWatched > 0 ? <Badge tone="warn">{t('In progress')}</Badge> : <Badge>{t('Not started')}</Badge>}
                           {s.type === 'LIVE' && <div className="mt-1 text-sm text-muted">{s.attendedLive ? t('Attended live') : t('Not attended')}</div>}
                         </td>
-                        <td className="px-4 py-3 text-sm">{s.quiz ? (s.quiz.bestScore === null ? <Badge>{t('Not taken')}</Badge> : <><Badge tone={s.quiz.bestScore >= s.quiz.passScore ? 'good' : 'warn'}>{s.quiz.bestScore}%</Badge><div className="mt-1 text-muted">{t('{n} attempts', { n: s.quiz.attempts })}</div></>) : '—'}</td>
+                        <td className="px-4 py-3 text-sm">{s.quiz ? (s.quiz.bestScore === null ? <Badge>{t('Not taken')}</Badge> : <><Badge tone={s.quiz.bestScore >= s.quiz.passScore ? 'good' : 'warn'}>{s.quiz.bestScore}%</Badge><div className="mt-1 text-muted">{t('{n} attempts', { n: s.quiz.attempts })}</div></>) : '-'}</td>
                         <td className="px-4 py-3 text-sm">
-                          {s.assignment ? (<>{assignBadge(t, s.assignment)}<div className="mt-1 text-muted">{s.assignment.title}{s.assignment.dueAt ? ` · ${t('due {date}', { date: fmtDate(s.assignment.dueAt) })}` : ''}</div>{s.assignment.feedback && <div className="mt-1">“{s.assignment.feedback}”</div>}</>) : '—'}
+                          {s.assignment ? (<>{assignBadge(t, s.assignment)}<div className="mt-1 text-muted">{s.assignment.title}{s.assignment.dueAt ? ` · ${t('due {date}', { date: fmtDate(s.assignment.dueAt) })}` : ''}</div>{s.assignment.feedback && <div className="mt-1">“{s.assignment.feedback}”</div>}</>) : '-'}
                         </td>
                       </tr>
                     ))}

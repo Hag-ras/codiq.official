@@ -105,7 +105,7 @@ export default function InboxPage() {
                   <Avatar name={t.user.name} src={t.user.avatar} size={40} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2"><span className="truncate font-semibold">{t.user.name}</span>{t.unreadForStaff > 0 && <Badge tone="accent">{t.unreadForStaff}</Badge>}</div>
-                    <p className="truncate text-sm text-muted">{t.last ? `${t.last.fromStaff ? 'You: ' : ''}${t.last.body}` : '—'}</p>
+                    <p className="truncate text-sm text-muted">{t.last ? `${t.last.fromStaff ? 'You: ' : ''}${t.last.body}` : '-'}</p>
                   </div>
                 </button>
               ))}

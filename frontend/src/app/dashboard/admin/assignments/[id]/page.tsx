@@ -42,10 +42,10 @@ export default function AdminAssignmentPage({ params }: { params: Promise<{ id: 
                   <td className="max-w-xs px-4 py-3 text-sm">
                     {s.text && <p className="line-clamp-3 whitespace-pre-line">{s.text}</p>}
                     {s.hasFile && <Button variant="secondary" className="mt-1 min-h-9 py-1.5" onClick={() => openSignedUrl(`/submissions/${s.id}/file`)}>Open {s.fileName ?? 'file'}</Button>}
-                    {!s.text && !s.hasFile && '—'}
+                    {!s.text && !s.hasFile && '-'}
                   </td>
                   <td className="px-4 py-3">{s.status === 'GRADED' ? <Badge tone="good">{s.score} / {data.maxScore}</Badge> : <Badge tone="warn">Waiting for grade</Badge>}</td>
-                  <td className="max-w-[220px] px-4 py-3 text-sm text-muted">{s.feedback ?? '—'}</td>
+                  <td className="max-w-[220px] px-4 py-3 text-sm text-muted">{s.feedback ?? '-'}</td>
                 </tr>
               ))}
             </tbody>
@@ -64,7 +64,7 @@ export default function AdminAssignmentPage({ params }: { params: Promise<{ id: 
               {data.notSubmitted.map((u) => (
                 <tr key={u.id} className="border-b border-line last:border-0">
                   <td className="px-4 py-3"><div className="flex items-center gap-3"><Avatar name={u.name} src={u.avatar} size={36} /><div><div className="font-semibold">{u.name}</div><div className="text-sm text-muted">{u.email}</div></div></div></td>
-                  <td className="px-4 py-3 font-mono text-sm">{u.phone ?? '—'}</td>
+                  <td className="px-4 py-3 font-mono text-sm">{u.phone ?? '-'}</td>
                   <td className="px-4 py-3">{data.dueAt && new Date(data.dueAt) < new Date() ? <Badge tone="bad">Overdue</Badge> : <Badge tone="warn">Not yet</Badge>}</td>
                 </tr>
               ))}

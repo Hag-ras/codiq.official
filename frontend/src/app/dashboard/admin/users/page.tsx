@@ -198,7 +198,7 @@ export default function AdminUsersPage() {
           <thead className="border-b border-line text-sm text-muted"><tr><th className="px-4 py-3 font-semibold">Permission</th>{ROLES.map((r) => <th key={r} className="px-4 py-3 text-center font-semibold">{r[0] + r.slice(1).toLowerCase()}</th>)}</tr></thead>
           <tbody className="divide-y divide-line">
             {PERMS.map(([p, roles]) => (
-              <tr key={p}><td className="px-4 py-3">{p}</td>{ROLES.map((r) => <td key={r} className="px-4 py-3 text-center">{roles.includes(r) ? <span className="inline-block size-2.5 rounded-full bg-clay" aria-label="Yes" /> : <span className="text-[#c9c3b8]">—</span>}</td>)}</tr>
+              <tr key={p}><td className="px-4 py-3">{p}</td>{ROLES.map((r) => <td key={r} className="px-4 py-3 text-center">{roles.includes(r) ? <span className="inline-block size-2.5 rounded-full bg-clay" aria-label="Yes" /> : <span className="text-[#c9c3b8]">-</span>}</td>)}</tr>
             ))}
           </tbody>
         </table>

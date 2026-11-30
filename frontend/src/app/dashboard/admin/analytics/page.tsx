@@ -41,7 +41,7 @@ function Revenue({ range }: { range: string }) {
         <Card><h2 className="mb-4 text-[15px] font-semibold">By track</h2><HBars rows={data.byTrack.map((m) => ({ label: TRACK_LABEL[m.track], value: m.revenue, sub: `${m.count}` }))} format={(n) => `${k(n)} EGP`} /></Card>
         <Card>
           <h2 className="mb-4 text-[15px] font-semibold">Payment funnel</h2>
-          <div className="font-mono text-[28px] font-bold">{data.funnel.successRate === null ? '—' : `${data.funnel.successRate}%`}</div>
+          <div className="font-mono text-[28px] font-bold">{data.funnel.successRate === null ? '-' : `${data.funnel.successRate}%`}</div>
           <p className="mb-3 text-sm text-muted">of {data.funnel.attempts} attempts were paid</p>
           <div className="flex flex-wrap gap-2"><Badge tone="good">{data.funnel.paid} paid</Badge><Badge tone="warn">{data.funnel.pending} pending</Badge><Badge tone="warn">{data.funnel.awaitingReview} to review</Badge><Badge tone="bad">{data.funnel.failed} failed</Badge></div>
         </Card>
@@ -80,7 +80,7 @@ function Courses() {
   const { data, isLoading } = useQuery({ queryKey: ['an-courses'], queryFn: () => api<CourseAnalytics[]>('/admin/analytics/courses') });
   if (isLoading || !data) return <Loading />;
   if (!data.length) return <Empty>No courses yet.</Empty>;
-  const pct = (n: number | null) => (n === null ? '—' : `${n}%`);
+  const pct = (n: number | null) => (n === null ? '-' : `${n}%`);
   return (
     <div className="overflow-x-auto rounded-xl border border-line bg-white">
       <table className="w-full min-w-[860px] text-left text-[15px]">
@@ -173,7 +173,7 @@ function Payers() {
                   <td className="px-4 py-3"><div className="flex items-center gap-3"><Avatar name={r.name} src={r.avatar} size={36} /><div className="min-w-0"><div className="truncate font-semibold">{r.name}</div><div className="truncate text-sm text-muted">{r.email}</div></div></div></td>
                   <td className="px-4 py-3 font-mono">{egp(r.totalPaid)}</td>
                   <td className="px-4 py-3 font-mono">{r.payments}{r.failedPayments > 0 && <span className="ml-1 text-xs text-danger">({r.failedPayments} failed)</span>}</td>
-                  <td className="px-4 py-3 font-mono">{r.discounts ? egp(r.discounts) : '—'}</td>
+                  <td className="px-4 py-3 font-mono">{r.discounts ? egp(r.discounts) : '-'}</td>
                   <td className="px-4 py-3">{fmtDate(r.lastPaymentAt)}</td>
                   <td className="px-4 py-3 font-mono">{r.courses}</td>
                 </tr>

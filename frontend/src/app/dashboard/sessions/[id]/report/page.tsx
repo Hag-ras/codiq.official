@@ -12,7 +12,7 @@ type Person = {
 };
 type Report = { session: { title: string; startsAt: string | null; durationMin: number }; classStart: string | null; classEnd: string | null; classSeconds: number; people: Person[] };
 
-const clock = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—');
+const clock = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '-');
 const span = (sec: number) => {
   if (sec < 60) return sec ? `${sec}s` : '0 min';
   const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
@@ -21,7 +21,7 @@ const span = (sec: number) => {
 const tone = (pct: number) => (pct >= 70 ? '#3d7a5a' : pct >= 40 ? '#c28a12' : '#b3402a');
 
 function Pct({ value, absent }: { value: number; absent?: boolean }) {
-  if (absent) return <span className="text-muted">—</span>;
+  if (absent) return <span className="text-muted">-</span>;
   return (
     <div className="flex items-center gap-2">
       <div className="h-2 w-20 overflow-hidden rounded-full bg-[#ece9e2]"><div className="h-full rounded-full" style={{ width: `${value}%`, background: tone(value) }} /></div>
@@ -61,9 +61,9 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
 
       <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          ['Class length', data.classSeconds ? span(data.classSeconds) : '—', data.classStart ? `${clock(data.classStart)} – ${clock(data.classEnd)}` : 'Nobody has joined yet'],
+          ['Class length', data.classSeconds ? span(data.classSeconds) : '-', data.classStart ? `${clock(data.classStart)} – ${clock(data.classEnd)}` : 'Nobody has joined yet'],
           ['Students came', `${here.length} / ${students.length}`, students.length ? `${students.length - here.length} absent` : 'No enrolled students'],
-          ['Average engagement', here.length ? `${avg}%` : '—', 'Students who came'],
+          ['Average engagement', here.length ? `${avg}%` : '-', 'Students who came'],
           ['Interactions', String(here.reduce((a, p) => a + p.interactions, 0)), 'Chats, hands, strokes, code runs'],
         ].map(([label, value, sub]) => (
           <Card key={label}><div className="text-sm text-muted">{label}</div><div className="mt-1 font-mono text-2xl font-bold">{value}</div><div className="mt-1 text-sm text-muted">{sub}</div></Card>
@@ -83,12 +83,12 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
                   <td className="px-4 py-3"><span className="font-semibold text-ink">{p.name}</span>{p.role !== 'STUDENT' && <span className="ms-2"><Badge>{p.role.toLowerCase()}</Badge></span>}{!p.present && <span className="ms-2"><Badge tone="bad">absent</Badge></span>}</td>
                   <td className="px-4 py-3 font-mono">{clock(p.firstJoinAt)}</td>
                   <td className="px-4 py-3 font-mono">{clock(p.lastSeenAt)}{p.joins > 1 && <span className="ms-1 text-xs text-muted" title="Left and came back">↻{p.joins - 1}</span>}</td>
-                  <td className="px-4 py-3">{p.present ? span(p.attendedSeconds) : '—'}</td>
+                  <td className="px-4 py-3">{p.present ? span(p.attendedSeconds) : '-'}</td>
                   <td className="px-4 py-3"><Pct value={p.attendancePct} absent={!p.present} /></td>
                   <td className="px-4 py-3"><Pct value={p.engagementPct} absent={!p.present} /></td>
-                  <td className="px-4 py-3">{p.present ? span(p.camSeconds) : '—'}</td>
-                  <td className="px-4 py-3">{p.present ? span(p.micSeconds) : '—'}</td>
-                  <td className="px-4 py-3 font-mono">{p.present ? p.interactions : '—'}</td>
+                  <td className="px-4 py-3">{p.present ? span(p.camSeconds) : '-'}</td>
+                  <td className="px-4 py-3">{p.present ? span(p.micSeconds) : '-'}</td>
+                  <td className="px-4 py-3 font-mono">{p.present ? p.interactions : '-'}</td>
                 </tr>
               ))}
             </tbody>

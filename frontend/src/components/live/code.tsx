@@ -215,7 +215,7 @@ export function CodePanel({ isHost, shared, onShare, onRun }: {
           )}
           {shownLang === 'python' && (
             <details className="rounded-lg bg-white/10 px-3 py-2 text-sm text-white/80">
-              <summary className="cursor-pointer font-semibold">Input for input() — one line per call</summary>
+              <summary className="cursor-pointer font-semibold">Input for input(): one line per call</summary>
               <textarea value={stdin} onChange={(e) => setStdin(e.target.value)} rows={3} className="mt-2 w-full rounded bg-black/40 p-2 font-mono text-white outline-none" />
             </details>
           )}

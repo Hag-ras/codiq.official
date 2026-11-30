@@ -113,7 +113,7 @@ export default function CouponsPage() {
                     <td className="px-4 py-3">{label(c)}</td>
                     <td className="px-4 py-3 text-sm">{c.packageName ?? (c.track ? TRACK_LABEL[c.track] : 'Any course')}</td>
                     <td className="px-4 py-3 font-mono">{c.redeemedCount}{c.maxRedemptions !== null ? ` / ${c.maxRedemptions}` : ''}{c.discountTotal > 0 && <div className="text-xs text-muted">saved {egp(c.discountTotal)}</div>}</td>
-                    <td className="px-4 py-3">{c.expiresAt ? fmtDate(c.expiresAt) : '—'}</td>
+                    <td className="px-4 py-3">{c.expiresAt ? fmtDate(c.expiresAt) : '-'}</td>
                     <td className="px-4 py-3"><Badge tone={tone}>{text}</Badge></td>
                     <td className="px-4 py-2"><div className="flex justify-end gap-2"><Button variant="secondary" className="min-h-9 py-1.5" onClick={() => toggle(c)}>{c.active ? 'Turn off' : 'Turn on'}</Button><Button variant="danger" className="min-h-9 py-1.5" onClick={() => remove(c)} aria-label={`Delete ${c.code}`}>Delete</Button></div></td>
                   </tr>

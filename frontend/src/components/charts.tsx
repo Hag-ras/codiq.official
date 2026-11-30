@@ -41,7 +41,7 @@ export function HBars({ rows, format }: { rows: { label: string; value: number; 
 }
 
 export function Delta({ now, before }: { now: number; before: number }) {
-  if (!before) return <span className="text-sm text-muted">{now ? 'new' : '—'}</span>;
+  if (!before) return <span className="text-sm text-muted">{now ? 'new' : '-'}</span>;
   const pct = Math.round(((now - before) / before) * 100);
   return <span className={cx('text-sm font-semibold', pct >= 0 ? 'text-[#2f6449]' : 'text-danger')}>{pct >= 0 ? '▲' : '▼'} {Math.abs(pct)}% vs previous</span>;
 }
