@@ -14,12 +14,23 @@ export const getGuestKey = () => { try { return localStorage.getItem(GUEST_KEY_S
 export const saveGuestKey = (k: string) => { try { localStorage.setItem(GUEST_KEY_STORAGE, k); } catch { /* private mode: the chat still works until the page closes */ } };
 
 let socket: Socket | null = null;
+
+/** Signed-in users pass their access token in the handshake: on the live site the socket goes to another host, which never sees the site's cookie. Guests get null. */
+async function wsToken(): Promise<string | null> {
+  try {
+    const get = () => fetch('/api/auth/ws-token', { credentials: 'include', cache: 'no-store' });
+    let r = await get();
+    // Access token expired (15 min): refresh it once, if there is a session at all
+    if (r.status === 401 && (await fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' })).ok) r = await get();
+    return r.ok ? ((await r.json()) as { token: string | null }).token : null;
+  } catch { return null; }
+}
 let refreshing = false;
 
 /** One shared connection. The access_token cookie authenticates it; when that has expired we refresh it and retry. */
 export function chatSocket(): Socket {
   if (socket) return socket;
-  const s = io(process.env.NEXT_PUBLIC_WS_URL ?? 'http://localhost:4000', { withCredentials: true, transports: ['websocket'], reconnectionDelayMax: 5000, auth: (cb) => cb({ guestKey: getGuestKey() }) });
+  const s = io(process.env.NEXT_PUBLIC_WS_URL ?? 'http://localhost:4000', { withCredentials: true, transports: ['websocket'], reconnectionDelayMax: 5000, auth: (cb) => { wsToken().then((token) => cb({ token, guestKey: getGuestKey() })); } });
   s.on('connect_error', async (err) => {
     if (err.message !== 'unauthorized' || refreshing) return;
     refreshing = true;

@@ -88,4 +88,10 @@ export class AuthController {
   me(@CurrentUser() user: AuthUser) {
     return this.auth.me(user.id);
   }
+
+  /** The chat socket talks to the API host directly, where the site's httpOnly cookie is not sent. Hand the current access token to the page for the socket handshake only. */
+  @Get('ws-token')
+  wsToken(@CurrentUser() _user: AuthUser, @Req() req: Request) {
+    return { token: req.cookies?.access_token ?? null };
+  }
 }
