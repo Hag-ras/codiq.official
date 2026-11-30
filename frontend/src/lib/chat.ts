@@ -2,7 +2,7 @@
 import { io, type Socket } from 'socket.io-client';
 import { api } from './api';
 
-export type ChatMessage = { id: string; threadId: string; senderId: string; fromStaff: boolean; body: string; createdAt: string };
+export type ChatMessage = { id: string; threadId: string; senderId: string; fromStaff: boolean; body: string; createdAt: string; sender?: { name: string; avatar: string | null } };
 export type ThreadSummary = {
   id: string; status: 'OPEN' | 'RESOLVED'; lastMessageAt: string; unreadForStaff: number; unreadForUser: number;
   user: { id: string; name: string; email: string; phone: string | null; role: string; avatar: string | null }; // role is "visitor" for people who are not logged in

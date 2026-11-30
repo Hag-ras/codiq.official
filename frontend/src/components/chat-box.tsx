@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { chatSocket, send, timeLabel, type ChatMessage } from '@/lib/chat';
 import { Button, cx } from './ui';
+import { Avatar } from './avatar';
 import { useT } from '@/components/i18n-provider';
 
 /** The message list and the composer. Callers own the messages; this only renders and sends. */
@@ -37,12 +38,28 @@ export function ChatBox({ messages, mine, onSend, typing, disabled, placeholder 
       {!online && <p role="status" className="bg-[#f6ecd6] px-4 py-2 text-center text-sm text-[#7a5a17]">{t('Reconnecting…')}</p>}
       <div className="flex min-h-[260px] flex-1 flex-col gap-2 overflow-y-auto p-4" aria-live="polite">
         {!messages.length && <p className="m-auto text-center text-sm text-muted">{t('No messages yet. Say hello.')}</p>}
-        {messages.map((m) => (
-          <div key={m.id} className={cx('max-w-[85%] rounded-2xl px-3.5 py-2 text-[15px]', mine(m) ? 'self-end bg-ink text-paper' : 'self-start bg-paper', 'animate-msg')}>
-            <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.body}</p>
-            <p className={cx('mt-0.5 text-[11px]', mine(m) ? 'text-[#b4b2ac]' : 'text-muted')}>{timeLabel(m.createdAt)}</p>
-          </div>
-        ))}
+        {messages.map((m, i) => {
+          const own = mine(m);
+          // The other side's name and picture start each run of their messages
+          const head = !own && (i === 0 || messages[i - 1].senderId !== m.senderId || mine(messages[i - 1]));
+          const bubble = (
+            <div className={cx('max-w-[85%] rounded-2xl px-3.5 py-2 text-[15px]', own ? 'self-end bg-ink text-paper' : 'bg-paper', 'animate-msg')}>
+              <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.body}</p>
+              <p className={cx('mt-0.5 text-[11px]', own ? 'text-[#b4b2ac]' : 'text-muted')}>{timeLabel(m.createdAt)}</p>
+            </div>
+          );
+          if (own) return <div key={m.id} className="flex flex-col">{bubble}</div>;
+          const name = m.sender?.name ?? (m.fromStaff ? t('Codiq team') : t('Visitor'));
+          return (
+            <div key={m.id} className={cx('flex items-end gap-2 self-start', head && 'mt-1')}>
+              {head ? <Avatar name={name} src={m.sender?.avatar} size={28} /> : <span className="w-7 shrink-0" aria-hidden />}
+              <div className="flex min-w-0 flex-col">
+                {head && <span className="mb-0.5 px-1 text-xs font-semibold text-muted">{name}</span>}
+                {bubble}
+              </div>
+            </div>
+          );
+        })}
         {typing && <p className="self-start px-2 text-sm text-muted">{t('typing…')}</p>}
         <div ref={end} />
       </div>

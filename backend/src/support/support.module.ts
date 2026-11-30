@@ -17,6 +17,16 @@ const isStaff = (r: Role) => r === Role.ADMIN || r === Role.ASSISTANT;
 const userSelect = { id: true, name: true, email: true, phone: true, role: true, avatarKey: true, avatarUrl: true } as const;
 const shapeUser = ({ avatarKey, avatarUrl, ...u }: { id: string; name: string; email: string; phone: string | null; role: Role; avatarKey: string | null; avatarUrl: string | null }) => ({ ...u, avatar: avatarSrc({ id: u.id, avatarKey, avatarUrl }) });
 
+type Msg = { id: string; threadId: string; senderId: string; fromStaff: boolean; body: string; createdAt: Date };
+/** Adds the sender's name and picture to each message. Guests' messages use the thread id as senderId, so they get the guest's name. */
+async function withSenders(prisma: PrismaService, msgs: Msg[]) {
+  const ids = [...new Set(msgs.map((m) => m.senderId))];
+  const users = new Map((await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, avatarKey: true, avatarUrl: true } })).map((u) => [u.id, { name: u.name, avatar: avatarSrc(u) }]));
+  const guestIds = ids.filter((id) => !users.has(id));
+  const guests = new Map(guestIds.length ? (await prisma.supportThread.findMany({ where: { id: { in: guestIds } }, select: { id: true, guestName: true } })).map((t) => [t.id, { name: t.guestName ?? 'Visitor', avatar: null as string | null }]) : []);
+  return msgs.map((m) => ({ ...m, sender: users.get(m.senderId) ?? guests.get(m.senderId) ?? { name: m.fromStaff ? 'Codiq team' : 'Visitor', avatar: null } }));
+}
+
 type ChatUser = { id: string; role: Role; name: string };
 type Ack = (r: { ok: boolean; error?: string; guestKey?: string }) => void;
 const GUEST_STARTS_PER_HOUR = 3;
@@ -186,7 +196,7 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
         select: { id: true, userId: true },
       }),
     ]);
-    this.server.to(ownerRoom(thread)).to(STAFF_ROOM).emit('chat:message', { threadId, message });
+    this.server.to(ownerRoom(thread)).to(STAFF_ROOM).emit('chat:message', { threadId, message: (await withSenders(this.prisma, [message]))[0] });
     await this.pushThread(threadId);
   }
 
@@ -216,7 +226,7 @@ class SupportController {
     const thread = await this.prisma.supportThread.findFirst({ where: { userId: u.id }, orderBy: { lastMessageAt: 'desc' } });
     if (!thread) return { thread: null, messages: [] };
     const messages = await this.prisma.supportChatMessage.findMany({ where: { threadId: thread.id }, orderBy: { createdAt: 'asc' }, take: 300 });
-    return { thread: { id: thread.id, status: thread.status, unreadForUser: thread.unreadForUser }, messages };
+    return { thread: { id: thread.id, status: thread.status, unreadForUser: thread.unreadForUser }, messages: await withSenders(this.prisma, messages) };
   }
 }
 
@@ -233,7 +243,7 @@ class GuestChatController {
     const thread = key ? await this.prisma.supportThread.findUnique({ where: { guestKey: key } }) : null;
     if (!thread) return { thread: null, messages: [] };
     const messages = await this.prisma.supportChatMessage.findMany({ where: { threadId: thread.id }, orderBy: { createdAt: 'asc' }, take: GUEST_MAX_MESSAGES });
-    return { thread: { id: thread.id, status: thread.status, unreadForUser: thread.unreadForUser }, messages };
+    return { thread: { id: thread.id, status: thread.status, unreadForUser: thread.unreadForUser }, messages: await withSenders(this.prisma, messages) };
   }
 }
 
@@ -256,7 +266,7 @@ class SupportInboxController {
     const t = await this.prisma.supportThread.findUnique({ where: { id }, include: { user: { select: userSelect }, messages: { orderBy: { createdAt: 'desc' }, take: 1 } } });
     if (!t) throw new NotFoundException('Conversation not found');
     const messages = await this.prisma.supportChatMessage.findMany({ where: { threadId: id }, orderBy: { createdAt: 'asc' }, take: 500 });
-    return { thread: summarize(t), messages };
+    return { thread: summarize(t), messages: await withSenders(this.prisma, messages) };
   }
 }
 
