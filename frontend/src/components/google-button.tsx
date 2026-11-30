@@ -49,6 +49,16 @@ export function GoogleButton({
   const [error, setError] = useState('');
   const latest = useRef({ next, extra, onNeedsProfile });
   latest.current = { next, extra, onNeedsProfile };
+  // Google draws the button in an iframe, so it can't follow our CSS: re-draw it in its dark style when the site is dark
+  const [dark, setDark] = useState(false);
+  useEffect(() => {
+    const html = document.documentElement;
+    const read = () => setDark(html.dataset.theme === 'dark');
+    read();
+    const obs = new MutationObserver(read);
+    obs.observe(html, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => obs.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!CLIENT_ID || !box.current) return;
@@ -71,11 +81,12 @@ export function GoogleButton({
             }
           },
         });
-        window.google.accounts.id.renderButton(box.current, { theme: 'outline', size: 'large', width: 360, text, shape: 'rectangular', logo_alignment: 'left' });
+        box.current.replaceChildren();
+        window.google.accounts.id.renderButton(box.current, { theme: dark ? 'filled_black' : 'outline', size: 'large', width: 360, text, shape: 'rectangular', logo_alignment: 'left' });
       })
       .catch((e) => setError((e as Error).message));
     return () => { cancelled = true; };
-  }, [router, text]);
+  }, [router, text, dark]);
 
   if (!CLIENT_ID)
     return (
