@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from '@/lib/api';
+import { api, AUTH_CHANGED } from '@/lib/api';
 import { chatSocket, getGuestKey, saveGuestKey, send, type ChatMessage } from '@/lib/chat';
 import { ChatBox } from './chat-box';
 import { Button, Field, Input, Textarea } from './ui';
@@ -61,6 +61,13 @@ export function ChatWidget({ raised = false }: { raised?: boolean }) {
     s.on('chat:message', onMessage); s.on('chat:typing', onTyping); s.on('connect', onConnect);
     return () => { s.off('chat:message', onMessage); s.off('chat:typing', onTyping); s.off('connect', onConnect); clearTimeout(typingTimer.current); };
   }, [mode, load]);
+
+  // Logged in or out on this page: forget the old conversation and work out who this is again
+  useEffect(() => {
+    const reset = () => { setMode({ kind: 'loading' }); setMessages([]); setUnread(0); setHasGuestChat(false); };
+    window.addEventListener(AUTH_CHANGED, reset);
+    return () => window.removeEventListener(AUTH_CHANGED, reset);
+  }, []);
 
   useEffect(() => { if (open && unread && mode.kind !== 'loading') { setUnread(0); void send('chat:read', {}).catch(() => null); } }, [open, unread, mode.kind]);
 

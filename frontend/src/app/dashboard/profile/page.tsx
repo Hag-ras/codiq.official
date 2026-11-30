@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { api, uploadFile } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { Badge, Button, Card, Field, Input, PageTitle } from '@/components/ui';
+import { PasswordInput } from '@/components/password-input';
 import { Avatar, toSquareJpeg } from '@/components/avatar';
 import type { Profile } from '@/lib/types';
 import { useT } from '@/components/i18n-provider';
@@ -109,8 +110,8 @@ function PasswordForm() {
     <Card>
       <h2 className="mb-4 text-[15px] font-semibold">{t('Change password')}</h2>
       <form onSubmit={onSubmit} className="flex max-w-md flex-col gap-4" noValidate>
-        <Field label={t('Current password')} error={formState.errors.currentPassword?.message ? t(formState.errors.currentPassword.message) : undefined}><Input type="password" autoComplete="current-password" {...register('currentPassword')} /></Field>
-        <Field label={t('New password')} error={formState.errors.newPassword?.message ? t(formState.errors.newPassword.message) : undefined}><Input type="password" autoComplete="new-password" {...register('newPassword')} /></Field>
+        <Field label={t('Current password')} error={formState.errors.currentPassword?.message ? t(formState.errors.currentPassword.message) : undefined}><PasswordInput autoComplete="current-password" {...register('currentPassword')} /></Field>
+        <Field label={t('New password')} error={formState.errors.newPassword?.message ? t(formState.errors.newPassword.message) : undefined}><PasswordInput autoComplete="new-password" {...register('newPassword')} /></Field>
         {msg && <p className={msg.ok ? 'text-sm text-[#2f6449]' : 'rounded-lg bg-[#f7e1df] px-3 py-2 text-sm text-danger'}>{msg.text}</p>}
         <Button type="submit" disabled={formState.isSubmitting} className="self-start">{t('Change password')}</Button>
       </form>

@@ -1,6 +1,6 @@
 'use client';
 import { io, type Socket } from 'socket.io-client';
-import { api } from './api';
+import { api, AUTH_CHANGED } from './api';
 
 export type ChatMessage = { id: string; threadId: string; senderId: string; fromStaff: boolean; body: string; createdAt: string; sender?: { name: string; avatar: string | null } };
 export type ThreadSummary = {
@@ -14,6 +14,16 @@ export const getGuestKey = () => { try { return localStorage.getItem(GUEST_KEY_S
 export const saveGuestKey = (k: string) => { try { localStorage.setItem(GUEST_KEY_STORAGE, k); } catch { /* private mode: the chat still works until the page closes */ } };
 
 let socket: Socket | null = null;
+
+// The socket is authenticated once, when it connects. After a login or logout, drop it so the next use reconnects as the new person.
+if (typeof window !== 'undefined') {
+  window.addEventListener(AUTH_CHANGED, () => {
+    if (!socket) return;
+    const old = socket;
+    socket = null;
+    old.disconnect();
+  });
+}
 
 /** Signed-in users pass their access token in the handshake: on the live site the socket goes to another host, which never sees the site's cookie. Guests get null. */
 async function wsToken(): Promise<string | null> {

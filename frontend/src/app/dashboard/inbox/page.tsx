@@ -4,7 +4,9 @@ import { api } from '@/lib/api';
 import { chatSocket, send, type ChatMessage, type ThreadSummary } from '@/lib/chat';
 import { ChatBox } from '@/components/chat-box';
 import { Avatar } from '@/components/avatar';
-import { Badge, Button, Card, Empty, PageTitle, cx } from '@/components/ui';
+import { Badge, Button, Card, Empty, Input, PageTitle, cx } from '@/components/ui';
+
+type Found = ThreadSummary['user'] & { threadId: string | null };
 
 export default function InboxPage() {
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
@@ -15,6 +17,9 @@ export default function InboxPage() {
   const activeRef = useRef<string | null>(null);
   const typingTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   activeRef.current = activeId;
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState<Found[] | null>(null);
+  const [startError, setStartError] = useState('');
 
   const loadList = useCallback(async () => { setThreads(await api<ThreadSummary[]>('/support/inbox').catch(() => [])); }, []);
   const open = useCallback(async (id: string) => {
@@ -42,15 +47,52 @@ export default function InboxPage() {
     return () => { s.off('chat:thread', onThread); s.off('chat:message', onMessage); s.off('chat:typing', onTyping); s.off('connect', onConnect); clearTimeout(typingTimer.current); };
   }, [loadList, open]);
 
+  // Search everyone with an account (debounced); empty box shows the conversations again
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) { setFound(null); return; }
+    const timer = setTimeout(() => { void api<Found[]>(`/support/inbox/users?q=${encodeURIComponent(q)}`).then(setFound).catch(() => setFound([])); }, 250);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  const startWith = async (u: Found) => {
+    setStartError('');
+    try {
+      const t = await api<ThreadSummary>('/support/inbox/start', { method: 'POST', json: { userId: u.id } });
+      setThreads((cur) => [t, ...cur.filter((x) => x.id !== t.id)]);
+      setFilter(t.status);
+      setQuery(''); setFound(null);
+      void open(t.id);
+    } catch (e) { setStartError((e as Error).message); }
+  };
+
   const shown = threads.filter((t) => t.status === filter);
   const active = threads.find((t) => t.id === activeId) ?? null;
   const waiting = threads.reduce((n, t) => n + (t.status === 'OPEN' && t.unreadForStaff ? 1 : 0), 0);
 
   return (
     <>
-      <PageTitle title="Support inbox" sub={waiting ? `${waiting} conversation${waiting > 1 ? 's' : ''} waiting for a reply.` : 'Live chats with parents and students.'} />
+      <PageTitle title="Support inbox" sub={waiting ? `${waiting} conversation${waiting > 1 ? 's' : ''} waiting for a reply.` : 'Live chats with parents and students. Search to message anyone.'} />
       <div className="grid gap-4 md:grid-cols-[320px_1fr]">
         <div className={cx('flex flex-col gap-3', active && 'max-md:hidden')}>
+          <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search anyone: name, email or phone" aria-label="Search users to chat with" />
+          {startError && <p className="rounded-lg bg-[#f7e1df] px-3 py-2 text-sm text-danger">{startError}</p>}
+          {found ? (
+            !found.length ? <Empty>No one matches “{query.trim()}”.</Empty> : (
+              <div className="flex flex-col gap-2">
+                {found.map((u) => (
+                  <button key={u.id} onClick={() => void startWith(u)} className="flex items-center gap-3 rounded-xl border border-line bg-white p-3 text-left hover:border-ink">
+                    <Avatar name={u.name} src={u.avatar} size={40} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2"><span className="truncate font-semibold">{u.name}</span><span className="shrink-0 text-xs text-muted">{u.role.toLowerCase()}</span></div>
+                      <p className="truncate text-sm text-muted">{u.email}{u.phone ? ` · ${u.phone}` : ''}</p>
+                    </div>
+                    <span className="shrink-0 text-sm font-semibold text-clay">{u.threadId ? 'Open chat' : 'Message'}</span>
+                  </button>
+                ))}
+              </div>
+            )
+          ) : (<>
           <div className="flex gap-2">
             {(['OPEN', 'RESOLVED'] as const).map((f) => (
               <Button key={f} variant={filter === f ? 'primary' : 'secondary'} className="min-h-9 py-1.5" onClick={() => setFilter(f)}>{f === 'OPEN' ? 'Open' : 'Resolved'}</Button>
@@ -69,6 +111,7 @@ export default function InboxPage() {
               ))}
             </div>
           )}
+          </>)}
         </div>
 
         {active ? (

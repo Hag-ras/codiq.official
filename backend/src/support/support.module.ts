@@ -1,4 +1,4 @@
-import { Controller, Get, Headers, Injectable, Logger, Module, NotFoundException, OnModuleDestroy, Param } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Headers, HttpCode, Injectable, Logger, Module, NotFoundException, OnModuleDestroy, Param, Post, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { randomBytes } from 'crypto';
 import { ConfigService } from '@nestjs/config';
@@ -259,6 +259,42 @@ class SupportInboxController {
       include: { user: { select: userSelect }, messages: { orderBy: { createdAt: 'desc' }, take: 1 } },
     });
     return rows.map(summarize);
+  }
+
+  /** Find anyone with an account by name, email or phone, to start or continue a conversation with them. */
+  @Get('users')
+  async searchUsers(@CurrentUser() me: AuthUser, @Query('q') q = '') {
+    const term = q.trim().slice(0, 80);
+    if (term.length < 2) return [];
+    const digits = term.replace(/\D/g, '');
+    const users = await this.prisma.user.findMany({
+      where: {
+        id: { not: me.id },
+        OR: [
+          { name: { contains: term, mode: 'insensitive' } },
+          { email: { contains: term, mode: 'insensitive' } },
+          ...(digits.length >= 3 ? [{ phone: { contains: digits } }] : []),
+        ],
+      },
+      orderBy: { name: 'asc' }, take: 20, select: userSelect,
+    });
+    const threads = await this.prisma.supportThread.findMany({ where: { userId: { in: users.map((u) => u.id) } }, orderBy: { lastMessageAt: 'desc' }, select: { id: true, userId: true } });
+    const latest = new Map<string, string>();
+    for (const t of threads) if (t.userId && !latest.has(t.userId)) latest.set(t.userId, t.id);
+    return users.map((u) => ({ ...shapeUser(u), threadId: latest.get(u.id) ?? null }));
+  }
+
+  /** Opens the user's latest conversation, or starts an empty one that staff write first in. */
+  @Post('start')
+  @HttpCode(200)
+  async start(@Body() b: { userId?: unknown }) {
+    if (typeof b?.userId !== 'string') throw new BadRequestException('userId is required');
+    const user = await this.prisma.user.findUnique({ where: { id: b.userId }, select: { id: true } });
+    if (!user) throw new NotFoundException('User not found');
+    const existing = await this.prisma.supportThread.findFirst({ where: { userId: user.id }, orderBy: { lastMessageAt: 'desc' }, select: { id: true } });
+    const id = existing?.id ?? (await this.prisma.supportThread.create({ data: { userId: user.id }, select: { id: true } })).id;
+    const t = await this.prisma.supportThread.findUniqueOrThrow({ where: { id }, include: { user: { select: userSelect }, messages: { orderBy: { createdAt: 'desc' }, take: 1 } } });
+    return summarize(t);
   }
 
   @Get(':id')

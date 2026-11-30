@@ -68,7 +68,7 @@ export const ar: Record<string, string> = {
   'Accept': 'موافق', 'Decline': 'رفض',
 
   // Chat
-  'Reconnecting…': 'جاري إعادة الاتصال…', 'No messages yet. Say hello.': 'مفيش رسايل لسه. ابدأ بالسلام.', 'typing…': 'بيكتب…', 'Write a message': 'اكتب رسالة', 'Message': 'رسالة', 'Send': 'إرسال', 'Codiq team': 'فريق Codiq', 'Visitor': 'زائر',
+  'Reconnecting…': 'جاري إعادة الاتصال…', 'No messages yet. Say hello.': 'مفيش رسايل لسه. ابدأ بالسلام.', 'typing…': 'بيكتب…', 'Write a message': 'اكتب رسالة', 'Message': 'رسالة', 'Send': 'إرسال', 'Codiq team': 'فريق Codiq', 'Visitor': 'زائر', 'Show password': 'إظهار كلمة السر', 'Hide password': 'إخفاء كلمة السر',
   'Chat with Codiq': 'كلّم كوديك', 'Ask us about prices, tracks or anything else': 'اسألنا عن الأسعار أو المسارات أو أي حاجة', 'Close chat': 'إغلاق المحادثة', 'Connecting…': 'جاري الاتصال…',
   'Chat with us': 'كلّمنا', "No account needed. Tell us who you are and what you'd like to know, and the team will answer here.": 'مش محتاج حساب. عرّفنا بنفسك واسأل، والفريق هيرد عليك هنا.',
   'Your name': 'اسمك', 'Phone or email': 'الموبايل أو البريد', 'Optional, in case we get disconnected': 'اختياري، لو الاتصال قطع', 'Your question': 'سؤالك', 'Sending…': 'جاري الإرسال…', 'Start chat': 'ابدأ المحادثة',

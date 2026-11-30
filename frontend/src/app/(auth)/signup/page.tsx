@@ -7,6 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { api } from '@/lib/api';
 import { Button, Field, Input } from '@/components/ui';
+import { PasswordInput } from '@/components/password-input';
 import { GoogleButton, OrDivider } from '@/components/google-button';
 import { useLang, useT } from '@/components/i18n-provider';
 
@@ -58,7 +59,7 @@ function SignupForm() {
       <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
         <Field label={t('Full name')} error={formState.errors.name?.message}><Input autoComplete="name" {...register('name')} /></Field>
         <Field label={t('Email')} error={formState.errors.email?.message}><Input type="email" autoComplete="email" {...register('email')} /></Field>
-        <Field label={t('Password')} error={formState.errors.password?.message}><Input type="password" autoComplete="new-password" {...register('password')} /></Field>
+        <Field label={t('Password')} error={formState.errors.password?.message}><PasswordInput autoComplete="new-password" {...register('password')} /></Field>
         <div>
           <label className="flex items-start gap-2.5 text-sm leading-relaxed">
             <input type="checkbox" className="mt-1 size-4 shrink-0 accent-(--color-clay)" {...register('acceptTerms')} />

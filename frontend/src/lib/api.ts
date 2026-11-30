@@ -4,6 +4,9 @@ export class ApiError extends Error {
   }
 }
 
+/** Fired on window after any login, sign-up, Google sign-in, logout or profile completion. */
+export const AUTH_CHANGED = 'codiq:auth-changed';
+
 let refreshing: Promise<boolean> | null = null;
 function refresh() {
   refreshing ??= fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' })
@@ -26,6 +29,10 @@ export async function api<T>(path: string, init: Init = {}, retry = true): Promi
   if (res.status === 401 && retry && !path.startsWith('/auth/')) {
     if (await refresh()) return api<T>(path, init, false);
     if (typeof window !== 'undefined') window.location.href = `/login?next=${encodeURIComponent(location.pathname)}`;
+  }
+  // Someone logged in, out or changed role: tell open connections (the chat socket) to start over as the new person
+  if (res.ok && /^\/auth\/(login|register|google|logout|complete-profile|reset-password)\b/.test(path) && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(AUTH_CHANGED));
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));

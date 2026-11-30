@@ -4,6 +4,7 @@ import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
 import { Button, Field, Input } from '@/components/ui';
+import { PasswordInput } from '@/components/password-input';
 import { useT } from '@/components/i18n-provider';
 
 function ResetForm() {
@@ -40,8 +41,8 @@ function ResetForm() {
           }
         }}
       >
-        <Field label={t('New password')}><Input type="password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
-        <Field label={t('Repeat password')}><Input type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} /></Field>
+        <Field label={t('New password')}><PasswordInput value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
+        <Field label={t('Repeat password')}><PasswordInput value={pw2} onChange={(e) => setPw2(e.target.value)} /></Field>
         {error && <p className="rounded-lg bg-[#f7e1df] px-3 py-2 text-sm text-danger">{error}</p>}
         <Button type="submit" disabled={!token}>{t('Update password')}</Button>
       </form>

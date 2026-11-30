@@ -7,6 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { api } from '@/lib/api';
 import { Button, Field, Input } from '@/components/ui';
+import { PasswordInput } from '@/components/password-input';
 import { GoogleButton, OrDivider } from '@/components/google-button';
 import { useT } from '@/components/i18n-provider';
 
@@ -48,7 +49,7 @@ function LoginForm() {
       <OrDivider />
       <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
         <Field label={t('Email')} error={formState.errors.email?.message}><Input type="email" autoComplete="email" {...register('email')} /></Field>
-        <Field label={t('Password')} error={formState.errors.password?.message}><Input type="password" autoComplete="current-password" {...register('password')} /></Field>
+        <Field label={t('Password')} error={formState.errors.password?.message}><PasswordInput autoComplete="current-password" {...register('password')} /></Field>
         <Link href="/forgot-password" className="-mt-1 self-end text-sm font-semibold text-muted hover:text-ink">{t('Forgot password?')}</Link>
         {error && <p className="rounded-lg bg-[#f7e1df] px-3 py-2 text-sm text-danger">{error}</p>}
         <Button type="submit" disabled={formState.isSubmitting}>{formState.isSubmitting ? t('Logging in…') : t('Log in')}</Button>
