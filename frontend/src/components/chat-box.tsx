@@ -40,22 +40,18 @@ export function ChatBox({ messages, mine, onSend, typing, disabled, placeholder 
         {!messages.length && <p className="m-auto text-center text-sm text-muted">{t('No messages yet. Say hello.')}</p>}
         {messages.map((m, i) => {
           const own = mine(m);
-          // The other side's name and picture start each run of their messages
-          const head = !own && (i === 0 || messages[i - 1].senderId !== m.senderId || mine(messages[i - 1]));
-          const bubble = (
-            <div className={cx('max-w-[85%] rounded-2xl px-3.5 py-2 text-[15px]', own ? 'self-end bg-ink text-paper' : 'bg-paper', 'animate-msg')}>
-              <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.body}</p>
-              <p className={cx('mt-0.5 text-[11px]', own ? 'text-[#b4b2ac]' : 'text-muted')}>{timeLabel(m.createdAt)}</p>
-            </div>
-          );
-          if (own) return <div key={m.id} className="flex flex-col">{bubble}</div>;
+          // Name and picture start each run of messages from the same person, on both sides
+          const head = i === 0 || messages[i - 1].senderId !== m.senderId || mine(messages[i - 1]) !== own;
           const name = m.sender?.name ?? (m.fromStaff ? t('Codiq team') : t('Visitor'));
           return (
-            <div key={m.id} className={cx('flex items-end gap-2 self-start', head && 'mt-1')}>
+            <div key={m.id} className={cx('flex max-w-[85%] items-end gap-2', own ? 'flex-row-reverse self-end' : 'self-start', head && 'mt-1')}>
               {head ? <Avatar name={name} src={m.sender?.avatar} size={28} /> : <span className="w-7 shrink-0" aria-hidden />}
-              <div className="flex min-w-0 flex-col">
+              <div className={cx('flex min-w-0 flex-col', own && 'items-end')}>
                 {head && <span className="mb-0.5 px-1 text-xs font-semibold text-muted">{name}</span>}
-                {bubble}
+                <div className={cx('rounded-2xl px-3.5 py-2 text-[15px] animate-msg', own ? 'bg-ink text-paper' : 'bg-paper')}>
+                  <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.body}</p>
+                  <p className={cx('mt-0.5 text-[11px]', own ? 'text-[#b4b2ac]' : 'text-muted')}>{timeLabel(m.createdAt)}</p>
+                </div>
               </div>
             </div>
           );

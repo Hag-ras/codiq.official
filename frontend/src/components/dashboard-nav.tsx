@@ -1,6 +1,8 @@
 'use client';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { chatSocket, type ThreadSummary } from '@/lib/chat';
 import { api } from '@/lib/api';
 import { Logo, cx } from './ui';
 import { Avatar } from './avatar';
@@ -27,6 +29,22 @@ const NAV: Record<Role, [href: string, label: string][]> = {
     ['/dashboard/profile', 'Profile'],
   ],
 };
+/** Staff only: how many open conversations are waiting for a reply. Kept live from the chat socket. */
+function useWaitingChats(enabled: boolean) {
+  const [waiting, setWaiting] = useState<Map<string, boolean>>(new Map());
+  useEffect(() => {
+    if (!enabled) return;
+    const isWaiting = (t: ThreadSummary) => t.status === 'OPEN' && t.unreadForStaff > 0;
+    const load = () => void api<ThreadSummary[]>('/support/inbox').then((list) => setWaiting(new Map(list.map((t) => [t.id, isWaiting(t)])))).catch(() => null);
+    load();
+    const s = chatSocket();
+    const onThread = (t: ThreadSummary) => setWaiting((cur) => new Map(cur).set(t.id, isWaiting(t)));
+    s.on('chat:thread', onThread); s.on('connect', load);
+    return () => { s.off('chat:thread', onThread); s.off('connect', load); };
+  }, [enabled]);
+  return [...waiting.values()].filter(Boolean).length;
+}
+
 const ROLE_LABEL: Record<Role, string> = { STUDENT: 'Student', PARENT: 'Parent', INSTRUCTOR: 'Instructor', ASSISTANT: 'Assistant', ADMIN: 'Admin' };
 
 export function DashboardNav({ me }: { me: Me }) {
@@ -34,6 +52,10 @@ export function DashboardNav({ me }: { me: Me }) {
   const router = useRouter();
   const t = useT();
   const items = NAV[me.role];
+  const waiting = useWaitingChats(me.role === 'ADMIN' || me.role === 'ASSISTANT');
+  const badge = (href: string) => href === '/dashboard/inbox' && waiting > 0
+    ? <span className="ms-auto grid min-w-5 place-items-center rounded-full bg-clay px-1.5 text-[11px] font-bold leading-5 text-white" aria-label={`${waiting} waiting`}>{waiting > 99 ? '99+' : waiting}</span>
+    : null;
   const active = (href: string) => (href === '/dashboard' || href === '/dashboard/admin' ? path === href : path.startsWith(href));
   const logout = async () => {
     await api('/auth/logout', { method: 'POST' }).catch(() => null);
@@ -49,7 +71,7 @@ export function DashboardNav({ me }: { me: Me }) {
           {items.map(([href, label]) => (
             <Link key={href} href={href}
               className={cx('flex min-h-11 items-center rounded-[10px] px-3 text-[15px] font-semibold', active(href) ? 'bg-ink text-paper' : 'text-[#4a4945] hover:bg-black/5')}>
-              {t(label)}
+              {t(label)}{badge(href)}
             </Link>
           ))}
         </nav>
@@ -75,7 +97,7 @@ export function DashboardNav({ me }: { me: Me }) {
         {items.map(([href, label]) => (
           <Link key={href} href={href}
             className={cx('flex min-h-14 items-center justify-center px-1 text-center text-[13px] font-semibold', items.length > 5 && 'min-w-[96px] shrink-0', active(href) ? 'text-(--accent)' : 'text-muted')}>
-            {t(label)}
+            {t(label)}{badge(href) && <span className="ms-1">{badge(href)}</span>}
           </Link>
         ))}
       </nav>

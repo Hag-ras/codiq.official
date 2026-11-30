@@ -101,7 +101,8 @@ export function GoogleButton({
     );
   return (
     <div className="flex flex-col items-center gap-2">
-      <div ref={box} className="flex min-h-11 justify-center" />
+      {/* color-scheme light: otherwise Chrome paints an opaque white backdrop behind Google's iframe in dark mode */}
+      <div ref={box} className="flex min-h-11 justify-center" style={{ colorScheme: 'light' }} />
       {error && <p className="w-full rounded-lg bg-[#f7e1df] px-3 py-2 text-sm text-danger">{error}</p>}
     </div>
   );
