@@ -1,5 +1,5 @@
 'use client';
-import { OnlineDot, seenLabel, usePresence } from '@/components/online-now';
+import { OnlineDot, seenLabel, usePresenceFor } from '@/components/online-now';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -103,11 +103,10 @@ const roleWarning = (u: AdminUser, to: Role) =>
 
 export default function AdminUsersPage() {
   const qc = useQueryClient();
-  const presence = usePresence();
-  const seen = new Map(presence?.users.map((p) => [p.id, p]) ?? []);
   const [q, setQ] = useState('');
   const [role, setRole] = useState('');
   const { data } = useQuery({ queryKey: ['users', role, q], queryFn: () => api<AdminUser[]>(`/users?${new URLSearchParams({ ...(role && { role }), ...(q && { q }) })}`) });
+  const seen = usePresenceFor((data ?? []).map((u) => u.id));
   const [adding, setAdding] = useState(false);
   const [nu, setNu] = useState({ name: '', email: '', password: '', role: 'INSTRUCTOR' as Role });
   const [error, setError] = useState('');

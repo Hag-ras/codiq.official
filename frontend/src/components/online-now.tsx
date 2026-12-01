@@ -22,6 +22,21 @@ export function usePresence() {
   return q.data;
 }
 
+/** Presence of just the given people (a page of users, the open chat), refreshed when someone comes or goes. */
+export type SeenInfo = { id: string; lastSeenAt: string | null; online: boolean; inChat: boolean };
+export function usePresenceFor(ids: string[]) {
+  const qc = useQueryClient();
+  const key = [...new Set(ids)].sort().slice(0, 100).join(',');
+  const q = useQuery({ queryKey: ['presence-for', key], queryFn: () => api<SeenInfo[]>(`/support/inbox/presence/lookup?ids=${encodeURIComponent(key)}`), enabled: !!key, refetchInterval: 60_000 });
+  useEffect(() => {
+    const s = chatSocket();
+    const refresh = () => void qc.invalidateQueries({ queryKey: ['presence-for'] });
+    s.on('presence', refresh);
+    return () => { s.off('presence', refresh); };
+  }, [qc]);
+  return new Map((q.data ?? []).map((p) => [p.id, p]));
+}
+
 /** "Online now", or "5 min ago", "yesterday 14:05", a date. */
 export function seenLabel(u: { online?: boolean; lastSeenAt: string | null }) {
   if (u.online) return 'Online now';
@@ -37,31 +52,35 @@ export const OnlineDot = ({ on, className }: { on: boolean; className?: string }
   <span className={cx('inline-block size-2.5 shrink-0 rounded-full', on ? 'bg-[#3d7a5a]' : 'bg-line', className)} aria-hidden />
 );
 
-/** Overview card: counts plus who is online and who was here recently. */
+/** Overview card: two counts and a short stack of the people online right now. Small on purpose: it never grows with the number of users. */
 export function OnlineNow() {
   const p = usePresence();
-  const list = p?.users.slice(0, 12) ?? [];
+  const online = (p?.users ?? []).filter((u) => u.online);
+  const shown = online.slice(0, 6);
+  const extra = Math.max(0, (p?.onlineCount ?? 0) - shown.length);
   return (
     <Card>
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="font-semibold">Online now</h2>
+        <h2 className="text-[15px] font-semibold">Online now</h2>
         <span className="flex items-center gap-1.5 text-xs text-muted"><OnlineDot on /> live</span>
       </div>
-      <div className="mb-4 grid grid-cols-2 gap-3">
-        <div className="rounded-xl bg-paper p-3"><div className="font-mono text-[28px] font-bold">{p?.onlineCount ?? '-'}</div><div className="text-sm text-muted">users online{p?.guestsOnline ? ` + ${p.guestsOnline} visitor${p.guestsOnline > 1 ? 's' : ''}` : ''}</div></div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-xl bg-paper p-3"><div className="font-mono text-[28px] font-bold">{p?.onlineCount ?? '-'}</div><div className="text-sm text-muted">users online</div></div>
         <div className="rounded-xl bg-paper p-3"><div className="font-mono text-[28px] font-bold">{p ? p.inChatCount + p.guestsInChat : '-'}</div><div className="text-sm text-muted">in a chat now</div></div>
       </div>
-      {!list.length ? <p className="text-sm text-muted">No one has been seen yet.</p> : (
-        <ul className="flex flex-col gap-2.5">
-          {list.map((u) => (
-            <li key={u.id} className="flex items-center gap-3">
-              <div className="relative"><Avatar name={u.name} src={u.avatar} size={34} /><OnlineDot on={u.online} className="absolute -bottom-0.5 -right-0.5 ring-2 ring-white" /></div>
-              <div className="min-w-0 flex-1"><div className="truncate text-[15px] font-semibold">{u.name}</div><div className="truncate text-xs text-muted">{u.role.toLowerCase()}{u.inChat ? ' · in chat' : ''}</div></div>
-              <span className={cx('shrink-0 text-xs', u.online ? 'font-semibold text-[#3d7a5a]' : 'text-muted')}>{seenLabel(u)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      {(p?.guestsOnline ?? 0) > 0 && <p className="mt-2 text-xs text-muted">+ {p!.guestsOnline} visitor{p!.guestsOnline > 1 ? 's' : ''} on the website</p>}
+      <div className="mt-4 flex min-h-9 items-center">
+        {!shown.length ? <p className="text-sm text-muted">No one is signed in right now.</p> : (
+          <div className="flex items-center">
+            <div className="flex -space-x-2.5">
+              {shown.map((u) => (
+                <span key={u.id} title={`${u.name} (${u.role})`} className="relative rounded-full ring-2 ring-white"><Avatar name={u.name} src={u.avatar} size={36} /></span>
+              ))}
+            </div>
+            {extra > 0 && <span className="-ms-2.5 grid size-9 place-items-center rounded-full bg-paper text-xs font-bold ring-2 ring-white">+{extra > 99 ? '99' : extra}</span>}
+          </div>
+        )}
+      </div>
     </Card>
   );
 }

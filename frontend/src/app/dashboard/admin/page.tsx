@@ -50,8 +50,6 @@ export default function AdminOverviewPage() {
         <Stat label="Active enrollments" value={String(data.enrollments.active)} sub={`${data.content.packages} packages · ${data.content.sessions} sessions`} href="/dashboard/admin/packages" />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3"><OnlineNow /></div>
-
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <h2 className="mb-4 text-[15px] font-semibold">Revenue, last 6 months</h2>
@@ -67,17 +65,7 @@ export default function AdminOverviewPage() {
           <p className="mt-3 text-xs text-muted">Amounts in EGP, by payment date.</p>
         </Card>
 
-        <Card>
-          <h2 className="mb-4 text-[15px] font-semibold">Active students by track</h2>
-          <div className="flex flex-col gap-4">
-            {tracks.map((t) => (
-              <div key={t} data-track={t}>
-                <div className="mb-1 flex justify-between text-sm"><span className="font-semibold">{TRACK_LABEL[t]}</span><span className="font-mono text-muted">{data.enrollments.byTrack[t]}</span></div>
-                <Progress value={(data.enrollments.byTrack[t] / totalEnr) * 100} />
-              </div>
-            ))}
-          </div>
-        </Card>
+        <OnlineNow />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -101,6 +89,7 @@ export default function AdminOverviewPage() {
           )}
         </Card>
 
+        <div className="flex flex-col gap-4">
         <Card>
           <div className="mb-3 flex items-center justify-between"><h2 className="text-[15px] font-semibold">New sign-ups</h2><Link href="/dashboard/admin/users" className="text-sm font-semibold text-muted hover:text-ink">All users</Link></div>
           <ul className="flex flex-col gap-3">
@@ -113,6 +102,18 @@ export default function AdminOverviewPage() {
             ))}
           </ul>
         </Card>
+        <Card>
+          <h2 className="mb-4 text-[15px] font-semibold">Active students by track</h2>
+          <div className="flex flex-col gap-4">
+            {tracks.map((t) => (
+              <div key={t} data-track={t}>
+                <div className="mb-1 flex justify-between text-sm"><span className="font-semibold">{TRACK_LABEL[t]}</span><span className="font-mono text-muted">{data.enrollments.byTrack[t]}</span></div>
+                <Progress value={(data.enrollments.byTrack[t] / totalEnr) * 100} />
+              </div>
+            ))}
+          </div>
+        </Card>
+        </div>
       </div>
     </div>
   );

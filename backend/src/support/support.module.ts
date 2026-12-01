@@ -604,15 +604,34 @@ class SupportInboxController {
   }
 
   /** Who is online now, who has a chat open, and when everyone was last seen. */
+  /**
+   * The overview card: totals, plus a short list (people online now, then the last few seen). Never the whole user table:
+   * the counts come from memory and the lists are capped, so this stays fast with any number of users.
+   */
   @Get('presence')
   async presence() {
     const p = this.gateway.presence();
-    const seen = await this.prisma.user.findMany({ where: { OR: [{ lastSeenAt: { not: null } }, { id: { in: p.online } }] }, orderBy: { lastSeenAt: { sort: 'desc', nulls: 'last' } }, take: 1000, select: { ...userSelect, lastSeenAt: true } });
     const online = new Set(p.online), inChat = new Set(p.inChat);
+    const here = p.online.slice(0, 40);
+    const [onlineUsers, recent] = await Promise.all([
+      here.length ? this.prisma.user.findMany({ where: { id: { in: here } }, orderBy: { name: 'asc' }, select: { ...userSelect, lastSeenAt: true } }) : [],
+      this.prisma.user.findMany({ where: { lastSeenAt: { not: null }, id: { notIn: p.online.slice(0, 500) } }, orderBy: { lastSeenAt: 'desc' }, take: 8, select: { ...userSelect, lastSeenAt: true } }),
+    ]);
     return {
       onlineCount: online.size, inChatCount: inChat.size, guestsOnline: p.guestsOnline, guestsInChat: p.guestsInChat,
-      users: seen.map(({ lastSeenAt, ...u }) => ({ ...shapeUser(u), lastSeenAt, online: online.has(u.id), inChat: inChat.has(u.id) })),
+      users: [...onlineUsers, ...recent].map(({ lastSeenAt, ...u }) => ({ ...shapeUser(u), lastSeenAt, online: online.has(u.id), inChat: inChat.has(u.id) })),
     };
+  }
+
+  /** Presence of just the people on screen (a page of users, the open chat). At most 100 ids. */
+  @Get('presence/lookup')
+  async presenceLookup(@Query('ids') ids = '') {
+    const list = [...new Set(ids.split(',').map((x) => x.trim()).filter(Boolean))].slice(0, 100);
+    if (!list.length) return [];
+    const p = this.gateway.presence();
+    const online = new Set(p.online), inChat = new Set(p.inChat);
+    const rows = await this.prisma.user.findMany({ where: { id: { in: list } }, select: { id: true, lastSeenAt: true } });
+    return rows.map((u) => ({ id: u.id, lastSeenAt: u.lastSeenAt, online: online.has(u.id), inChat: inChat.has(u.id) }));
   }
 
   /** Find anyone with an account by name, email or phone, to start or continue a conversation with them. */

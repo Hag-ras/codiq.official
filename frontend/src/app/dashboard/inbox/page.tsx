@@ -4,7 +4,7 @@ import { api } from '@/lib/api';
 import { chatSocket, replaceMessage, send, type ChatMessage, type Receipt, type ThreadSummary } from '@/lib/chat';
 import { ChatBox } from '@/components/chat-box';
 import { TeamSettings } from '@/components/team-settings';
-import { OnlineDot, seenLabel, usePresence } from '@/components/online-now';
+import { OnlineDot, seenLabel, usePresenceFor } from '@/components/online-now';
 import { Avatar } from '@/components/avatar';
 import { Badge, Button, Card, Empty, Input, PageTitle, cx } from '@/components/ui';
 
@@ -83,8 +83,8 @@ export default function InboxPage() {
   };
 
   const isAdmin = me?.role === 'ADMIN';
-  const presence = usePresence();
-  const seenOf = (id: string) => presence?.users.find((p) => p.id === id);
+  const seenMap = usePresenceFor([...threads.filter((t) => !t.team).map((t) => t.user.id), ...(activeId ? threads.filter((t) => t.id === activeId && !t.team).map((t) => t.user.id) : [])].slice(0, 100));
+  const seenOf = (id: string) => seenMap.get(id);
   const createGroup = async () => {
     setStartError('');
     try {
