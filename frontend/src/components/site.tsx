@@ -51,7 +51,7 @@ export async function SiteFooter() {
   const t = await getT();
   return (
     <>
-    <footer className="sticky top-[100vh] mt-24 bg-night text-day">
+    <footer className="mt-24 bg-night text-day">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-6 px-5 py-10">
         <div className="flex flex-col gap-2">
           <Logo dark />

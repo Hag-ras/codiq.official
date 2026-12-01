@@ -36,7 +36,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} className={`${sans.variable} ${mono.variable} ${arabic.variable}`} suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: THEME_INIT }} /></head>
-      <body className="font-sans antialiased" suppressHydrationWarning>
+      <body className="flex min-h-dvh flex-col font-sans antialiased" suppressHydrationWarning>
         <I18nProvider lang={lang}><JsonLd data={{ '@context': 'https://schema.org', '@graph': [{ '@type': 'EducationalOrganization', '@id': `${SITE}/#org`, name: SITE_NAME, url: SITE, slogan: 'Think it. Code it.', description: DESCRIPTION, logo: `${SITE}/apple-touch-icon-180.png`, areaServed: { '@type': 'Country', name: 'Egypt' }, availableLanguage: ['English', 'Arabic'] }, { '@type': 'WebSite', '@id': `${SITE}/#site`, url: SITE, name: SITE_NAME, publisher: { '@id': `${SITE}/#org` }, inLanguage: ['en', 'ar'] }] }} /><SiteBackdrop /><ScrollProgress /><Providers>{children}<ChatLauncher role={role} /></Providers></I18nProvider>
       </body>
     </html>

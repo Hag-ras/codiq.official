@@ -30,6 +30,8 @@
 @layer base {
   html { overflow-x: clip; }
   body { background: var(--color-paper); color: var(--color-ink); overflow-x: clip; }
+  /* On short pages the content fills the screen, so the footer sits at the bottom instead of floating mid-page */
+  body > main { flex: 1 0 auto; }
   a { color: inherit; }
   h1, h2, h3 { text-wrap: balance; }
   p { text-wrap: pretty; }
