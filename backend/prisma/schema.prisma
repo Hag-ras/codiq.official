@@ -370,6 +370,8 @@ model SupportThread {
   unreadForStaff Int                  @default(0)
   /// Messages from staff that the user has not read yet
   unreadForUser  Int                  @default(0)
+  /// Read receipts: { readerId: { d: deliveredAt, r: readAt } } (readerId is a user id, or the thread id for a guest)
+  receipts       Json                 @default("{}")
   messages       SupportChatMessage[]
 
   @@index([status, lastMessageAt])

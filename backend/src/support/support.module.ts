@@ -41,6 +41,17 @@ async function withSenders(prisma: PrismaService, msgs: Msg[]) {
   return msgs.map((m) => ({ ...shapeMsg(m), sender: users.get(m.senderId) ?? guests.get(m.senderId) ?? { name: m.fromStaff ? 'Codiq team' : 'Visitor', avatar: null } }));
 }
 
+type Receipt = { d?: string; r?: string };
+/** Who has received and read a chat, with names and pictures, for the "Sent / Delivered / Read" marks. */
+async function readers(prisma: PrismaService, raw: unknown) {
+  const rec = (raw && typeof raw === 'object' ? raw : {}) as Record<string, Receipt>;
+  const ids = Object.keys(rec);
+  if (!ids.length) return [];
+  const users = new Map((await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, avatarKey: true, avatarUrl: true } })).map((u) => [u.id, { name: u.name, avatar: avatarSrc(u) }]));
+  const guests = new Map((await prisma.supportThread.findMany({ where: { id: { in: ids.filter((i) => !users.has(i)) } }, select: { id: true, guestName: true } })).map((t) => [t.id, { name: t.guestName ?? 'Visitor', avatar: null as string | null }]));
+  return ids.map((id) => ({ id, ...(users.get(id) ?? guests.get(id) ?? { name: 'Someone', avatar: null }), delivered: rec[id].d ?? null, read: rec[id].r ?? null }));
+}
+
 type ChatUser = { id: string; role: Role; name: string };
 type Ack = (r: { ok: boolean; error?: string; guestKey?: string }) => void;
 const GUEST_STARTS_PER_HOUR = 3;
@@ -109,6 +120,7 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
       if (me && isStaff(me.role)) void socket.join([STAFF_ROOM, `member:${me.id}`, ...(me.role === Role.ADMIN ? [ADMIN_ROOM] : [])]);
       else if (me) void socket.join(`user:${me.id}`);
       else if (socket.data.guest) void socket.join(`guest:${socket.data.guest.threadId}`);
+      void this.deliverPending(me, socket.data.guest?.threadId).catch((e) => this.log.error(`Delivery marks failed: ${(e as Error).message}`));
       const ip = String(socket.handshake.headers['x-forwarded-for'] ?? socket.handshake.address).split(',')[0].trim();
 
       const on = (event: string, fn: (data: any) => Promise<Partial<Parameters<Ack>[0]> | void>) =>
@@ -166,14 +178,19 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
       on('chat:read', async (d: { threadId?: string }) => {
         if (me && isStaff(me.role)) {
           await this.assertStaff(me.id);
-          await this.prisma.supportThread.update({ where: { id: String(d.threadId) }, data: { unreadForStaff: 0 } });
+          const t = await this.prisma.supportThread.findUnique({ where: { id: String(d.threadId) }, select: { isTeam: true, memberIds: true } });
+          if (!t || (t.isTeam && me.role !== Role.ADMIN && !t.memberIds.includes(me.id))) return;
+          if (!t.isTeam) await this.prisma.supportThread.update({ where: { id: String(d.threadId) }, data: { unreadForStaff: 0 } });
+          await this.mark(String(d.threadId), [me.id], true);
           await this.pushThread(String(d.threadId));
           return;
         }
         const t = me
           ? await this.prisma.supportThread.findFirst({ where: { userId: me.id }, orderBy: { lastMessageAt: 'desc' } })
           : socket.data.guest ? await this.prisma.supportThread.findUnique({ where: { id: socket.data.guest.threadId } }) : null;
-        if (t && t.unreadForUser) { await this.prisma.supportThread.update({ where: { id: t.id }, data: { unreadForUser: 0 } }); await this.pushThread(t.id); }
+        if (!t) return;
+        await this.mark(t.id, [me ? me.id : t.id], true);
+        if (t.unreadForUser) { await this.prisma.supportThread.update({ where: { id: t.id }, data: { unreadForUser: 0 } }); await this.pushThread(t.id); }
       });
       on('chat:resolve', async (d: { threadId?: string; resolved?: boolean }) => {
         if (!me) throw new ChatError('Not allowed');
@@ -292,7 +309,38 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
     ]);
     this.server.to(roomsFor(thread)).emit('chat:message', { threadId, message: (await withSenders(this.prisma, [message]))[0] });
     await this.pushThread(threadId);
+    const here = (await this.server.in(roomsFor(thread)).fetchSockets()).map((s) => (s.data.user as ChatUser | undefined)?.id ?? (s.data.guest?.threadId as string | undefined));
+    await this.mark(threadId, [...new Set(here)].filter((id): id is string => !!id && id !== senderId), false);
     if (file) void this.runCheck(message.id, file);
+  }
+
+  /**
+   * Records that people received (and maybe read) a chat up to now, and tells everyone in it.
+   * One SQL update per person so two people reading at the same moment never overwrite each other.
+   */
+  private async mark(threadId: string, readerIds: string[], read: boolean) {
+    if (!readerIds.length) return;
+    const now = new Date().toISOString();
+    const patch = JSON.stringify(read ? { d: now, r: now } : { d: now });
+    for (const id of readerIds) {
+      await this.prisma.$executeRaw`UPDATE "SupportThread" SET "receipts" = "receipts" || jsonb_build_object(${id}::text, COALESCE("receipts"->${id}::text, '{}'::jsonb) || ${patch}::jsonb) WHERE "id" = ${threadId}`;
+    }
+    const t = await this.prisma.supportThread.findUnique({ where: { id: threadId }, select: { id: true, userId: true, isTeam: true, memberIds: true, receipts: true } });
+    if (t) this.server.to(roomsFor(t)).emit('chat:receipts', { threadId, receipts: await readers(this.prisma, t.receipts) });
+  }
+
+  /** When someone comes online, the messages waiting for them count as delivered. */
+  private async deliverPending(me?: ChatUser, guestThread?: string) {
+    const who = me?.id ?? guestThread;
+    if (!who) return;
+    const where = !me ? { id: guestThread } : isStaff(me.role)
+      ? { OR: [{ isTeam: true, ...(me.role === Role.ADMIN ? {} : { memberIds: { has: me.id } }) }, { isTeam: false, lastMessageAt: { gt: new Date(Date.now() - 14 * 86_400_000) } }] }
+      : { userId: me.id };
+    const rows = await this.prisma.supportThread.findMany({ where, select: { id: true, lastMessageAt: true, receipts: true }, orderBy: { lastMessageAt: 'desc' }, take: 40 });
+    for (const t of rows) {
+      const d = ((t.receipts ?? {}) as Record<string, Receipt>)[who]?.d;
+      if (!d || new Date(d) < t.lastMessageAt) await this.mark(t.id, [who], false);
+    }
   }
 
   /** Tells the inbox and the chat's owner that it was emptied or deleted, so open screens update at once. */
@@ -331,7 +379,7 @@ class SupportController {
     const thread = await this.prisma.supportThread.findFirst({ where: { userId: u.id }, orderBy: { lastMessageAt: 'desc' } });
     if (!thread) return { thread: null, messages: [] };
     const messages = await this.prisma.supportChatMessage.findMany({ where: { threadId: thread.id }, orderBy: { createdAt: 'asc' }, take: 300 });
-    return { thread: { id: thread.id, status: thread.status, unreadForUser: thread.unreadForUser }, messages: await withSenders(this.prisma, messages) };
+    return { thread: { id: thread.id, status: thread.status, unreadForUser: thread.unreadForUser }, messages: await withSenders(this.prisma, messages), receipts: await readers(this.prisma, thread.receipts) };
   }
 }
 
@@ -348,7 +396,7 @@ class GuestChatController {
     const thread = key ? await this.prisma.supportThread.findUnique({ where: { guestKey: key } }) : null;
     if (!thread) return { thread: null, messages: [] };
     const messages = await this.prisma.supportChatMessage.findMany({ where: { threadId: thread.id }, orderBy: { createdAt: 'asc' }, take: GUEST_MAX_MESSAGES });
-    return { thread: { id: thread.id, status: thread.status, unreadForUser: thread.unreadForUser }, messages: await withSenders(this.prisma, messages) };
+    return { thread: { id: thread.id, status: thread.status, unreadForUser: thread.unreadForUser }, messages: await withSenders(this.prisma, messages), receipts: await readers(this.prisma, thread.receipts) };
   }
 }
 
@@ -527,7 +575,7 @@ class SupportInboxController {
     const t = await this.prisma.supportThread.findUnique({ where: { id }, include: { user: { select: userSelect }, messages: { orderBy: { createdAt: 'desc' }, take: 1 } } });
     if (!t || (t.isTeam && me.role !== Role.ADMIN && !t.memberIds.includes(me.id))) throw new NotFoundException('Conversation not found');
     const messages = await this.prisma.supportChatMessage.findMany({ where: { threadId: id }, orderBy: { createdAt: 'asc' }, take: 500 });
-    return { thread: summarize(t), messages: await withSenders(this.prisma, messages) };
+    return { thread: summarize(t), messages: await withSenders(this.prisma, messages), receipts: await readers(this.prisma, t.receipts) };
   }
 }
 

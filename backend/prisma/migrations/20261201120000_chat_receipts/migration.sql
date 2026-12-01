@@ -1,0 +1,1 @@
+ALTER TABLE "SupportThread" ADD COLUMN "receipts" JSONB NOT NULL DEFAULT '{}';

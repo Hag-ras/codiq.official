@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { chatSocket, send, timeLabel, type ChatFile, type ChatMessage } from '@/lib/chat';
+import { chatSocket, send, timeLabel, type ChatFile, type ChatMessage, type Receipt } from '@/lib/chat';
 import { uploadFile } from '@/lib/api';
 import { Button, cx } from './ui';
 import { Avatar } from './avatar';
@@ -11,10 +11,12 @@ type Sent = { key: string; name: string };
 const ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain,.doc,.docx,.xls,.xlsx,.ppt,.pptx';
 const MAX_FILE = 20 * 1024 * 1024;
 
-export function ChatBox({ messages, mine, onSend, typing, disabled, placeholder, allowFiles, staffView }: {
+export function ChatBox({ messages, mine, onSend, typing, disabled, placeholder, allowFiles, staffView, receipts: initialReceipts, isRecipient }: {
   messages: ChatMessage[]; mine: (m: ChatMessage) => boolean; onSend: (body: string, file?: Sent) => Promise<unknown>; typing?: boolean; disabled?: boolean; placeholder?: string;
   /** Show the attach button (only for people who are logged in) */ allowFiles?: boolean;
   /** Admins and assistants see files that are still being checked or were flagged */ staffView?: boolean;
+  /** Read receipts from the history request; live changes arrive over the socket */ receipts?: Receipt[];
+  /** Which readers count for "Delivered" / "Read" and get an avatar (the other side of the chat, never yourself) */ isRecipient?: (r: Receipt) => boolean;
 }) {
   const t = useT();
   const [text, setText] = useState('');
@@ -25,6 +27,32 @@ export function ChatBox({ messages, mine, onSend, typing, disabled, placeholder,
   const fileInput = useRef<HTMLInputElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const lastTyping = useRef(0);
+  const [receipts, setReceipts] = useState<Receipt[]>(initialReceipts ?? []);
+  useEffect(() => { setReceipts(initialReceipts ?? []); }, [initialReceipts]);
+  const threadId = messages[messages.length - 1]?.threadId;
+  useEffect(() => {
+    if (!threadId) return;
+    const s = chatSocket();
+    const on = (d: { threadId: string; receipts: Receipt[] }) => { if (d.threadId === threadId) setReceipts(d.receipts); };
+    s.on('chat:receipts', on);
+    return () => { s.off('chat:receipts', on); };
+  }, [threadId]);
+  const others = receipts.filter((r) => (isRecipient ? isRecipient(r) : true));
+  // Each reader's avatar sits under the last message they have read
+  const seenAt = new Map<string, Receipt[]>();
+  for (const r of others) {
+    if (!r.read) continue;
+    let last: ChatMessage | undefined;
+    for (const m of messages) if (new Date(m.createdAt) <= new Date(r.read)) last = m;
+    if (last) seenAt.set(last.id, [...(seenAt.get(last.id) ?? []), r]);
+  }
+  const tick = (m: ChatMessage) => {
+    const at = new Date(m.createdAt);
+    if (others.some((r) => r.read && new Date(r.read) >= at)) return { label: t('Read'), mark: '✓✓', cls: 'text-[#5aa9ff]' };
+    if (others.some((r) => r.delivered && new Date(r.delivered) >= at)) return { label: t('Delivered'), mark: '✓✓', cls: '' };
+    return { label: t('Sent'), mark: '✓', cls: '' };
+  };
+  const lastOwn = [...messages].reverse().find((m) => mine(m))?.id;
 
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [messages.length, typing]);
   // Tell the server this chat is on screen (for the admin's "in a chat now" count)
@@ -68,17 +96,30 @@ export function ChatBox({ messages, mine, onSend, typing, disabled, placeholder,
           // Name and picture start each run of messages from the same person, on both sides
           const head = i === 0 || messages[i - 1].senderId !== m.senderId || mine(messages[i - 1]) !== own;
           const name = m.sender?.name ?? (m.fromStaff ? t('Codiq team') : t('Visitor'));
+          const status = own ? tick(m) : null;
+          const seen = seenAt.get(m.id);
           return (
-            <div key={m.id} className={cx('flex max-w-[85%] items-end gap-2', own ? 'flex-row-reverse self-end' : 'self-start', head && 'mt-1')}>
+            <div key={m.id} className={cx('flex flex-col', own ? 'items-end' : 'items-start')}>
+            <div className={cx('flex max-w-[85%] items-end gap-2', own ? 'flex-row-reverse self-end' : 'self-start', head && 'mt-1')}>
               {head ? <Avatar name={name} src={m.sender?.avatar} size={28} /> : <span className="w-7 shrink-0" aria-hidden />}
               <div className={cx('flex min-w-0 flex-col', own && 'items-end')}>
                 {head && <span className="mb-0.5 px-1 text-xs font-semibold text-muted">{name}</span>}
                 <div className={cx('rounded-2xl px-3.5 py-2 text-[15px] animate-msg', own ? 'bg-ink text-paper' : 'bg-paper')}>
                   {m.file && <FileView file={m.file} visible={m.file.check === 'SAFE' || own || !!staffView} own={own} />}
                   {m.body && <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.body}</p>}
-                  <p className={cx('mt-0.5 text-[11px]', own ? 'text-[#b4b2ac]' : 'text-muted')}>{timeLabel(m.createdAt)}</p>
+                  <p className={cx('mt-0.5 text-[11px]', own ? 'text-[#b4b2ac]' : 'text-muted')}>
+                    {timeLabel(m.createdAt)}
+                    {status && <span className={cx('ms-1.5 font-semibold', status.cls)} title={status.label} aria-label={status.label}>{status.mark}</span>}
+                  </p>
                 </div>
+                {status && m.id === lastOwn && <span className="mt-0.5 px-1 text-[11px] text-muted">{status.label}</span>}
               </div>
+            </div>
+            {seen && (
+              <div className="mt-1 flex gap-0.5 self-end pe-1" title={`${t('Read')}: ${seen.map((r) => r.name).join(', ')}`}>
+                {seen.map((r) => <Avatar key={r.id} name={r.name} src={r.avatar} size={16} />)}
+              </div>
+            )}
             </div>
           );
         })}

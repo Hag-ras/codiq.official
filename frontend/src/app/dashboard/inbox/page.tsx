@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
-import { chatSocket, replaceMessage, send, type ChatMessage, type ThreadSummary } from '@/lib/chat';
+import { chatSocket, replaceMessage, send, type ChatMessage, type Receipt, type ThreadSummary } from '@/lib/chat';
 import { ChatBox } from '@/components/chat-box';
 import { TeamSettings } from '@/components/team-settings';
 import { OnlineDot, seenLabel, usePresence } from '@/components/online-now';
@@ -19,10 +19,13 @@ export default function InboxPage() {
   const [newGroup, setNewGroup] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [receipts, setReceipts] = useState<Receipt[]>();
   const [typingId, setTypingId] = useState<string | null>(null);
   const activeRef = useRef<string | null>(null);
   const typingTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   activeRef.current = activeId;
+  const meRef = useRef<string | undefined>(undefined);
+  meRef.current = me?.id;
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<Found[] | null>(null);
   const [startError, setStartError] = useState('');
@@ -30,10 +33,10 @@ export default function InboxPage() {
   const loadList = useCallback(async () => { setThreads(await api<ThreadSummary[]>('/support/inbox').catch(() => [])); }, []);
   const open = useCallback(async (id: string) => {
     setActiveId(id);
-    const r = await api<{ thread: ThreadSummary; messages: ChatMessage[] }>(`/support/inbox/${id}`).catch(() => null);
+    const r = await api<{ thread: ThreadSummary; messages: ChatMessage[]; receipts: Receipt[] }>(`/support/inbox/${id}`).catch(() => null);
     if (!r || activeRef.current !== id) return;
-    setMessages(r.messages);
-    if (r.thread.unreadForStaff) void send('chat:read', { threadId: id }).catch(() => null);
+    setMessages(r.messages); setReceipts(r.receipts);
+    void send('chat:read', { threadId: id }).catch(() => null);
   }, []);
 
   useEffect(() => {
@@ -44,7 +47,7 @@ export default function InboxPage() {
     const onMessage = ({ threadId, message }: { threadId: string; message: ChatMessage }) => {
       if (threadId !== activeRef.current) return;
       setMessages((cur) => (cur.some((m) => m.id === message.id) ? cur : [...cur, message]));
-      if (!message.fromStaff) void send('chat:read', { threadId }).catch(() => null);
+      if (message.senderId !== meRef.current) void send('chat:read', { threadId }).catch(() => null);
     };
     const onTyping = ({ userId }: { userId: string }) => {
       setTypingId(userId); clearTimeout(typingTimer.current); typingTimer.current = setTimeout(() => setTypingId(null), 3000);
@@ -191,7 +194,7 @@ export default function InboxPage() {
             </div>
             {settings && active.team ? (
               <TeamSettings key={active.id} group={active} meId={me?.id} onClose={() => setSettings(false)} onSaved={(t) => setThreads((cur) => cur.map((x) => (x.id === t.id ? t : x)))} />
-            ) : <ChatBox messages={messages} typing={typingId === active.user.id} mine={(m) => (active.team ? m.senderId === me?.id : m.fromStaff)} allowFiles staffView onSend={(body, file) => send('chat:reply', { threadId: active.id, body, file })} placeholder={active.team ? `Message ${active.user.name}` : `Reply to ${active.user.name}`} />}
+            ) : <ChatBox messages={messages} receipts={receipts} isRecipient={(r) => r.id !== me?.id && (active.team || r.id === (active.user.id.startsWith('g_') ? active.id : active.user.id))} typing={typingId === active.user.id} mine={(m) => (active.team ? m.senderId === me?.id : m.fromStaff)} allowFiles staffView onSend={(body, file) => send('chat:reply', { threadId: active.id, body, file })} placeholder={active.team ? `Message ${active.user.name}` : `Reply to ${active.user.name}`} />}
           </Card>
         ) : <div className="max-md:hidden"><Empty>Pick a conversation to read and reply.</Empty></div>}
       </div>

@@ -1,12 +1,12 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
-import { chatSocket, send, type ChatMessage, replaceMessage } from '@/lib/chat';
+import { chatSocket, send, type ChatMessage, type Receipt, replaceMessage } from '@/lib/chat';
 import { ChatBox } from '@/components/chat-box';
 import { Badge, Card, PageTitle } from '@/components/ui';
 import { useT } from '@/components/i18n-provider';
 
-type History = { thread: { id: string; status: 'OPEN' | 'RESOLVED'; unreadForUser: number } | null; messages: ChatMessage[] };
+type History = { thread: { id: string; status: 'OPEN' | 'RESOLVED'; unreadForUser: number } | null; messages: ChatMessage[]; receipts?: Receipt[] };
 
 export default function SupportChatPage() {
   const t = useT();
@@ -14,6 +14,7 @@ export default function SupportChatPage() {
   const [status, setStatus] = useState<'OPEN' | 'RESOLVED' | null>(null);
   const [typing, setTyping] = useState(false);
   const [meId, setMeId] = useState('');
+  const [receipts, setReceipts] = useState<Receipt[]>();
   const typingTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
@@ -22,8 +23,8 @@ export default function SupportChatPage() {
     const load = async () => {
       const h = await api<History>('/support/chat').catch(() => null);
       if (!live || !h) return;
-      setMessages(h.messages); setStatus(h.thread?.status ?? null);
-      if (h.thread?.unreadForUser) void send('chat:read', {}).catch(() => null);
+      setMessages(h.messages); setStatus(h.thread?.status ?? null); setReceipts(h.receipts);
+      if (h.thread) void send('chat:read', {}).catch(() => null);
     };
     void load();
     api<{ id: string }>('/auth/me').then((m) => live && setMeId(m.id)).catch(() => null);
@@ -44,7 +45,7 @@ export default function SupportChatPage() {
     <>
       <PageTitle title={t('Chat with Codiq')} sub={t("Ask about a payment, your child's progress or anything else. Our team replies here.")} action={status === 'RESOLVED' ? <Badge tone="good">{t('Resolved')}</Badge> : undefined} />
       <Card className="flex h-[70dvh] max-w-2xl flex-col overflow-hidden p-0">
-        <ChatBox messages={messages} typing={typing} mine={(m) => !m.fromStaff && (!meId || m.senderId === meId)} allowFiles onSend={(body, file) => send('chat:send', { body, file })} placeholder={t('Write to the Codiq team')} />
+        <ChatBox messages={messages} receipts={receipts} isRecipient={(r) => r.id !== meId} typing={typing} mine={(m) => !m.fromStaff && (!meId || m.senderId === meId)} allowFiles onSend={(body, file) => send('chat:send', { body, file })} placeholder={t('Write to the Codiq team')} />
       </Card>
       {status === 'RESOLVED' && <p className="mt-3 max-w-2xl text-sm text-muted">{t('This conversation was marked resolved. Send a new message to reopen it.')}</p>}
     </>

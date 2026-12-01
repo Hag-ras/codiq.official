@@ -1,12 +1,12 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, AUTH_CHANGED } from '@/lib/api';
-import { chatSocket, getGuestKey, saveGuestKey, send, type ChatMessage, replaceMessage } from '@/lib/chat';
+import { chatSocket, getGuestKey, saveGuestKey, send, type ChatMessage, type Receipt, replaceMessage } from "@/lib/chat";
 import { ChatBox } from './chat-box';
 import { Button, Field, Input, Textarea } from './ui';
 import { useT } from '@/components/i18n-provider';
 
-type History = { thread: { id: string; status: string; unreadForUser: number } | null; messages: ChatMessage[] };
+type History = { thread: { id: string; status: string; unreadForUser: number } | null; messages: ChatMessage[]; receipts?: Receipt[] };
 type Mode = { kind: 'loading' } | { kind: 'user'; id: string } | { kind: 'guest' };
 
 /** Signed-in people keep one conversation across the site and dashboard. Everyone else gets a visitor chat. */
@@ -28,6 +28,7 @@ export function ChatWidget({ raised = false }: { raised?: boolean }) {
   const [hasGuestChat, setHasGuestChat] = useState(false);
   const [typing, setTyping] = useState(false);
   const [unread, setUnread] = useState(0);
+  const [receipts, setReceipts] = useState<Receipt[]>();
   const typingTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const openRef = useRef(open);
   openRef.current = open;
@@ -37,7 +38,8 @@ export function ChatWidget({ raised = false }: { raised?: boolean }) {
       ? await api<History>('/support/chat').catch(() => null)
       : await fetch('/api/support/guest-chat', { headers: { 'x-guest-key': getGuestKey() ?? '' } }).then((r) => (r.ok ? (r.json() as Promise<History>) : null)).catch(() => null);
     if (!h) return;
-    setMessages(h.messages); setHasGuestChat(m.kind === 'guest' && !!h.thread);
+    setMessages(h.messages); setHasGuestChat(m.kind === 'guest' && !!h.thread); setReceipts(h.receipts);
+    if (h.thread && openRef.current) void send('chat:read', {}).catch(() => null);
     setUnread(h.thread?.unreadForUser ?? 0);
   }, []);
 
@@ -84,7 +86,7 @@ export function ChatWidget({ raised = false }: { raised?: boolean }) {
           </div>
           {mode.kind === 'loading' ? <div className="m-auto text-sm text-muted">{t('Connecting…')}</div>
             : mode.kind === 'guest' && !hasGuestChat ? <GuestStart onStarted={() => { setHasGuestChat(true); void load(mode); }} />
-            : <ChatBox messages={messages} typing={typing} mine={(m) => !m.fromStaff} allowFiles={mode.kind === 'user'} onSend={async (body, file) => { await send('chat:send', { body, file }); }} placeholder={t('Write a message')} />}
+            : <ChatBox messages={messages} receipts={receipts} isRecipient={(r) => r.id !== messages[0]?.threadId && !messages.some((m) => !m.fromStaff && m.senderId === r.id)} typing={typing} mine={(m) => !m.fromStaff} allowFiles={mode.kind === 'user'} onSend={async (body, file) => { await send('chat:send', { body, file }); }} placeholder={t('Write a message')} />}
         </div>
       )}
       <button onClick={() => setOpen((o) => !o)} aria-label={open ? t('Close chat') : t('Chat with us')} aria-expanded={open}
