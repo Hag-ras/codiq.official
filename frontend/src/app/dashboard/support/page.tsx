@@ -45,7 +45,7 @@ export default function SupportChatPage() {
     <>
       <PageTitle title={t('Chat with Codiq')} sub={t("Ask about a payment, your child's progress or anything else. Our team replies here.")} action={status === 'RESOLVED' ? <Badge tone="good">{t('Resolved')}</Badge> : undefined} />
       <Card className="flex h-[70dvh] max-w-2xl flex-col overflow-hidden p-0">
-        <ChatBox messages={messages} receipts={receipts} isRecipient={(r) => r.id !== meId} typing={typing} mine={(m) => !m.fromStaff && (!meId || m.senderId === meId)} allowFiles onSend={(body, file) => send('chat:send', { body, file })} placeholder={t('Write to the Codiq team')} />
+        <ChatBox meId={meId} messages={messages} receipts={receipts} isRecipient={(r) => r.id !== meId} typing={typing} mine={(m) => !m.fromStaff && (!meId || m.senderId === meId)} allowFiles onSend={(body, file) => send('chat:send', { body, file })} placeholder={t('Write to the Codiq team')} />
       </Card>
       {status === 'RESOLVED' && <p className="mt-3 max-w-2xl text-sm text-muted">{t('This conversation was marked resolved. Send a new message to reopen it.')}</p>}
     </>

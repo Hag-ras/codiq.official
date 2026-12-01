@@ -389,6 +389,8 @@ model SupportChatMessage {
   body      String
   createdAt DateTime      @default(now())
   /// An image or document sent with the message
+  /// Reactions: { personId: emoji } (one per person; a guest's id is the thread id)
+  reactions Json          @default("{}")
   fileKey   String?
   fileName  String?
   fileType  String?

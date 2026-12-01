@@ -6,7 +6,10 @@ export type FileCheck = 'PENDING' | 'SAFE' | 'FLAGGED' | 'REVIEW' | 'REMOVED';
 export type ChatFile = { name: string; type: string; size: number; check: FileCheck; note: string | null; url: string | null };
 /** Who received and read a chat: delivered/read are the times they last did, up to which every message counts */
 export type Receipt = { id: string; name: string; avatar: string | null; delivered: string | null; read: string | null };
-export type ChatMessage = { id: string; threadId: string; senderId: string; fromStaff: boolean; body: string; createdAt: string; sender?: { name: string; avatar: string | null }; file?: ChatFile | null };
+/** One person's reaction to a message (one each). `id` is a user id, or the thread id for a visitor. */
+export type Reaction = { id: string; emoji: string; name: string };
+export const REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🔥'];
+export type ChatMessage = { id: string; threadId: string; senderId: string; fromStaff: boolean; body: string; createdAt: string; sender?: { name: string; avatar: string | null }; file?: ChatFile | null; reactions?: Reaction[] };
 /** Replaces a message that changed (its file was checked, approved or removed). */
 export const replaceMessage = (cur: ChatMessage[], m: ChatMessage) => cur.map((x) => (x.id === m.id ? m : x));
 export type ThreadSummary = {

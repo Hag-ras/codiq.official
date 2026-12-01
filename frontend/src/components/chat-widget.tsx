@@ -87,7 +87,7 @@ export function ChatWidget({ raised = false }: { raised?: boolean }) {
           </div>
           {mode.kind === 'loading' ? <div className="m-auto text-sm text-muted">{t('Connecting…')}</div>
             : mode.kind === 'guest' && !hasGuestChat ? <GuestStart onStarted={() => { setHasGuestChat(true); void load(mode); }} />
-            : <ChatBox messages={messages} receipts={receipts} isRecipient={(r) => r.id !== messages[0]?.threadId && !messages.some((m) => !m.fromStaff && m.senderId === r.id)} typing={typing} mine={(m) => !m.fromStaff} allowFiles={mode.kind === 'user'} onSend={async (body, file) => { await send('chat:send', { body, file }); }} placeholder={t('Write a message')} />}
+            : <ChatBox meId={mode.kind === 'user' ? mode.id : messages[0]?.threadId} messages={messages} receipts={receipts} isRecipient={(r) => r.id !== messages[0]?.threadId && !messages.some((m) => !m.fromStaff && m.senderId === r.id)} typing={typing} mine={(m) => !m.fromStaff} allowFiles={mode.kind === 'user'} onSend={async (body, file) => { await send('chat:send', { body, file }); }} placeholder={t('Write a message')} />}
         </div>
       )}
       <button onClick={() => setOpen((o) => !o)} aria-label={open ? t('Close chat') : t('Chat with us')} aria-expanded={open}

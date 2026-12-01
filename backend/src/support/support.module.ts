@@ -25,7 +25,9 @@ const isStaff = (r: Role) => r === Role.ADMIN || r === Role.ASSISTANT;
 const userSelect = { id: true, name: true, email: true, phone: true, role: true, avatarKey: true, avatarUrl: true } as const;
 const shapeUser = ({ avatarKey, avatarUrl, ...u }: { id: string; name: string; email: string; phone: string | null; role: Role; avatarKey: string | null; avatarUrl: string | null }) => ({ ...u, avatar: avatarSrc({ id: u.id, avatarKey, avatarUrl }) });
 
-type Msg = { id: string; threadId: string; senderId: string; fromStaff: boolean; body: string; createdAt: Date; fileKey?: string | null; fileName?: string | null; fileType?: string | null; fileSize?: number | null; fileCheck?: FileCheck | null; fileCheckNote?: string | null };
+type Msg = { id: string; threadId: string; senderId: string; fromStaff: boolean; body: string; createdAt: Date; fileKey?: string | null; fileName?: string | null; fileType?: string | null; fileSize?: number | null; fileCheck?: FileCheck | null; fileCheckNote?: string | null; reactions?: unknown };
+/** The reactions people can pick (one each, like Instagram). The same list is in the chat box. */
+const REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🔥'];
 /** What clients get about a message's file. The storage key never leaves the server; the file is opened through /support/files/:id, which checks access. */
 const shapeMsg = ({ fileKey, fileName, fileType, fileSize, fileCheck, fileCheckNote, ...m }: Msg & Record<string, unknown>) => ({
   id: m.id, threadId: m.threadId, senderId: m.senderId, fromStaff: m.fromStaff, body: m.body, createdAt: m.createdAt,
@@ -33,12 +35,33 @@ const shapeMsg = ({ fileKey, fileName, fileType, fileSize, fileCheck, fileCheckN
 });
 type ChatFile = { key: string; name: string; type: string; size: number };
 /** Adds the sender's name and picture to each message. Guests' messages use the thread id as senderId, so they get the guest's name. */
+/** Names and pictures for people ids that may be users or (for visitors) thread ids. */
+async function lookupNames(prisma: PrismaService, ids: string[]) {
+  if (!ids.length) return new Map<string, { name: string; avatar: string | null }>();
+  const users = new Map((await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, avatarKey: true, avatarUrl: true } })).map((u) => [u.id, { name: u.name, avatar: avatarSrc(u) }]));
+  const rest = ids.filter((id) => !users.has(id));
+  const guests = rest.length ? new Map((await prisma.supportThread.findMany({ where: { id: { in: rest } }, select: { id: true, guestName: true } })).map((t) => [t.id, { name: t.guestName ?? 'Visitor', avatar: null as string | null }])) : new Map<string, { name: string; avatar: string | null }>();
+  return new Map([...users, ...guests]);
+}
+const reactionMap = (raw: unknown) => (raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, string>) : {});
+/** A message's reactions with who made them. */
+async function reactionsOut(prisma: PrismaService, raw: unknown) {
+  const map = reactionMap(raw);
+  const names = await lookupNames(prisma, Object.keys(map));
+  return Object.entries(map).map(([id, emoji]) => ({ id, emoji, name: names.get(id)?.name ?? 'Someone' }));
+}
+
 async function withSenders(prisma: PrismaService, msgs: Msg[]) {
   const ids = [...new Set(msgs.map((m) => m.senderId))];
   const users = new Map((await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, avatarKey: true, avatarUrl: true } })).map((u) => [u.id, { name: u.name, avatar: avatarSrc(u) }]));
   const guestIds = ids.filter((id) => !users.has(id));
   const guests = new Map(guestIds.length ? (await prisma.supportThread.findMany({ where: { id: { in: guestIds } }, select: { id: true, guestName: true } })).map((t) => [t.id, { name: t.guestName ?? 'Visitor', avatar: null as string | null }]) : []);
-  return msgs.map((m) => ({ ...shapeMsg(m), sender: users.get(m.senderId) ?? guests.get(m.senderId) ?? { name: m.fromStaff ? 'Codiq team' : 'Visitor', avatar: null } }));
+  const rxNames = await lookupNames(prisma, [...new Set(msgs.flatMap((m) => Object.keys(reactionMap(m.reactions))))]);
+  return msgs.map((m) => ({
+    ...shapeMsg(m),
+    reactions: Object.entries(reactionMap(m.reactions)).map(([id, emoji]) => ({ id, emoji, name: rxNames.get(id)?.name ?? 'Someone' })),
+    sender: users.get(m.senderId) ?? guests.get(m.senderId) ?? { name: m.fromStaff ? 'Codiq team' : 'Visitor', avatar: null },
+  }));
 }
 
 type Receipt = { d?: string; r?: string };
@@ -194,6 +217,17 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
         if (!t) return;
         await this.mark(t.id, [me ? me.id : t.id], true);
         if (t.unreadForUser) { await this.prisma.supportThread.update({ where: { id: t.id }, data: { unreadForUser: 0 } }); await this.pushThread(t.id); }
+      });
+      on('chat:react', async (d: { messageId?: string; emoji?: unknown }) => {
+        const emoji = d.emoji === null ? null : typeof d.emoji === 'string' && REACTIONS.includes(d.emoji) ? d.emoji : undefined;
+        if (emoji === undefined) throw new ChatError('Pick one of the reactions');
+        const msg = await this.prisma.supportChatMessage.findUnique({ where: { id: String(d.messageId) }, select: { id: true, thread: { select: { id: true, userId: true, isTeam: true, memberIds: true } } } });
+        if (!msg) throw new ChatError('Message not found');
+        const t = msg.thread;
+        const who = me ? me.id : (socket.data.guest?.threadId as string | undefined);
+        const allowed = me ? (isStaff(me.role) ? !t.isTeam || me.role === Role.ADMIN || t.memberIds.includes(me.id) : t.userId === me.id) : socket.data.guest?.threadId === t.id;
+        if (!who || !allowed) throw new ChatError('Not allowed');
+        await this.react(msg.id, t, who, emoji);
       });
       on('chat:resolve', async (d: { threadId?: string; resolved?: boolean }) => {
         if (!me) throw new ChatError('Not allowed');
@@ -380,6 +414,14 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
       html: `<div style="font-family:Arial,sans-serif;font-size:15px;color:#111"><p><b>${esc(who)}</b> wrote in the Codiq support chat:</p><blockquote style="margin:12px 0;padding:10px 14px;background:#f4f2ec;border-radius:8px">${esc(excerpt)}</blockquote><p><a href="${link}" style="background:#111;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Open the inbox</a></p></div>`,
     };
     for (const u of staff) { await this.mail.sendTemplate(u.email, m); await new Promise((r) => setTimeout(r, 600)); }
+  }
+
+  /** Sets (or, with null, removes) one person's reaction to a message and tells everyone in the chat. */
+  private async react(messageId: string, t: Room, who: string, emoji: string | null) {
+    if (emoji) await this.prisma.$executeRaw`UPDATE "SupportChatMessage" SET "reactions" = "reactions" || jsonb_build_object(${who}::text, ${emoji}::text) WHERE "id" = ${messageId}`;
+    else await this.prisma.$executeRaw`UPDATE "SupportChatMessage" SET "reactions" = "reactions" - ${who}::text WHERE "id" = ${messageId}`;
+    const row = await this.prisma.supportChatMessage.findUnique({ where: { id: messageId }, select: { reactions: true } });
+    this.server.to(roomsFor(t)).emit('chat:reactions', { threadId: t.id, messageId, reactions: await reactionsOut(this.prisma, row?.reactions) });
   }
 
   /** Tells the inbox and the chat's owner that it was emptied or deleted, so open screens update at once. */

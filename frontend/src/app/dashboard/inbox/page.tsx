@@ -194,7 +194,7 @@ export default function InboxPage() {
             </div>
             {settings && active.team ? (
               <TeamSettings key={active.id} group={active} meId={me?.id} onClose={() => setSettings(false)} onSaved={(t) => setThreads((cur) => cur.map((x) => (x.id === t.id ? t : x)))} />
-            ) : <ChatBox messages={messages} receipts={receipts} isRecipient={(r) => r.id !== me?.id && (active.team || r.id === (active.user.id.startsWith('g_') ? active.id : active.user.id))} typing={typingId === active.user.id} mine={(m) => (active.team ? m.senderId === me?.id : m.fromStaff)} allowFiles staffView onSend={(body, file) => send('chat:reply', { threadId: active.id, body, file })} placeholder={active.team ? `Message ${active.user.name}` : `Reply to ${active.user.name}`} />}
+            ) : <ChatBox meId={me?.id} messages={messages} receipts={receipts} isRecipient={(r) => r.id !== me?.id && (active.team || r.id === (active.user.id.startsWith('g_') ? active.id : active.user.id))} typing={typingId === active.user.id} mine={(m) => (active.team ? m.senderId === me?.id : m.fromStaff)} allowFiles staffView onSend={(body, file) => send('chat:reply', { threadId: active.id, body, file })} placeholder={active.team ? `Message ${active.user.name}` : `Reply to ${active.user.name}`} />}
           </Card>
         ) : <div className="max-md:hidden"><Empty>Pick a conversation to read and reply.</Empty></div>}
       </div>
