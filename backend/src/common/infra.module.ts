@@ -85,7 +85,7 @@ export class MailService {
       const res = await fetch(`${this.config.get('RESEND_API_URL', 'https://api.resend.com')}/emails`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ from: this.config.get('MAIL_FROM', 'Codiq <onboarding@resend.dev>'), to: [to], subject, text, ...(html ? { html } : {}) }),
+        body: JSON.stringify({ from: this.config.get('MAIL_FROM', 'Codiq <onboarding@resend.dev>'), to: [to], subject, text, ...(html ? { html } : {}), ...(this.config.get('MAIL_REPLY_TO') ? { reply_to: this.config.get('MAIL_REPLY_TO') } : {}) }),
         signal: AbortSignal.timeout(10_000),
       });
       if (!res.ok) {
