@@ -6,7 +6,7 @@ import { Role, User } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { createHash, randomBytes } from 'crypto';
 import { MailService, PrismaService } from '../common/infra.module';
-import { asLang, resetPasswordMail, welcomeMail } from '../common/mail-templates';
+import { asLang, resetPasswordMail, verifyEmailMail, welcomeMail } from '../common/mail-templates';
 import { avatarSrc } from '../common/avatar';
 import { CompleteProfileDto, GoogleDto, LoginDto, RegisterDto } from './dto';
 
@@ -46,7 +46,7 @@ export class AuthService {
         language: asLang(dto.language),
       },
     });
-    void this.mail.sendTemplate(user.email, welcomeMail(user.name, `${this.config.get('FRONTEND_URL')}/dashboard`, asLang(user.language)));
+    void this.sendVerification(user); // doubles as the welcome email
     return this.issue(user);
   }
 
@@ -76,7 +76,7 @@ export class AuthService {
     let user = await this.prisma.user.findFirst({ where: { OR: [{ googleId: payload.sub }, { email }] } });
     if (user) {
       // Google verified this email, so it is safe to link an existing email/password account
-      if (!user.googleId) user = await this.prisma.user.update({ where: { id: user.id }, data: { googleId: payload.sub, avatarUrl: payload.picture } });
+      if (!user.googleId) user = await this.prisma.user.update({ where: { id: user.id }, data: { googleId: payload.sub, avatarUrl: payload.picture, ...(user.emailVerifiedAt ? {} : { emailVerifiedAt: new Date() }) } });
       return { needsProfile: false as const, ...(await this.issue(user)) };
     }
     // New Google account: create it now; student/parent, track, mobile and (if not ticked yet) the Terms are asked next
@@ -87,6 +87,7 @@ export class AuthService {
         name: payload.name ?? email.split('@')[0],
         googleId: payload.sub,
         avatarUrl: payload.picture,
+        emailVerifiedAt: new Date(), // Google confirmed this address
         role: isParent ? Role.PARENT : Role.STUDENT,
         track: isParent ? null : dto.track,
         // Google-only accounts get an unusable random password; they can set one via "Forgot password"
@@ -137,6 +138,26 @@ export class AuthService {
     await this.mail.sendTemplate(user.email, resetPasswordMail(user.name, link, asLang(user.language)));
   }
 
+  /** Emails a fresh 24 hour link that confirms the address. Also the welcome email for new email sign-ups. */
+  private async sendVerification(user: User) {
+    const raw = randomBytes(32).toString('hex');
+    await this.prisma.user.update({ where: { id: user.id }, data: { emailVerifyHash: sha256(raw), emailVerifyExpires: new Date(Date.now() + 86_400_000) } });
+    const link = `${this.config.get('FRONTEND_URL')}/verify-email?token=${raw}`;
+    await this.mail.sendTemplate(user.email, verifyEmailMail(user.name, link, asLang(user.language)));
+  }
+
+  async verifyEmail(token: string) {
+    const user = await this.prisma.user.findFirst({ where: { emailVerifyHash: sha256(token), emailVerifyExpires: { gt: new Date() } } });
+    if (!user) throw new BadRequestException('This confirmation link is invalid or has expired. Log in and ask for a new one.');
+    await this.prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date(), emailVerifyHash: null, emailVerifyExpires: null } });
+  }
+
+  async resendVerification(id: string) {
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id } });
+    if (user.emailVerifiedAt) return;
+    await this.sendVerification(user);
+  }
+
   async resetPassword(token: string, password: string) {
     const user = await this.prisma.user.findFirst({ where: { resetTokenHash: sha256(token), resetTokenExpires: { gt: new Date() } } });
     if (!user) throw new BadRequestException('This reset link is invalid or has expired');
@@ -149,15 +170,15 @@ export class AuthService {
   async me(id: string) {
     const u = await this.prisma.user.findUniqueOrThrow({
       where: { id },
-      select: { id: true, email: true, name: true, phone: true, parentPhone: true, role: true, track: true, avatarKey: true, avatarUrl: true, profileCompletedAt: true, termsAcceptedAt: true, children: { select: { id: true, name: true, track: true } } },
+      select: { id: true, email: true, name: true, phone: true, parentPhone: true, role: true, track: true, avatarKey: true, avatarUrl: true, profileCompletedAt: true, termsAcceptedAt: true, emailVerifiedAt: true, children: { select: { id: true, name: true, track: true } } },
     });
-    const { avatarKey, avatarUrl, profileCompletedAt, termsAcceptedAt, ...rest } = u;
+    const { avatarKey, avatarUrl, profileCompletedAt, termsAcceptedAt, emailVerifiedAt, ...rest } = u;
     // Staff accounts are made by an admin and never go through the profile step
     const staff = u.role === Role.ADMIN || u.role === Role.INSTRUCTOR;
     // Mobile is required for everyone, and a parent's mobile for students: older accounts without them are asked once
     const contactMissing = !u.phone || (u.role === Role.STUDENT && !u.parentPhone);
     const isMember = u.role === Role.STUDENT || u.role === Role.PARENT;
-    return { ...rest, avatar: avatarSrc({ id, avatarKey, avatarUrl }), profileComplete: staff || !isMember || (!!profileCompletedAt && !contactMissing), contactOnly: !!profileCompletedAt && isMember && contactMissing, needsTerms: !termsAcceptedAt };
+    return { ...rest, avatar: avatarSrc({ id, avatarKey, avatarUrl }), profileComplete: staff || !isMember || (!!profileCompletedAt && !contactMissing), contactOnly: !!profileCompletedAt && isMember && contactMissing, needsTerms: !termsAcceptedAt, emailVerified: !!emailVerifiedAt };
   }
 
   /** The step after sign-up. Only allowed once: after that, role and track change through support/admin. */

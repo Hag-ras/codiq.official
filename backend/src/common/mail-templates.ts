@@ -21,6 +21,18 @@ const AR: Record<string, string> = {
   'Welcome to Codiq': 'أهلًا بيك في كوديك',
   'Welcome to Codiq. We teach you how to learn and understand, not just how to copy code.': 'أهلًا بيك في كوديك. بنعلّمك إزاي تتعلّم وتفهم، مش بس تنسخ الكود.',
   'Welcome! At Codiq we teach you how to learn and understand, not just how to copy code.': 'أهلًا بيك! في كوديك بنعلّمك إزاي تتعلّم وتفهم، مش بس تنسخ الكود.',
+  // email confirmation and enrollment
+  'Confirm your email to start with Codiq': 'أكّد إيميلك علشان تبدأ مع كوديك',
+  'Confirm your email': 'أكّد إيميلك',
+  'Welcome to Codiq! Please confirm your email address to finish setting up your account.': 'أهلًا بيك في كوديك! من فضلك أكّد عنوان إيميلك علشان نكمّل إعداد حسابك.',
+  'Open this link within 24 hours to confirm your email address:': 'افتح الرابط ده خلال 24 ساعة علشان تأكّد إيميلك:',
+  'Use the button below within 24 hours to confirm your email address. If you did not create a Codiq account, you can ignore this email.': 'استخدم الزرار تحت خلال 24 ساعة علشان تأكّد إيميلك. لو ما عملتش حساب في كوديك، تجاهل الإيميل.',
+  'Confirm my email': 'أكّد إيميلي',
+  "You're enrolled: {pkg}": 'تم التسجيل: {pkg}',
+  "You're enrolled": 'تم التسجيل',
+  '{student} is now enrolled in {pkg}.': '{student} اتسجّل دلوقتي في {pkg}.',
+  'Enrollment confirmed. You can start learning right away.': 'تم تأكيد التسجيل. تقدر تبدأ تتعلم على طول.',
+  'First session': 'أول حصة', 'Recorded session, watch any time': 'حصة مسجلة، شوفها في أي وقت',
   // receipt
   'Payment received: {pkg}': 'تم استلام الدفع: {pkg}', 'Payment received': 'تم استلام الدفع',
   'We received your payment.': 'استلمنا دفعتك.', 'Package': 'الباقة', 'For': 'لـ', 'Amount': 'المبلغ', 'Method': 'الطريقة', 'Date': 'التاريخ', 'Reference': 'المرجع', 'Access until': 'الوصول حتى',
@@ -108,6 +120,24 @@ export const welcomeMail = (name: string, url: string, lang: Lang = 'en'): MailC
   text: `${hi(lang, name)}\n\n${tr(lang, 'Welcome to Codiq. We teach you how to learn and understand, not just how to copy code.')}\n${tr(lang, 'Open my dashboard')}: ${url}`,
   html: layout(lang, tr(lang, 'Welcome to Codiq'), `<p>${esc(hi(lang, name))}</p><p>${esc(tr(lang, 'Welcome! At Codiq we teach you how to learn and understand, not just how to copy code.'))}</p>`, { label: tr(lang, 'Open my dashboard'), url }),
 });
+
+export const verifyEmailMail = (name: string, link: string, lang: Lang = 'en'): MailContent => ({
+  subject: tr(lang, 'Confirm your email to start with Codiq'),
+  text: `${hi(lang, name)}\n\n${tr(lang, 'Welcome to Codiq! Please confirm your email address to finish setting up your account.')}\n${tr(lang, 'Open this link within 24 hours to confirm your email address:')}\n${link}`,
+  html: layout(lang, tr(lang, 'Confirm your email'), `<p>${esc(hi(lang, name))}</p><p>${esc(tr(lang, 'Welcome to Codiq! Please confirm your email address to finish setting up your account.'))}</p><p>${esc(tr(lang, 'Use the button below within 24 hours to confirm your email address. If you did not create a Codiq account, you can ignore this email.'))}</p>`, { label: tr(lang, 'Confirm my email'), url: link }),
+});
+
+export interface EnrollmentInput { name: string; studentName: string; packageName: string; firstSession?: { title: string; startsAt: Date | null }; dashboardUrl: string; lang?: Lang }
+export const enrollmentMail = (r: EnrollmentInput): MailContent => {
+  const lang = r.lang ?? 'en';
+  const first = r.firstSession ? ([[tr(lang, 'First session'), r.firstSession.title], [tr(lang, 'Starts'), r.firstSession.startsAt ? cairoTime(r.firstSession.startsAt, lang) : tr(lang, 'Recorded session, watch any time')]] as [string, string][]) : [];
+  const line = tr(lang, '{student} is now enrolled in {pkg}.', { student: r.studentName, pkg: r.packageName });
+  return {
+    subject: tr(lang, "You're enrolled: {pkg}", { pkg: r.packageName }),
+    text: `${hi(lang, r.name)}\n\n${line}\n${first.length ? plain(first) + '\n' : ''}\n${tr(lang, 'Open my dashboard')}: ${r.dashboardUrl}`,
+    html: layout(lang, tr(lang, "You're enrolled"), `<p>${esc(hi(lang, r.name))}</p><p>${esc(line)} ${esc(tr(lang, 'Enrollment confirmed. You can start learning right away.'))}</p>${first.length ? facts(lang, first) : ''}`, { label: tr(lang, 'Open my dashboard'), url: r.dashboardUrl }),
+  };
+};
 
 export interface ReceiptInput {
   name: string; packageName: string; studentName: string; amountEgp: string; method: string; reference: string; paidAt: string; dashboardUrl: string; monthlyUntil?: string; lang?: Lang;

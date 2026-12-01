@@ -23,6 +23,10 @@ export class LoginDto {
   @IsString() password!: string;
 }
 
+export class VerifyEmailDto {
+  @IsString() token!: string;
+}
+
 export class ForgotPasswordDto {
   @IsEmail() email!: string;
 }

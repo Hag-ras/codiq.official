@@ -10,6 +10,8 @@ export interface Me {
   /** False right after sign-up, until they chose student/parent, track and mobile */
   profileComplete: boolean;
   needsTerms: boolean;
+  /** False until they open the link in the confirmation email (Google sign-ups and staff are already confirmed) */
+  emailVerified?: boolean;
   /** Set up earlier but a required mobile (or, for students, the parent's mobile) is missing */
   contactOnly?: boolean;
   parentPhone?: string | null;

@@ -3,6 +3,7 @@ import { serverApi } from '@/lib/server-api';
 import { DashboardNav } from '@/components/dashboard-nav';
 import { Preferences } from '@/components/preferences';
 import { StaffAlerts } from '@/components/staff-alerts';
+import { VerifyBanner } from '@/components/verify-banner';
 import type { Me } from '@/lib/types';
 
 import type { Metadata } from 'next';
@@ -19,6 +20,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <main className="min-w-0 px-5 pt-6 pb-28 md:px-10 md:pt-10 md:pb-12">
         <div className="mx-auto max-w-5xl">
           <Preferences className="mb-4 hidden justify-end md:flex" />
+          {me.emailVerified === false && (me.role === 'STUDENT' || me.role === 'PARENT') && <VerifyBanner email={me.email} />}
           <div className="page-enter">{children}</div>
         </div>
       </main>

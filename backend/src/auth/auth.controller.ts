@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common'
 import { Throttle } from '@nestjs/throttler';
 import type { CookieOptions, Request, Response } from 'express';
 import { AuthService } from './auth.service';
-import { CompleteProfileDto, ForgotPasswordDto, GoogleDto, LoginDto, RegisterDto, ResetPasswordDto } from './dto';
+import { CompleteProfileDto, ForgotPasswordDto, GoogleDto, LoginDto, RegisterDto, ResetPasswordDto, VerifyEmailDto } from './dto';
 import { AuthUser, CurrentUser, Public } from '../common/decorators';
 
 const base = (): CookieOptions => ({ httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/' });
@@ -67,6 +67,21 @@ export class AuthController {
   @Post('forgot-password') @HttpCode(200)
   async forgot(@Body() dto: ForgotPasswordDto) {
     await this.auth.forgotPassword(dto.email);
+    return { ok: true };
+  }
+
+  /** The link in the confirmation email lands here (from the /verify-email page). */
+  @Public() @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('verify-email') @HttpCode(200)
+  async verifyEmail(@Body() dto: VerifyEmailDto) {
+    await this.auth.verifyEmail(dto.token);
+    return { ok: true };
+  }
+
+  @Throttle({ default: { limit: 3, ttl: 600_000 } })
+  @Post('resend-verification') @HttpCode(200)
+  async resendVerification(@CurrentUser() user: AuthUser) {
+    await this.auth.resendVerification(user.id);
     return { ok: true };
   }
 

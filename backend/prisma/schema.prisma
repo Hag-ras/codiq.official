@@ -88,6 +88,10 @@ model User {
   refreshTokenHash  String?
   resetTokenHash    String?
   resetTokenExpires DateTime?
+  /// Email address confirmation: when they confirmed it, and the pending link (stored hashed)
+  emailVerifiedAt   DateTime?
+  emailVerifyHash   String?
+  emailVerifyExpires DateTime?
   createdAt         DateTime  @default(now())
   /// When they accepted the Terms and Privacy Policy (and which version)
   termsAcceptedAt   DateTime?

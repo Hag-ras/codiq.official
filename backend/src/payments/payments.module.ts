@@ -5,7 +5,7 @@ import { ConfigService } from '@nestjs/config';
 import { IsEnum, IsOptional, IsString } from 'class-validator';
 import { BillingType, PaymentMethod, PaymentStatus, Prisma, Role, WebhookStatus } from '@prisma/client';
 import { MailService, PrismaService, StorageService } from '../common/infra.module';
-import { asLang, paymentReceiptMail } from '../common/mail-templates';
+import { asLang, enrollmentMail, paymentReceiptMail } from '../common/mail-templates';
 import { CouponsModule, CouponsService } from '../coupons/coupons.module';
 import { AuthUser, CurrentUser, Public, Roles } from '../common/decorators';
 import { FawryProvider, PaymobProvider } from './providers';
@@ -120,7 +120,7 @@ export class PaymentsService {
 
   /** Idempotent: safe to call from repeated webhooks. Activates or extends the enrollment. */
   async markPaid(id: string, raw?: Prisma.InputJsonValue) {
-    let activated = false;
+    let activated = false, firstEnrollment = false;
     await this.prisma.$transaction(async (tx) => {
       const p = await tx.payment.findUnique({ where: { id } });
       if (!p || p.status === 'PAID') return;
@@ -128,6 +128,7 @@ export class PaymentsService {
       await tx.payment.update({ where: { id }, data: { status: 'PAID', paidAt: new Date(), raw } });
       const key = { userId_packageId: { userId: p.studentId, packageId: p.packageId } };
       const existing = await tx.enrollment.findUnique({ where: key });
+      firstEnrollment = !existing;
       const from = existing?.activeUntil && existing.activeUntil > new Date() ? existing.activeUntil : new Date();
       const activeUntil = p.billing === 'MONTHLY' ? new Date(from.getTime() + 30 * DAY) : null;
       await tx.enrollment.upsert({
@@ -137,15 +138,15 @@ export class PaymentsService {
       });
     });
     this.log.log(`Payment ${id} paid`);
-    if (activated) await this.sendReceipt(id);
+    if (activated) await this.sendReceipt(id, firstEnrollment);
   }
 
   /** Best effort: a failed email must never undo a confirmed payment. */
-  private async sendReceipt(id: string) {
+  private async sendReceipt(id: string, firstEnrollment = false) {
     try {
       const p = await this.prisma.payment.findUnique({
         where: { id },
-        include: { payer: { select: { name: true, email: true, language: true } }, student: { select: { name: true } }, package: { select: { name: true } }, },
+        include: { payer: { select: { name: true, email: true, language: true } }, student: { select: { name: true, email: true, language: true } }, package: { select: { name: true } }, },
       });
       if (!p) return;
       const enrollment = await this.prisma.enrollment.findUnique({ where: { userId_packageId: { userId: p.studentId, packageId: p.packageId } } });
@@ -160,6 +161,16 @@ export class PaymentsService {
           monthlyUntil: p.billing === 'MONTHLY' && enrollment?.activeUntil ? fmt(enrollment.activeUntil) : undefined,
         }),
       );
+      if (firstEnrollment) {
+        await new Promise((r) => setTimeout(r, 700)); // the mail service allows about 2 emails a second
+        const first = await this.prisma.session.findFirst({ where: { packageId: p.packageId }, orderBy: { order: 'asc' }, select: { title: true, startsAt: true, type: true } });
+        const base = { studentName: p.student.name, packageName: p.package.name, firstSession: first ? { title: first.title.trim(), startsAt: first.type === 'LIVE' ? first.startsAt : null } : undefined, dashboardUrl: `${this.config.get('FRONTEND_URL')}/dashboard` };
+        await this.mail.sendTemplate(p.payer.email, enrollmentMail({ ...base, name: p.payer.name, lang: asLang(p.payer.language) }));
+        if (p.studentId !== p.payerId) {
+          await new Promise((r) => setTimeout(r, 700));
+          await this.mail.sendTemplate(p.student.email, enrollmentMail({ ...base, name: p.student.name, lang: asLang(p.student.language) }));
+        }
+      }
     } catch (e) {
       this.log.error(`Receipt email failed for payment ${id}: ${(e as Error).message}`);
     }
