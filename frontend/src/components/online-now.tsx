@@ -59,7 +59,7 @@ export function OnlineNow() {
   const shown = online.slice(0, 6);
   const extra = Math.max(0, (p?.onlineCount ?? 0) - shown.length);
   return (
-    <Card>
+    <Card className="flex h-full flex-col">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-[15px] font-semibold">Online now</h2>
         <span className="flex items-center gap-1.5 text-xs text-muted"><OnlineDot on /> live</span>
@@ -69,15 +69,16 @@ export function OnlineNow() {
         <div className="rounded-xl bg-paper p-3"><div className="font-mono text-[28px] font-bold">{p ? p.inChatCount + p.guestsInChat : '-'}</div><div className="text-sm text-muted">in a chat now</div></div>
       </div>
       {(p?.guestsOnline ?? 0) > 0 && <p className="mt-2 text-xs text-muted">+ {p!.guestsOnline} visitor{p!.guestsOnline > 1 ? 's' : ''} on the website</p>}
-      <div className="mt-4 flex min-h-9 items-center">
+      <div className="mt-auto flex min-h-9 items-center pt-4">
         {!shown.length ? <p className="text-sm text-muted">No one is signed in right now.</p> : (
           <div className="flex items-center">
-            <div className="flex -space-x-2.5">
-              {shown.map((u) => (
-                <span key={u.id} title={`${u.name} (${u.role})`} className="relative rounded-full ring-2 ring-white"><Avatar name={u.name} src={u.avatar} size={36} /></span>
+            {/* each avatar tucks about 40% under the one before it, so every face stays visible */}
+            <div className="flex">
+              {shown.map((u, i) => (
+                <span key={u.id} title={`${u.name} (${u.role})`} style={{ zIndex: shown.length - i, marginInlineStart: i ? -14 : 0 }} className="relative rounded-full ring-2 ring-white"><Avatar name={u.name} src={u.avatar} size={36} /></span>
               ))}
+              {extra > 0 && <span style={{ marginInlineStart: -14 }} className="relative grid size-9 place-items-center rounded-full bg-paper text-xs font-bold ring-2 ring-white">+{extra > 99 ? '99' : extra}</span>}
             </div>
-            {extra > 0 && <span className="-ms-2.5 grid size-9 place-items-center rounded-full bg-paper text-xs font-bold ring-2 ring-white">+{extra > 99 ? '99' : extra}</span>}
           </div>
         )}
       </div>
