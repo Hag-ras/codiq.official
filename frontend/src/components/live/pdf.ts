@@ -5,7 +5,8 @@ const docs = new Map<string, Promise<PdfDoc>>();
 const pages = new Map<string, string>();
 
 /** Downloads a session material PDF (through a signed URL) and opens it with pdf.js. Cached per material. */
-export function openPdf(materialId: string): Promise<PdfDoc> {
+/** `urlOf` replaces the signed-in download for the recording page, which has no login. */
+export function openPdf(materialId: string, urlOf?: (id: string) => Promise<string>): Promise<PdfDoc> {
   let p = docs.get(materialId);
   if (!p) {
     p = (async () => {
@@ -14,7 +15,7 @@ export function openPdf(materialId: string): Promise<PdfDoc> {
       if (!P.withResolvers) P.withResolvers = function () { let resolve!: (v: unknown) => void, reject!: (e: unknown) => void; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
       const pdfjs = await import('pdfjs-dist');
       pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
-      const { url } = await api<{ url: string }>(`/materials/${materialId}/download`);
+      const url = urlOf ? await urlOf(materialId) : (await api<{ url: string }>(`/materials/${materialId}/download`)).url;
       const res = await fetch(url);
       if (!res.ok) throw new Error('Could not load the slides');
       return (await pdfjs.getDocument({ data: await res.arrayBuffer() }).promise) as unknown as PdfDoc;
@@ -26,9 +27,9 @@ export function openPdf(materialId: string): Promise<PdfDoc> {
 }
 
 /** Renders one page (1-based) to a PNG data URL, 1600px wide. */
-export async function renderPage(materialId: string, n: number): Promise<{ src: string; ratio: number }> {
+export async function renderPage(materialId: string, n: number, urlOf?: (id: string) => Promise<string>): Promise<{ src: string; ratio: number }> {
   const key = `${materialId}:${n}`;
-  const doc = await openPdf(materialId);
+  const doc = await openPdf(materialId, urlOf);
   const page = await doc.getPage(n);
   const base = page.getViewport({ scale: 1 });
   const ratio = base.width / base.height;

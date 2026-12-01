@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Track } from 'livekit-client';
 import type { Participant } from 'livekit-client';
-import { Chat, ParticipantTile, VideoConference, useChat, useDataChannel, useIsMuted, useLocalParticipant, useParticipantInfo, useParticipants, useTracks } from '@livekit/components-react';
+import { Chat, GridLayout, ParticipantTile, VideoConference, useChat, useDataChannel, useIsMuted, useLocalParticipant, useParticipantInfo, useParticipants, useTracks } from '@livekit/components-react';
 import { api, uploadFile } from '@/lib/api';
 import { cx } from '@/components/ui';
 import { Board, type Laser } from './board';
@@ -33,9 +33,11 @@ type Material = { id: string; name: string; mimeType: string };
  * LiveKit data channel. The host decides what everyone sees; students follow, and can look around on their own.
  * Only hosts (or anyone, while the host allows drawing) can change the board. Monitors only listen.
  */
-export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onMaterialAdded }: {
+export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onMaterialAdded, recorderKey }: {
   sessionId: string; isHost: boolean; monitor: boolean; materials: Material[]; onMaterialAdded: () => void;
+  /** Set only on the page LiveKit records: no controls, just the class as students see it (slides load with this key instead of a login) */ recorderKey?: string;
 }) {
+  const recorder = !!recorderKey;
   const { localParticipant } = useLocalParticipant();
   // Co-hosts get the same board, slide and code controls as the host while they are promoted.
   const myInfo = useParticipantInfo({ participant: localParticipant });
@@ -138,10 +140,11 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
     let off = false;
     setSlideError('');
     if (!slides) { setBg(null); setNumPages(0); return; }
-    openPdf(slides.id).then((d) => { if (!off) setNumPages(d.numPages); }).catch(() => { if (!off) setSlideError('Could not open the slides'); });
-    renderPage(slides.id, page).then((r) => { if (!off) setBg(r); }).catch(() => { if (!off) setSlideError('Could not open the slides'); });
+    const urlOf = recorderKey ? async (id: string) => (await (await fetch(`/api/live/recorder/${sessionId}/${recorderKey}/material/${id}`)).json() as { url: string }).url : undefined;
+    openPdf(slides.id, urlOf).then((d) => { if (!off) setNumPages(d.numPages); }).catch(() => { if (!off) setSlideError('Could not open the slides'); });
+    renderPage(slides.id, page, urlOf).then((r) => { if (!off) setBg(r); }).catch(() => { if (!off) setSlideError('Could not open the slides'); });
     return () => { off = true; };
-  }, [slides, page]);
+  }, [slides, page, recorderKey, sessionId]);
 
   const say = (t: string) => { setToast(t); setTimeout(() => setToast(''), 3500); };
   const moderate = async (action: string, userId?: string, okMsg = 'Done') => {
@@ -165,6 +168,17 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
   const share = (m: { id: string; name: string } | null) => { setSlides(m); setPage(1); post({ t: 'slides', m, n: 1 }); };
   const goto = (n: number) => { const p = Math.max(1, Math.min(numPages || 1, n)); setPage(p); post({ t: 'page', n: p }); };
   const toggleAllow = () => { setAllow(!allow); post({ t: 'allow', v: !allow }); };
+  // Right after a host starts recording, say everything again so the recording page (which joins a few seconds later) is up to date.
+  useEffect(() => {
+    if (!isHost || monitor) return;
+    const again = () => {
+      const s = live.current;
+      post({ t: 'view', v: s.view }); post({ t: 'allow', v: s.allow }); post({ t: 'slides', m: s.slides, n: s.page });
+      Object.entries(s.boards).forEach(([k, els]) => chunk(els).forEach((c) => post({ t: 'add', k, e: c })));
+    };
+    window.addEventListener('codiq:rebroadcast', again);
+    return () => window.removeEventListener('codiq:rebroadcast', again);
+  }, [isHost, monitor, post]);
   const shareCode = useCallback((on: boolean, lang: Lang, code: string) => { post({ t: 'code', on, lang, code: code.slice(0, 12000) }); }, [post]);
 
   const uploadSlides = async (f: File | undefined) => {
@@ -199,7 +213,7 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
         </div>
       )}
       {toast && <div role="status" className="absolute bottom-4 left-1/2 z-30 -translate-x-1/2 rounded-lg bg-black/85 px-4 py-2 text-sm text-white shadow-lg">{toast}</div>}
-      <div className="flex flex-wrap items-center gap-2 border-b border-white/10 px-4 py-2" role="tablist">
+      {!recorder && <div className="flex flex-wrap items-center gap-2 border-b border-white/10 px-4 py-2" role="tablist">
         {tab('class', 'Class')}{tab('board', 'Whiteboard')}{tab('code', 'Code')}
         {!isHost && view !== 'class' && <span className="ms-2 hidden text-sm text-white/60 sm:inline">The instructor can switch this view</span>}
         {view === 'class' && (
@@ -212,11 +226,11 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
             <input type="checkbox" checked={allow} onChange={toggleAllow} className="size-4 accent-[#4f86d6]" /> Students can draw
           </label>
         )}
-      </div>
+      </div>}
 
       {view === 'class' ? (
         <div className="flex min-h-0 flex-1">
-          <div className="min-h-0 min-w-0 flex-1"><VideoConference /></div>
+          <div className="min-h-0 min-w-0 flex-1">{recorder ? <RecorderGrid /> : <VideoConference />}</div>
           {people && <aside className="hidden w-72 shrink-0 overflow-y-auto border-s border-white/10 p-3 sm:block"><People tools={tools} /></aside>}
         </div>
       ) : (
@@ -253,12 +267,30 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
                   onUpsert={upsert} onRemove={remove} onClear={clear} onLaser={laser} />
               </>
             )}
-            {view === 'code' && <CodePanel isHost={isHost && !monitor} shared={shared} onShare={shareCode} onRun={() => { acts.current += 1; }} />}
+            {view === 'code' && (recorder && !shared ? <p className="m-auto text-lg text-white/60">Waiting for the instructor&apos;s code…</p> : <CodePanel isHost={isHost && !monitor} shared={shared} onShare={shareCode} onRun={() => { acts.current += 1; }} />)}
           </div>
-          <Side tools={tools} />
+          {recorder ? <RecorderStrip /> : <Side tools={tools} />}
         </div>
       )}
     </div>
+  );
+}
+
+/** The recording's "Class" view: everyone on camera or sharing a screen, no buttons. */
+function RecorderGrid() {
+  const tracks = useTracks([{ source: Track.Source.ScreenShare, withPlaceholder: false }, { source: Track.Source.Camera, withPlaceholder: true }], { onlySubscribed: false });
+  const sorted = [...tracks].sort((a, b) => Number(b.source === Track.Source.ScreenShare) - Number(a.source === Track.Source.ScreenShare));
+  return <div data-lk-theme="default" className="h-full"><GridLayout tracks={sorted.slice(0, 9)}><ParticipantTile /></GridLayout></div>;
+}
+/** Beside the whiteboard in the recording: the people on camera, small. */
+function RecorderStrip() {
+  const tracks = useTracks([{ source: Track.Source.ScreenShare, withPlaceholder: false }, { source: Track.Source.Camera, withPlaceholder: false }], { onlySubscribed: false });
+  const sorted = [...tracks].sort((a, b) => Number(b.source === Track.Source.ScreenShare) - Number(a.source === Track.Source.ScreenShare) || Number(isHostRole(b.participant.metadata)) - Number(isHostRole(a.participant.metadata)));
+  if (!sorted.length) return null;
+  return (
+    <aside data-lk-theme="default" className="grid w-72 shrink-0 content-start gap-2 overflow-hidden">
+      {sorted.slice(0, 3).map((t) => <ParticipantTile key={`${t.participant.identity}-${t.source}`} trackRef={t} className="aspect-video min-h-0" />)}
+    </aside>
   );
 }
 

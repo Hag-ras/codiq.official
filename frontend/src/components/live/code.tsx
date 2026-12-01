@@ -170,6 +170,13 @@ export function CodePanel({ isHost, shared, onShare, onRun }: {
     setLang(l); setCode(next); setPreview(null);
     if (sharing) broadcast(true, l, next);
   };
+  // A host just started recording: say it again so the recording page has the current code
+  const cur = useRef({ sharing, lang, code }); cur.current = { sharing, lang, code };
+  useEffect(() => {
+    const again = () => { if (cur.current.sharing) broadcast(true, cur.current.lang, cur.current.code); };
+    window.addEventListener('codiq:rebroadcast', again);
+    return () => window.removeEventListener('codiq:rebroadcast', again);
+  }, [broadcast]);
   const toggleShare = () => { const on = !sharing; setSharing(on); broadcast(on, lang, code); };
 
   const run = async () => {

@@ -89,7 +89,11 @@ function TopBar({ title, sessionId, isHost, monitor }: { title: string; sessionI
           <button disabled={recording !== 'idle'} className="min-h-10 rounded-[10px] bg-white/10 px-4 text-sm font-semibold hover:bg-white/20 disabled:opacity-60"
             onClick={async () => {
               setRecording('starting');
-              try { await api(`/live/${sessionId}/recording/start`, { method: 'POST' }); setRecording('on'); } catch { setRecording('idle'); }
+              try {
+                await api(`/live/${sessionId}/recording/start`, { method: 'POST' }); setRecording('on');
+                // The recording page joins a few seconds later: repeat the current state for it
+                for (const ms of [5000, 12000, 25000]) setTimeout(() => window.dispatchEvent(new Event('codiq:rebroadcast')), ms);
+              } catch { setRecording('idle'); }
             }}>
             {recording === 'on' ? `● ${t('Recording')}` : recording === 'starting' ? t('Starting…') : t('Record class')}
           </button>

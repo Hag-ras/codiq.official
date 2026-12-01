@@ -4,7 +4,8 @@ import type { Request } from 'express';
 import { AccessToken, EgressClient, EgressStatus, EncodedFileOutput, RoomServiceClient, S3Upload, TrackSource, WebhookReceiver } from 'livekit-server-sdk';
 import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 import { Role } from '@prisma/client';
-import { AccessService, activeEnrollment, PrismaService } from '../common/infra.module';
+import { createHmac, timingSafeEqual } from 'crypto';
+import { AccessService, activeEnrollment, PrismaService, StorageService } from '../common/infra.module';
 import { AuthUser, CurrentUser, Public, Roles } from '../common/decorators';
 
 class HeartbeatDto {
@@ -53,7 +54,35 @@ function recordingKey(e: { fileResults?: { filename?: string; location?: string 
 @Controller('live')
 class LiveController {
   private log = new Logger('Live');
-  constructor(private prisma: PrismaService, private access: AccessService, private config: ConfigService) {}
+  constructor(private prisma: PrismaService, private access: AccessService, private config: ConfigService, private storage: StorageService) {}
+
+  /** Secret part of the recorder page's address: only the server (and LiveKit's recorder, via the address we give it) knows it. */
+  private recorderKey(sessionId: string) {
+    return createHmac('sha256', this.config.getOrThrow<string>('LIVEKIT_API_SECRET')).update(`recorder:${sessionId}`).digest('hex').slice(0, 32);
+  }
+  private checkRecorderKey(sessionId: string, key: string) {
+    const a = Buffer.from(this.recorderKey(sessionId)), b = Buffer.from(key ?? '');
+    if (a.length !== b.length || !timingSafeEqual(a, b)) throw new ForbiddenException('Not allowed');
+  }
+
+  /** What the recording page needs to know, without a login: the class title. */
+  @Public()
+  @Get('recorder/:sessionId/:key/info')
+  async recorderInfo(@Param('sessionId') sessionId: string, @Param('key') key: string) {
+    this.checkRecorderKey(sessionId, key);
+    const s = await this.prisma.session.findUnique({ where: { id: sessionId }, select: { title: true, package: { select: { name: true } } } });
+    return { title: s?.title.trim() ?? 'Live class', course: s?.package.name ?? '' };
+  }
+
+  /** A slide PDF of this class, for the recording page to draw behind the whiteboard. */
+  @Public()
+  @Get('recorder/:sessionId/:key/material/:materialId')
+  async recorderMaterial(@Param('sessionId') sessionId: string, @Param('key') key: string, @Param('materialId') materialId: string) {
+    this.checkRecorderKey(sessionId, key);
+    const m = await this.prisma.material.findFirst({ where: { id: materialId, sessionId, mimeType: 'application/pdf' }, select: { fileKey: true, name: true } });
+    if (!m) throw new BadRequestException('Slides not found');
+    return { url: await this.storage.downloadUrl(m.fileKey, m.name) };
+  }
 
   private creds() {
     return [this.config.getOrThrow<string>('LIVEKIT_API_KEY'), this.config.getOrThrow<string>('LIVEKIT_API_SECRET')] as const;
@@ -261,7 +290,9 @@ class LiveController {
         }),
       },
     });
-    const info = await egress.startRoomCompositeEgress(sessionId, { file }, { layout: 'speaker' });
+    // Record our own page (video, whiteboard, slides and code, in a Codiq frame) instead of LiveKit's plain camera layout
+    const base = (this.config.get<string>('FRONTEND_URL') ?? '').replace(/\/$/, '');
+    const info = await egress.startRoomCompositeEgress(sessionId, { file }, { customBaseUrl: `${base}/record/${sessionId}/${this.recorderKey(sessionId)}` });
     return { egressId: info.egressId };
   }
 
