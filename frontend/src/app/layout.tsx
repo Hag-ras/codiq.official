@@ -6,6 +6,8 @@ import { Providers } from '@/components/providers';
 import { ScrollProgress } from '@/components/scroll-progress';
 import { SiteBackdrop } from '@/components/site-backdrop';
 import { ChatLauncher } from '@/components/chat-launcher';
+import { JsonLd } from '@/components/json-ld';
+import { DESCRIPTION, SITE, SITE_NAME } from '@/lib/seo';
 import { cookies } from 'next/headers';
 import './globals.css';
 
@@ -14,9 +16,14 @@ const arabic = Noto_Sans_Arabic({ subsets: ['arabic'], variable: '--font-noto-ar
 const mono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-jetbrains', weight: ['500', '700'] });
 
 export const metadata: Metadata = {
-  title: 'Codiq: Think it. Code it.',
-  description: 'Programming classes for kids, secondary students and college students in Egypt.',
+  metadataBase: new URL(SITE),
+  title: { default: 'Codiq: Think it. Code it. Programming classes in Egypt', template: '%s | Codiq' },
+  description: DESCRIPTION,
+  applicationName: SITE_NAME,
+  alternates: { canonical: '/' },
   icons: { icon: '/favicon.svg', apple: '/apple-touch-icon-180.png' },
+  openGraph: { type: 'website', siteName: SITE_NAME, url: SITE, title: 'Codiq: Think it. Code it.', description: DESCRIPTION, locale: 'en_EG', alternateLocale: ['ar_EG'] },
+  twitter: { card: 'summary_large_image', title: 'Codiq: Think it. Code it.', description: DESCRIPTION },
 };
 
 const THEME_INIT = `try{var t=localStorage.getItem('theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.dataset.theme=t}catch(e){}`;
@@ -30,7 +37,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} className={`${sans.variable} ${mono.variable} ${arabic.variable}`} suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: THEME_INIT }} /></head>
       <body className="font-sans antialiased" suppressHydrationWarning>
-        <I18nProvider lang={lang}><SiteBackdrop /><ScrollProgress /><Providers>{children}<ChatLauncher role={role} /></Providers></I18nProvider>
+        <I18nProvider lang={lang}><JsonLd data={{ '@context': 'https://schema.org', '@graph': [{ '@type': 'EducationalOrganization', '@id': `${SITE}/#org`, name: SITE_NAME, url: SITE, slogan: 'Think it. Code it.', description: DESCRIPTION, logo: `${SITE}/apple-touch-icon-180.png`, areaServed: { '@type': 'Country', name: 'Egypt' }, availableLanguage: ['English', 'Arabic'] }, { '@type': 'WebSite', '@id': `${SITE}/#site`, url: SITE, name: SITE_NAME, publisher: { '@id': `${SITE}/#org` }, inLanguage: ['en', 'ar'] }] }} /><SiteBackdrop /><ScrollProgress /><Providers>{children}<ChatLauncher role={role} /></Providers></I18nProvider>
       </body>
     </html>
   );

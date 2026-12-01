@@ -2,7 +2,16 @@ import { SiteFooter, SiteHeader } from '@/components/site';
 import { PricingGrid } from '@/components/pricing-grid';
 import { publicApi } from '@/lib/server-api';
 import { getT } from '@/lib/i18n-server';
+import type { Metadata } from 'next';
+import { JsonLd } from '@/components/json-ld';
+import { SITE, SITE_NAME } from '@/lib/seo';
 import type { Package, Track } from '@/lib/types';
+
+export const metadata: Metadata = {
+  title: 'Programming class packages and prices in Egypt',
+  description: 'Codiq packages for kids, school and college programming classes. Pay once or monthly with card, Fawry, wallet or InstaPay. Every session has a recording, materials, an assignment and a quiz.',
+  alternates: { canonical: '/pricing' },
+};
 
 export default async function PricingPage({ searchParams }: { searchParams: Promise<{ track?: Track }> }) {
   const { track } = await searchParams;
@@ -18,6 +27,16 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
         </p>
         <PricingGrid packages={packages} initialTrack={track} />
       </main>
+      {packages.length > 0 && (
+        <JsonLd data={{ '@context': 'https://schema.org', '@graph': packages.map((p) => ({
+          '@type': 'Course', name: p.name, description: p.description || `${p.name}: programming classes at Codiq`, url: `${SITE}/pricing?track=${p.track}`,
+          provider: { '@type': 'EducationalOrganization', name: SITE_NAME, url: SITE },
+          offers: [
+            { '@type': 'Offer', price: p.priceOneTime, priceCurrency: 'EGP', category: 'One-time', availability: 'https://schema.org/InStock', url: `${SITE}/pricing?track=${p.track}` },
+            ...(p.priceMonthly ? [{ '@type': 'Offer', price: p.priceMonthly, priceCurrency: 'EGP', category: 'Monthly', availability: 'https://schema.org/InStock', url: `${SITE}/pricing?track=${p.track}` }] : []),
+          ],
+        })) }} />
+      )}
       <SiteFooter />
     </>
   );

@@ -4,6 +4,9 @@ import { DashboardNav } from '@/components/dashboard-nav';
 import { Preferences } from '@/components/preferences';
 import type { Me } from '@/lib/types';
 
+import type { Metadata } from 'next';
+export const metadata: Metadata = { robots: { index: false, follow: false } };
+
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const me = await serverApi<Me>('/auth/me');
   if (!me) redirect('/login?next=/dashboard');

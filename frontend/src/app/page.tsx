@@ -8,7 +8,15 @@ import { LandingMotion } from '@/components/landing-motion';
 import { getT } from '@/lib/i18n-server';
 import { publicApi } from '@/lib/server-api';
 import { egp } from '@/lib/format';
+import type { Metadata } from 'next';
+import { JsonLd } from '@/components/json-ld';
+import { FAQ, SITE } from '@/lib/seo';
 import { TRACK_AUDIENCE, TRACK_LABEL, type Package, type Track } from '@/lib/types';
+
+export const metadata: Metadata = {
+  title: { absolute: 'Codiq: Programming classes in Egypt for kids, school and college' },
+  alternates: { canonical: '/' },
+};
 
 const TRACKS: { id: Track; color: string; learn: string }[] = [
   { id: 'KIDS', color: '#2b62b3', learn: 'Scratch, Python, games and animations. Short, hands-on classes.' },
@@ -104,7 +112,21 @@ export default async function Landing() {
             ))}
           </ol>
         </section>
+
+        <section id="faq" className="mx-auto max-w-3xl scroll-mt-20 px-5 py-12">
+          <Reveal><h2 className="mb-6 font-mono text-3xl font-bold tracking-[-0.03em]">{t('Questions parents and students ask')}</h2></Reveal>
+          <div className="flex flex-col gap-3">
+            {FAQ.map(([q, a]) => (
+              <details key={q} className="group rounded-xl border border-line bg-white px-5 py-4 open:shadow-sm">
+                <summary className="cursor-pointer list-none text-[17px] font-semibold marker:hidden [&::-webkit-details-marker]:hidden"><span className="me-2 font-mono text-clay group-open:hidden">+</span><span className="me-2 hidden font-mono text-clay group-open:inline">−</span>{t(q)}</summary>
+                <p className="mt-3 text-[16px] leading-relaxed text-[#4a4945]">{t(a)}</p>
+              </details>
+            ))}
+          </div>
+        </section>
       </main>
+      <JsonLd data={{ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: FAQ.map(([q, a]) => ({ '@type': 'Question', name: t(q), acceptedAnswer: { '@type': 'Answer', text: t(a) } })) }} />
+      {packages.length > 0 && <JsonLd data={{ '@context': 'https://schema.org', '@type': 'ItemList', name: 'Codiq programming packages', itemListElement: packages.map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: `${SITE}/pricing?track=${p.track}` , name: p.name })) }} />}
       <SiteFooter />
       <LandingMotion />
     </>
