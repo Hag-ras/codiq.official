@@ -38,6 +38,18 @@ export function engagement(r: { activeSeconds: number; camSeconds: number; micSe
  * Built-in classroom on LiveKit. The LiveKit room name is the session id.
  * Video, audio, screen share and chat come from LiveKit; "raise hand" uses participant attributes.
  */
+/** The storage key of a finished recording. LiveKit reports it in different fields depending on version and storage. */
+function recordingKey(e: { fileResults?: { filename?: string; location?: string }[]; result?: { case?: string; value?: unknown } }): string | undefined {
+  const f = e.fileResults?.[0];
+  const legacy = e.result?.case === 'file' ? (e.result.value as { filename?: string; location?: string }) : undefined;
+  for (const v of [f?.filename, legacy?.filename, f?.location, legacy?.location]) {
+    if (!v) continue;
+    const at = v.indexOf('recording/');
+    if (at >= 0) return decodeURIComponent(v.slice(at).split('?')[0]);
+  }
+  return undefined;
+}
+
 @Controller('live')
 class LiveController {
   private log = new Logger('Live');
@@ -206,10 +218,10 @@ class LiveController {
   private async attachRecording(sessionId: string, report?: string[]): Promise<boolean> {
     const egress = new EgressClient(this.config.getOrThrow('LIVEKIT_HTTP_URL'), ...this.creds());
     const all = await egress.listEgress({ roomName: sessionId });
-    for (const e of all) report?.push(`${EgressStatus[e.status] ?? e.status}${e.error ? `: ${e.error.slice(0, 200)}` : ''}${e.fileResults?.[0]?.filename ? '' : ' (no file)'}`);
-    const done = all.filter((e) => e.status === EgressStatus.EGRESS_COMPLETE && e.fileResults?.[0]?.filename);
+    for (const e of all) report?.push(`${EgressStatus[e.status] ?? e.status}${e.error ? `: ${e.error.slice(0, 200)}` : ''}${recordingKey(e) ? '' : ` (no file name: ${JSON.stringify(e.fileResults?.[0] ?? e.result ?? null).slice(0, 200)})`}`);
+    const done = all.filter((e) => e.status === EgressStatus.EGRESS_COMPLETE && recordingKey(e));
     done.sort((a, b) => Number(b.startedAt) - Number(a.startedAt));
-    const filename = done[0]?.fileResults?.[0]?.filename;
+    const filename = done[0] && recordingKey(done[0]);
     if (!filename) return false;
     await this.prisma.session.updateMany({ where: { id: sessionId, OR: [{ videoKey: null }, { videoKey: { not: filename } }] }, data: { videoKey: filename } });
     this.log.log(`Recording attached for ${sessionId}`);
@@ -259,7 +271,7 @@ class LiveController {
     const receiver = new WebhookReceiver(...this.creds());
     const event = await receiver.receive((req.body as Buffer).toString(), req.headers.authorization);
     if (event.event === 'egress_ended' && event.egressInfo) {
-      const filename = event.egressInfo.fileResults?.[0]?.filename;
+      const filename = recordingKey(event.egressInfo);
       if (filename) {
         await this.prisma.session.update({ where: { id: event.egressInfo.roomName }, data: { videoKey: filename } });
         this.log.log(`Recording saved for ${event.egressInfo.roomName}`);
