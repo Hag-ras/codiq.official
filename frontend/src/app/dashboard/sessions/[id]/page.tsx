@@ -77,7 +77,7 @@ function VideoTab({ s, isStudent, canMonitor }: { s: SessionDetail; isStudent: b
   const [checking, setChecking] = useState('');
   const checkRecording = async () => {
     setChecking('…');
-    try { const r = await api<{ attached: boolean }>(`/live/${s.id}/recording/sync`, { method: 'POST' }); if (r.attached) return window.location.reload(); setChecking(t('Not ready yet. If you recorded the class, try again in a minute.')); }
+    try { const r = await api<{ attached: boolean; found?: string[] }>(`/live/${s.id}/recording/sync`, { method: 'POST' }); if (r.attached) return window.location.reload(); setChecking(r.found?.length ? `LiveKit says: ${r.found.join(' | ')}` : t('LiveKit has no recording for this class. It was probably never started: press Record class during the class.')); }
     catch (e) { setChecking((e as Error).message); }
   };
 

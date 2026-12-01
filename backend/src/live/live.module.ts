@@ -203,9 +203,11 @@ class LiveController {
   }
 
   /** Looks up the room's finished recording at LiveKit and attaches the newest one to the session. Safe to call any number of times. */
-  private async attachRecording(sessionId: string): Promise<boolean> {
+  private async attachRecording(sessionId: string, report?: string[]): Promise<boolean> {
     const egress = new EgressClient(this.config.getOrThrow('LIVEKIT_HTTP_URL'), ...this.creds());
-    const done = (await egress.listEgress({ roomName: sessionId })).filter((e) => e.status === EgressStatus.EGRESS_COMPLETE && e.fileResults?.[0]?.filename);
+    const all = await egress.listEgress({ roomName: sessionId });
+    for (const e of all) report?.push(`${EgressStatus[e.status] ?? e.status}${e.error ? `: ${e.error.slice(0, 200)}` : ''}${e.fileResults?.[0]?.filename ? '' : ' (no file)'}`);
+    const done = all.filter((e) => e.status === EgressStatus.EGRESS_COMPLETE && e.fileResults?.[0]?.filename);
     done.sort((a, b) => Number(b.startedAt) - Number(a.startedAt));
     const filename = done[0]?.fileResults?.[0]?.filename;
     if (!filename) return false;
@@ -219,7 +221,9 @@ class LiveController {
   async syncRecording(@CurrentUser() u: AuthUser, @Param('sessionId') sessionId: string) {
     await this.access.assertSessionAccess(u, sessionId);
     if (u.role !== Role.INSTRUCTOR && u.role !== Role.ADMIN) throw new ForbiddenException('Only hosts can do this');
-    return { attached: await this.attachRecording(sessionId) };
+    const report: string[] = [];
+    const attached = await this.attachRecording(sessionId, report);
+    return { attached, found: report };
   }
 
   /** Records the room to S3. When egress finishes, the webhook below attaches the file as the session recording. */
