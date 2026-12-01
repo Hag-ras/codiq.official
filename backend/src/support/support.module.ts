@@ -6,7 +6,7 @@ import { JwtModule, JwtService } from '@nestjs/jwt';
 import { OnGatewayInit, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import { Role, SupportStatus } from '@prisma/client';
 import type { Server, Socket } from 'socket.io';
-import { PrismaService, StorageService } from '../common/infra.module';
+import { MailService, PrismaService, StorageService } from '../common/infra.module';
 import type { Response } from 'express';
 import { AuthUser, CurrentUser, Public, Roles } from '../common/decorators';
 import { avatarSrc } from '../common/avatar';
@@ -79,7 +79,7 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
   private guestsOnline = new Set<string>();
   private guestsInChat = new Set<string>();
   private presenceTimer?: NodeJS.Timeout;
-  constructor(private prisma: PrismaService, private jwt: JwtService, private config: ConfigService, private storage: StorageService, private checker: FileCheckService) {}
+  constructor(private prisma: PrismaService, private jwt: JwtService, private config: ConfigService, private storage: StorageService, private checker: FileCheckService, private mail: MailService) {}
 
   onModuleDestroy() { clearInterval(this.timer); }
 
@@ -309,6 +309,7 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
     ]);
     this.server.to(roomsFor(thread)).emit('chat:message', { threadId, message: (await withSenders(this.prisma, [message]))[0] });
     await this.pushThread(threadId);
+    if (!team && !fromStaff) void this.emailStaff(threadId, message).catch((e) => this.log.error(`Staff email failed: ${(e as Error).message}`));
     const here = (await this.server.in(roomsFor(thread)).fetchSockets()).map((s) => (s.data.user as ChatUser | undefined)?.id ?? (s.data.guest?.threadId as string | undefined));
     await this.mark(threadId, [...new Set(here)].filter((id): id is string => !!id && id !== senderId), false);
     if (file) void this.runCheck(message.id, file);
@@ -341,6 +342,28 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
       const d = ((t.receipts ?? {}) as Record<string, Receipt>)[who]?.d;
       if (!d || new Date(d) < t.lastMessageAt) await this.mark(t.id, [who], false);
     }
+  }
+
+  /**
+   * Emails every admin and assistant when someone writes in the support chat. At most one email per conversation per
+   * 10 minutes (claimed in NotificationLog, so restarts and several servers never double-send): the live alert and the
+   * inbox badge cover the messages in between.
+   */
+  private async emailStaff(threadId: string, message: Msg) {
+    const bucket = Math.floor(Date.now() / (10 * 60_000));
+    try { await this.prisma.notificationLog.create({ data: { kind: 'chat-new-message', key: `${threadId}:${bucket}` } }); } catch { return; }
+    const t = await this.prisma.supportThread.findUnique({ where: { id: threadId }, select: { guestName: true, user: { select: { name: true } } } });
+    const who = t?.user?.name ?? t?.guestName ?? 'A visitor';
+    const staff = await this.prisma.user.findMany({ where: { role: { in: [Role.ADMIN, Role.ASSISTANT] }, emailNotifications: true }, select: { email: true } });
+    const excerpt = (message.body || (message.fileName ? `📎 ${message.fileName}` : '')).slice(0, 300);
+    const link = `${this.config.get<string>('FRONTEND_URL', 'http://localhost:3000')}/dashboard/inbox`;
+    const esc = (v: string) => v.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+    const m = {
+      subject: `New support message from ${who}`,
+      text: `${who} wrote in the Codiq support chat:\n\n"${excerpt}"\n\nReply here: ${link}`,
+      html: `<div style="font-family:Arial,sans-serif;font-size:15px;color:#111"><p><b>${esc(who)}</b> wrote in the Codiq support chat:</p><blockquote style="margin:12px 0;padding:10px 14px;background:#f4f2ec;border-radius:8px">${esc(excerpt)}</blockquote><p><a href="${link}" style="background:#111;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Open the inbox</a></p></div>`,
+    };
+    for (const u of staff) { await this.mail.sendTemplate(u.email, m); await new Promise((r) => setTimeout(r, 600)); }
   }
 
   /** Tells the inbox and the chat's owner that it was emptied or deleted, so open screens update at once. */
