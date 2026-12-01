@@ -133,6 +133,7 @@ export function ChatBox({ messages, mine, onSend, typing, disabled, placeholder,
               <div className={cx('flex min-w-0 flex-col', own && 'items-end')}>
                 {head && <span className="mb-0.5 px-1 text-xs font-semibold text-muted">{name}</span>}
                 <div className={cx('group/msg relative flex items-center gap-1.5', own && 'flex-row-reverse')}>
+                <div className={cx('relative', reactionsOf(m).length > 0 && 'mb-3.5')}>
                 <div
                   onDoubleClick={() => react(m, '❤️')}
                   onContextMenu={(e) => { e.preventDefault(); setPicker(m.id); }}
@@ -145,6 +146,17 @@ export function ChatBox({ messages, mine, onSend, typing, disabled, placeholder,
                     {timeLabel(m.createdAt)}
                     {status && <span className={cx('ms-1.5 font-semibold', status.cls)} title={status.label} aria-label={status.label}>{status.mark}</span>}
                   </p>
+                </div>
+                  {reactionsOf(m).length > 0 && (
+                    <div className={cx('absolute -bottom-3.5 z-10 flex gap-1', own ? 'start-2' : 'end-2')}>
+                      {Object.entries(reactionsOf(m).reduce<Record<string, Reaction[]>>((acc, r) => { (acc[r.emoji] ??= []).push(r); return acc; }, {})).map(([emoji, list]) => (
+                        <button key={emoji} type="button" onClick={() => react(m, emoji)} title={list.map((r) => r.name).join(', ')}
+                          className={cx('flex items-center gap-1 rounded-full border bg-white px-1.5 py-0.5 text-sm leading-none text-ink shadow-md', list.some((r) => r.id === meId) ? 'border-[#4f86d6] bg-[#eaf1fc]' : 'border-line')}>
+                          <span>{emoji}</span>{list.length > 1 && <span className="text-xs font-semibold">{list.length}</span>}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <button type="button" aria-label="React" onClick={() => setPicker(picker === m.id ? null : m.id)}
                   className="grid size-7 shrink-0 place-items-center rounded-full text-base text-muted opacity-0 transition hover:bg-paper focus:opacity-100 group-hover/msg:opacity-100 max-md:hidden">☺</button>
@@ -160,16 +172,6 @@ export function ChatBox({ messages, mine, onSend, typing, disabled, placeholder,
                   </>
                 )}
                 </div>
-                {reactionsOf(m).length > 0 && (
-                  <div className={cx('-mt-2 flex flex-wrap gap-1 px-2', own ? 'justify-end' : 'justify-start')}>
-                    {Object.entries(reactionsOf(m).reduce<Record<string, Reaction[]>>((acc, r) => { (acc[r.emoji] ??= []).push(r); return acc; }, {})).map(([emoji, list]) => (
-                      <button key={emoji} type="button" onClick={() => react(m, emoji)} title={list.map((r) => r.name).join(', ')}
-                        className={cx('flex items-center gap-1 rounded-full border bg-white px-1.5 py-0.5 text-sm shadow-sm', list.some((r) => r.id === meId) ? 'border-[#4f86d6] bg-[#eaf1fc]' : 'border-line')}>
-                        <span>{emoji}</span>{list.length > 1 && <span className="text-xs font-semibold text-ink">{list.length}</span>}
-                      </button>
-                    ))}
-                  </div>
-                )}
                 {status && m.id === lastOwn && <span className="mt-0.5 px-1 text-[11px] text-muted">{status.label}</span>}
               </div>
             </div>
