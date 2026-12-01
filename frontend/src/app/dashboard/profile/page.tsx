@@ -16,7 +16,8 @@ import Link from 'next/link';
 
 const profileSchema = z.object({
   name: z.string().min(2, 'Enter your full name'),
-  phone: z.string().regex(/^01[0125]\d{8}$/, 'Use an Egyptian mobile like 01012345678').or(z.literal('')),
+  phone: z.string().regex(/^01[0125]\d{8}$/, 'Use an Egyptian mobile like 01012345678'),
+  parentPhone: z.string(),
 });
 const pwSchema = z.object({ currentPassword: z.string().min(1, 'Enter your current password'), newPassword: z.string().min(8, 'At least 8 characters') });
 
@@ -69,11 +70,14 @@ function ProfileForm({ me }: { me: Profile }) {
   const t = useT();
   const qc = useQueryClient();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const { register, handleSubmit, formState } = useForm<z.infer<typeof profileSchema>>({ resolver: zodResolver(profileSchema), defaultValues: { name: me.name, phone: me.phone ?? '' } });
+  const { register, handleSubmit, formState } = useForm<z.infer<typeof profileSchema>>({ resolver: zodResolver(profileSchema), defaultValues: { name: me.name, phone: me.phone ?? '', parentPhone: me.parentPhone ?? '' } });
+  const student = me.role === 'STUDENT';
   const onSubmit = handleSubmit(async (v) => {
     setMsg(null);
+    if (student && !/^01[0125]\d{8}$/.test(v.parentPhone)) return setMsg({ ok: false, text: t("Enter your parent's mobile like 01012345678") });
+    if (student && v.parentPhone === v.phone) return setMsg({ ok: false, text: t("Your parent's mobile must be different from yours") });
     try {
-      await api('/account/profile', { method: 'PATCH', json: { name: v.name, phone: v.phone || undefined } });
+      await api('/account/profile', { method: 'PATCH', json: { name: v.name, phone: v.phone, ...(student ? { parentPhone: v.parentPhone } : {}) } });
       qc.invalidateQueries({ queryKey: ['profile'] });
       setMsg({ ok: true, text: t('Saved') });
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
@@ -85,6 +89,7 @@ function ProfileForm({ me }: { me: Profile }) {
         <Field label={t('Full name')} error={formState.errors.name?.message ? t(formState.errors.name.message) : undefined}><Input autoComplete="name" {...register('name')} /></Field>
         <Field label={t('Email')} hint={t("Your email can't be changed here")}><Input value={me.email} disabled readOnly /></Field>
         <Field label={t('Mobile')} error={formState.errors.phone?.message ? t(formState.errors.phone.message) : undefined} hint={t('Used for Fawry and wallet payments')}><Input inputMode="numeric" placeholder="01012345678" {...register('phone')} /></Field>
+        {student && <Field label={t("Parent's mobile")} hint={t('A parent or guardian we can reach. Must be different from your number.')}><Input inputMode="numeric" placeholder="01012345678" {...register('parentPhone')} /></Field>}
         {msg && <p className={msg.ok ? 'text-sm text-[#2f6449]' : 'rounded-lg bg-[#f7e1df] px-3 py-2 text-sm text-danger'}>{msg.text}</p>}
         <Button type="submit" disabled={formState.isSubmitting} className="self-start">{t('Save changes')}</Button>
       </form>

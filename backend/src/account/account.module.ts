@@ -12,6 +12,8 @@ import { EG_MOBILE } from '../auth/dto';
 class UpdateProfileDto {
   @IsOptional() @IsString() @MinLength(2) name?: string;
   @IsOptional() @Matches(EG_MOBILE, { message: 'Enter an Egyptian mobile number like 01012345678' }) phone?: string;
+  /** Students only: a parent's or guardian's mobile, different from their own */
+  @IsOptional() @Matches(EG_MOBILE, { message: "Enter your parent's Egyptian mobile number like 01012345678" }) parentPhone?: string;
   @IsOptional() @IsBoolean() emailNotifications?: boolean;
   @IsOptional() @IsIn(['en', 'ar']) language?: 'en' | 'ar';
 }
@@ -28,7 +30,7 @@ class AvatarDto {
   @IsString() key!: string;
 }
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
-const profileSelect = { id: true, name: true, email: true, phone: true, role: true, track: true, avatarKey: true, avatarUrl: true, createdAt: true, language: true, emailNotifications: true, termsAcceptedAt: true, guardianConsentAt: true };
+const profileSelect = { id: true, name: true, email: true, phone: true, parentPhone: true, role: true, track: true, avatarKey: true, avatarUrl: true, createdAt: true, language: true, emailNotifications: true, termsAcceptedAt: true, guardianConsentAt: true };
 const shape = <T extends { id: string; avatarKey: string | null; avatarUrl: string | null }>(u: T) => {
   const { avatarKey, avatarUrl, ...rest } = u;
   return { ...rest, avatar: avatarSrc({ id: u.id, avatarKey, avatarUrl }) };
@@ -47,6 +49,10 @@ class AccountController {
 
   @Patch('profile')
   async update(@CurrentUser() u: AuthUser, @Body() dto: UpdateProfileDto) {
+    const cur = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { role: true, phone: true, parentPhone: true } });
+    if (dto.parentPhone !== undefined && cur.role !== Role.STUDENT) throw new BadRequestException('Only student accounts have a parent mobile');
+    const phone = dto.phone ?? cur.phone, parentPhone = dto.parentPhone ?? cur.parentPhone;
+    if (cur.role === Role.STUDENT && phone && parentPhone && phone === parentPhone) throw new BadRequestException("Your parent's mobile must be different from yours");
     return shape(await this.prisma.user.update({ where: { id: u.id }, data: dto, select: profileSelect }));
   }
 
@@ -57,7 +63,7 @@ class AccountController {
     const me = await this.prisma.user.findUniqueOrThrow({
       where: { id: u.id },
       select: {
-        id: true, email: true, name: true, phone: true, role: true, track: true, createdAt: true, language: true, emailNotifications: true, termsAcceptedAt: true, termsVersion: true, guardianConsentAt: true,
+        id: true, email: true, name: true, phone: true, parentPhone: true, role: true, track: true, createdAt: true, language: true, emailNotifications: true, termsAcceptedAt: true, termsVersion: true, guardianConsentAt: true,
         parent: { select: { name: true, email: true } },
         children: { select: { name: true, email: true } },
         enrollments: { select: { billing: true, status: true, activeUntil: true, createdAt: true, package: { select: { name: true } } } },
@@ -105,7 +111,7 @@ class AccountController {
       this.prisma.user.update({
         where: { id: u.id },
         data: {
-          name: 'Deleted user', email: `deleted-${u.id}@deleted.codiq.invalid`, phone: null, googleId: null, avatarUrl: null, avatarKey: null, parentId: null,
+          name: 'Deleted user', email: `deleted-${u.id}@deleted.codiq.invalid`, phone: null, parentPhone: null, googleId: null, avatarUrl: null, avatarKey: null, parentId: null,
           passwordHash: await argon2.hash(randomBytes(32).toString('hex')), refreshTokenHash: null, resetTokenHash: null, resetTokenExpires: null,
           calendarToken: null, emailNotifications: false, guardianConsentAt: null, deletedAt: new Date(),
         },

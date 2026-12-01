@@ -8,6 +8,7 @@ export class RegisterDto {
   @IsEmail() email!: string;
   @IsString() @MinLength(8) password!: string;
   @IsOptional() @Matches(EG_MOBILE, { message: 'Enter an Egyptian mobile number like 01012345678' }) phone?: string;
+  @IsOptional() @Matches(EG_MOBILE, { message: "Enter your parent's Egyptian mobile number like 01012345678" }) parentPhone?: string;
   /** Optional: the web asks for it after sign-up (complete-profile). The mobile app may still send it here. */
   @IsOptional() @IsIn(['STUDENT', 'PARENT']) accountType?: 'STUDENT' | 'PARENT';
   @ValidateIf((o) => o.accountType === 'STUDENT') @IsEnum(Track) track?: Track;
@@ -47,6 +48,8 @@ export class CompleteProfileDto {
   @IsIn(['STUDENT', 'PARENT']) accountType!: 'STUDENT' | 'PARENT';
   @ValidateIf((o) => o.accountType === 'STUDENT') @IsEnum(Track) track?: Track;
   @Matches(EG_MOBILE, { message: 'Enter an Egyptian mobile number like 01012345678' }) phone!: string;
+  /** Students: a parent's or guardian's mobile, different from their own */
+  @ValidateIf((o) => o.accountType === 'STUDENT') @Matches(EG_MOBILE, { message: "Enter your parent's Egyptian mobile number like 01012345678" }) parentPhone?: string;
   /** Required when they have not accepted the Terms yet (Google sign-up without ticking the box) */
   @IsOptional() acceptTerms?: boolean;
 }

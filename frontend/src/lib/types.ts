@@ -10,6 +10,9 @@ export interface Me {
   /** False right after sign-up, until they chose student/parent, track and mobile */
   profileComplete: boolean;
   needsTerms: boolean;
+  /** Set up earlier but a required mobile (or, for students, the parent's mobile) is missing */
+  contactOnly?: boolean;
+  parentPhone?: string | null;
 }
 
 export interface Package {
@@ -75,13 +78,13 @@ export interface MyCourse {
 export interface CatalogPackage extends Package { enrolled: boolean }
 
 export interface Profile {
-  id: string; name: string; email: string; phone: string | null; role: Role; track: Track | null;
+  id: string; name: string; email: string; phone: string | null; parentPhone: string | null; role: Role; track: Track | null;
   avatar: string | null; createdAt: string; hasGoogle: boolean;
   emailNotifications: boolean; termsAcceptedAt: string | null; guardianConsentAt: string | null;
 }
 
 export interface AdminUser {
-  id: string; name: string; email: string; phone: string | null; role: Role; track: Track | null; createdAt: string;
+  id: string; name: string; email: string; phone: string | null; parentPhone?: string | null; role: Role; track: Track | null; createdAt: string;
   avatar: string | null; _count: { enrollments: number };
 }
 

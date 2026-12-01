@@ -27,7 +27,7 @@ class ChangeRoleDto {
 }
 
 const select = {
-  id: true, name: true, email: true, phone: true, role: true, track: true, createdAt: true, avatarKey: true, avatarUrl: true,
+  id: true, name: true, email: true, phone: true, parentPhone: true, role: true, track: true, createdAt: true, avatarKey: true, avatarUrl: true,
   _count: { select: { enrollments: true } },
 };
 const shape = <T extends { id: string; avatarKey: string | null; avatarUrl: string | null }>(u: T) => {

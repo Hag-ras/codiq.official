@@ -50,6 +50,7 @@ function EditUser({ user, onClose, onSaved }: { user: AdminUser; onClose: () => 
           <Field label="Full name"><Input value={v.name} minLength={2} onChange={(e) => setV({ ...v, name: e.target.value })} required /></Field>
           <Field label="Email" hint="Changing it logs the user out everywhere"><Input type="email" value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} required /></Field>
           <Field label="Mobile"><Input inputMode="numeric" placeholder="01012345678" value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} /></Field>
+          {user.role === 'STUDENT' && <Field label="Parent mobile" hint="The student sets this from their profile"><Input value={user.parentPhone ?? 'Not given yet'} disabled readOnly /></Field>}
           {user.role === 'STUDENT' && (
             <Field label="Track">
               <Select value={v.track} onChange={(e) => setV({ ...v, track: e.target.value as Track })}>

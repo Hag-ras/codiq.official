@@ -29,12 +29,14 @@ export class AuthService {
     if (await this.prisma.user.findUnique({ where: { email } })) throw new ConflictException('An account with this email already exists');
     const isParent = dto.accountType === 'PARENT';
     // Complete only when everything the profile step asks for came with the sign-up (the mobile app sends it all)
-    const complete = !!dto.accountType && !!dto.phone && (isParent || !!dto.track);
+    if (!isParent && dto.phone && dto.parentPhone && dto.phone === dto.parentPhone) throw new BadRequestException("Your parent's mobile must be different from yours");
+    const complete = !!dto.accountType && !!dto.phone && (isParent || (!!dto.track && !!dto.parentPhone));
     const user = await this.prisma.user.create({
       data: {
         email,
         name: dto.name,
         phone: dto.phone,
+        parentPhone: isParent ? null : dto.parentPhone,
         role: isParent ? Role.PARENT : Role.STUDENT,
         track: isParent ? null : dto.track,
         profileCompletedAt: complete ? new Date() : null,
@@ -147,27 +149,39 @@ export class AuthService {
   async me(id: string) {
     const u = await this.prisma.user.findUniqueOrThrow({
       where: { id },
-      select: { id: true, email: true, name: true, phone: true, role: true, track: true, avatarKey: true, avatarUrl: true, profileCompletedAt: true, termsAcceptedAt: true, children: { select: { id: true, name: true, track: true } } },
+      select: { id: true, email: true, name: true, phone: true, parentPhone: true, role: true, track: true, avatarKey: true, avatarUrl: true, profileCompletedAt: true, termsAcceptedAt: true, children: { select: { id: true, name: true, track: true } } },
     });
     const { avatarKey, avatarUrl, profileCompletedAt, termsAcceptedAt, ...rest } = u;
     // Staff accounts are made by an admin and never go through the profile step
     const staff = u.role === Role.ADMIN || u.role === Role.INSTRUCTOR;
-    return { ...rest, avatar: avatarSrc({ id, avatarKey, avatarUrl }), profileComplete: staff || !!profileCompletedAt, needsTerms: !termsAcceptedAt };
+    // Mobile is required for everyone, and a parent's mobile for students: older accounts without them are asked once
+    const contactMissing = !u.phone || (u.role === Role.STUDENT && !u.parentPhone);
+    const isMember = u.role === Role.STUDENT || u.role === Role.PARENT;
+    return { ...rest, avatar: avatarSrc({ id, avatarKey, avatarUrl }), profileComplete: staff || !isMember || (!!profileCompletedAt && !contactMissing), contactOnly: !!profileCompletedAt && isMember && contactMissing, needsTerms: !termsAcceptedAt };
   }
 
   /** The step after sign-up. Only allowed once: after that, role and track change through support/admin. */
   async completeProfile(id: string, dto: CompleteProfileDto) {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id } });
-    if (user.profileCompletedAt) throw new BadRequestException('Your profile is already complete');
     if (user.role !== Role.STUDENT && user.role !== Role.PARENT) throw new BadRequestException('This account does not need this step');
+    if (user.profileCompletedAt) {
+      // Already set up: only fill in a missing mobile / parent mobile; role and track stay as they are
+      const student = user.role === Role.STUDENT;
+      if (user.phone && (!student || user.parentPhone)) throw new BadRequestException('Your profile is already complete');
+      if (student && !dto.parentPhone) throw new BadRequestException("Enter your parent's mobile number");
+      if (student && dto.phone === dto.parentPhone) throw new BadRequestException("Your parent's mobile must be different from yours");
+      return this.issue(await this.prisma.user.update({ where: { id }, data: { phone: dto.phone, ...(student ? { parentPhone: dto.parentPhone } : {}) } }));
+    }
     if (!user.termsAcceptedAt && dto.acceptTerms !== true) throw new BadRequestException('Please accept the Terms and Privacy Policy to continue');
     const isParent = dto.accountType === 'PARENT';
+    if (!isParent && dto.phone === dto.parentPhone) throw new BadRequestException("Your parent's mobile must be different from yours");
     const updated = await this.prisma.user.update({
       where: { id },
       data: {
         role: isParent ? Role.PARENT : Role.STUDENT,
         track: isParent ? null : dto.track,
         phone: dto.phone,
+        parentPhone: isParent ? null : dto.parentPhone,
         profileCompletedAt: new Date(),
         ...(user.termsAcceptedAt ? {} : { termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION }),
       },
