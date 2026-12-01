@@ -79,7 +79,7 @@ function useSave(onSaved: () => void) {
 }
 
 function DetailsTab({ s, onSaved, canAssign }: TabProps & { canAssign: boolean }) {
-  const { data: staff } = useQuery({ queryKey: ['users', 'INSTRUCTOR'], queryFn: () => api<{ id: string; name: string }[]>('/users?role=INSTRUCTOR'), enabled: canAssign });
+  const { data: staff } = useQuery({ queryKey: ['users', 'TEACHERS'], queryFn: async () => { const [a, i] = await Promise.all([api<{ id: string; name: string }[]>('/users?role=ADMIN'), api<{ id: string; name: string }[]>('/users?role=INSTRUCTOR')]); return [...a.map((u) => ({ ...u, name: `${u.name} (admin)` })), ...i]; }, enabled: canAssign });
   const [v, setV] = useState({ title: s.title, description: s.description ?? '', startsAt: toLocal(s.startsAt), durationMin: String(s.durationMin), instructorId: s.instructor?.id ?? '' });
   const { error, ok, busy, run } = useSave(onSaved);
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setV({ ...v, [k]: e.target.value });

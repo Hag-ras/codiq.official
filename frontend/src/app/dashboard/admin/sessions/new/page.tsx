@@ -20,7 +20,7 @@ const blankQ = () => ({ text: '', options: [{ value: '' }, { value: '' }, { valu
 export default function NewSessionPage() {
   const router = useRouter();
   const { data: packages } = useQuery({ queryKey: ['packages', 'all'], queryFn: () => api<Package[]>('/packages?all=1') });
-  const { data: instructors } = useQuery({ queryKey: ['users', 'INSTRUCTOR'], queryFn: () => api<{ id: string; name: string }[]>('/users?role=INSTRUCTOR') });
+  const { data: instructors } = useQuery({ queryKey: ['users', 'TEACHERS'], queryFn: async () => { const [a, i] = await Promise.all([api<{ id: string; name: string }[]>('/users?role=ADMIN'), api<{ id: string; name: string }[]>('/users?role=INSTRUCTOR')]); return [...a.map((u) => ({ ...u, name: `${u.name} (admin)` })), ...i]; } });
   const { register, control, handleSubmit, watch, setValue, formState: { errors, isSubmitting } } = useForm<Values>({
     defaultValues: { type: 'LIVE', durationMin: 60, maxScore: 10, questions: [blankQ()] },
   });
