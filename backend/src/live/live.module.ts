@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Logger, Module, Param, Post, Query, Req } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Request } from 'express';
-import { AccessToken, EgressClient, EncodedFileOutput, RoomServiceClient, S3Upload, TrackSource, WebhookReceiver } from 'livekit-server-sdk';
+import { AccessToken, EgressClient, EgressStatus, EncodedFileOutput, RoomServiceClient, S3Upload, TrackSource, WebhookReceiver } from 'livekit-server-sdk';
 import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 import { Role } from '@prisma/client';
 import { AccessService, activeEnrollment, PrismaService } from '../common/infra.module';
@@ -197,7 +197,29 @@ class LiveController {
     await this.prisma.session.update({ where: { id: sessionId }, data: { endedAt: new Date() } });
     const rooms = new RoomServiceClient(this.config.getOrThrow('LIVEKIT_HTTP_URL'), ...this.creds());
     await rooms.deleteRoom(sessionId).catch(() => null); // nobody in the room is fine
+    // The recording finishes a little after the room closes. Normally LiveKit's webhook tells us; if it can't, ask LiveKit ourselves.
+    for (const ms of [20_000, 60_000, 180_000]) setTimeout(() => void this.attachRecording(sessionId).catch(() => null), ms).unref();
     return { ok: true };
+  }
+
+  /** Looks up the room's finished recording at LiveKit and attaches the newest one to the session. Safe to call any number of times. */
+  private async attachRecording(sessionId: string): Promise<boolean> {
+    const egress = new EgressClient(this.config.getOrThrow('LIVEKIT_HTTP_URL'), ...this.creds());
+    const done = (await egress.listEgress({ roomName: sessionId })).filter((e) => e.status === EgressStatus.EGRESS_COMPLETE && e.fileResults?.[0]?.filename);
+    done.sort((a, b) => Number(b.startedAt) - Number(a.startedAt));
+    const filename = done[0]?.fileResults?.[0]?.filename;
+    if (!filename) return false;
+    await this.prisma.session.updateMany({ where: { id: sessionId, OR: [{ videoKey: null }, { videoKey: { not: filename } }] }, data: { videoKey: filename } });
+    this.log.log(`Recording attached for ${sessionId}`);
+    return true;
+  }
+
+  /** "Check for the recording": for when the class ended but the recording has not shown up. */
+  @Post(':sessionId/recording/sync') @HttpCode(200)
+  async syncRecording(@CurrentUser() u: AuthUser, @Param('sessionId') sessionId: string) {
+    await this.access.assertSessionAccess(u, sessionId);
+    if (u.role !== Role.INSTRUCTOR && u.role !== Role.ADMIN) throw new ForbiddenException('Only hosts can do this');
+    return { attached: await this.attachRecording(sessionId) };
   }
 
   /** Records the room to S3. When egress finishes, the webhook below attaches the file as the session recording. */

@@ -74,6 +74,12 @@ function VideoTab({ s, isStudent, canMonitor }: { s: SessionDetail; isStudent: b
   const t = useT();
   const { data } = useQuery({ queryKey: ['recording', s.id], queryFn: () => api<{ url?: string; youtubeId?: string }>(`/sessions/${s.id}/recording`), enabled: s.hasRecording, staleTime: 50 * 60_000 });
   const lastSent = useRef(0);
+  const [checking, setChecking] = useState('');
+  const checkRecording = async () => {
+    setChecking('…');
+    try { const r = await api<{ attached: boolean }>(`/live/${s.id}/recording/sync`, { method: 'POST' }); if (r.attached) return window.location.reload(); setChecking(t('Not ready yet. If you recorded the class, try again in a minute.')); }
+    catch (e) { setChecking((e as Error).message); }
+  };
 
   if (!s.hasRecording)
     return (
@@ -82,6 +88,12 @@ function VideoTab({ s, isStudent, canMonitor }: { s: SessionDetail; isStudent: b
         <p className="text-[15px] text-[#4a4945]">
           {s.isLiveNow ? t('The class is running. Join with camera and mic, or just watch and chat.') : t('The classroom opens 15 minutes before start. The recording will appear here after class.')}
         </p>
+        {canMonitor && !s.isLiveNow && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" onClick={() => void checkRecording()} disabled={checking === '…'}>{t('Check for the recording')}</Button>
+            {checking && checking !== '…' && <span className="text-sm text-muted">{checking}</span>}
+          </div>
+        )}
         {s.isLiveNow && (
           <div className="flex flex-wrap gap-2">
             <ButtonLink href={`/live/${s.id}`} variant="accent">{t('Join class')}</ButtonLink>
