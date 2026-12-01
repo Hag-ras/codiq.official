@@ -61,7 +61,7 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
 
       <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          ['Class length', data.classSeconds ? span(data.classSeconds) : '-', data.classStart ? `${clock(data.classStart)} – ${clock(data.classEnd)}` : 'Nobody has joined yet'],
+          ['Class length', data.classSeconds ? span(data.classSeconds) : '-', data.classStart ? `${clock(data.classStart)} - ${clock(data.classEnd)}` : 'Nobody has joined yet'],
           ['Students came', `${here.length} / ${students.length}`, students.length ? `${students.length - here.length} absent` : 'No enrolled students'],
           ['Average engagement', here.length ? `${avg}%` : '-', 'Students who came'],
           ['Interactions', String(here.reduce((a, p) => a + p.interactions, 0)), 'Chats, hands, strokes, code runs'],

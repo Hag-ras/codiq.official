@@ -56,7 +56,7 @@ export default async function Landing() {
               {t('Think it.')}<br /><span data-shine className="text-shine inline-block">{t('Code it.')}</span>
             </h1>
             <p className="max-w-[520px] text-lg leading-relaxed text-[#4a4945]">
-              {t('Live and recorded programming classes for kids aged 8–16, secondary students on the Egyptian curriculum, and college students. Every session comes with materials, an assignment and a quiz.')}
+              {t('Live and recorded programming classes for kids aged 8-16, secondary students on the Egyptian curriculum, and college students. Every session comes with materials, an assignment and a quiz.')}
             </p>
             <div className="flex flex-wrap gap-3">
               <span data-magnetic className="inline-block"><ButtonLink href="/pricing">{t('See packages')}</ButtonLink></span>
