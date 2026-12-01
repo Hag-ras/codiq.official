@@ -107,7 +107,7 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
         if (isHost) reply(); else if (fromHost) setTimeout(reply, 150 + Math.random() * 1400); // students help a host who reloaded
         return;
       }
-      case 'view': if (fromHost && !isHost) setView(m.v); return;
+      case 'view': if (fromHost) setView(m.v); return; // co-hosts follow each other too
       case 'allow': if (fromHost) setAllow(m.v); return;
       case 'slides': if (fromHost) { setSlides(m.m); setPage(m.n); } return;
       case 'page': if (fromHost) setPage(m.n); return;

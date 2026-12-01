@@ -151,10 +151,13 @@ export function CodePanel({ isHost, shared, onShare, onRun }: {
   const [preview, setPreview] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const viewingHost = !isHost && tab === 'host' && !!shared;
+  // Someone else (the instructor, or a co-host) is sharing: show their code, unless I'm the one sharing
+  const viewingHost = !sharing && tab === 'host' && !!shared;
   const shownLang = viewingHost ? shared!.lang : lang;
   const shownCode = viewingHost ? shared!.code : code;
-  useEffect(() => { if (!shared) setTab('mine'); }, [shared]);
+  // Jump to the shared code when sharing starts (and back to their own when it stops)
+  const isShared = !!shared;
+  useEffect(() => { setTab(isShared ? 'host' : 'mine'); }, [isShared]);
 
   // While sharing, push edits to the class (debounced).
   const broadcast = useCallback((on: boolean, l: Lang, c: string) => { clearTimeout(timer.current); timer.current = setTimeout(() => onShare(on, l, c), on ? 250 : 0); }, [onShare]);
@@ -186,7 +189,7 @@ export function CodePanel({ isHost, shared, onShare, onRun }: {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        {shared && !isHost && (
+        {shared && !sharing && (
           <>
             <button className={pill(tab === 'mine')} onClick={() => setTab('mine')}>My code</button>
             <button className={pill(tab === 'host')} onClick={() => setTab('host')}>● Instructor&apos;s code</button>
