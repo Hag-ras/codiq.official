@@ -52,6 +52,14 @@ export function chatSocket(): Socket {
     refreshing = true;
     try { await api('/auth/me'); s.connect(); } catch { /* signed out: the page will redirect */ } finally { refreshing = false; }
   });
+  // A tab in the background can lose the connection (the browser pauses it, or the phone sleeps): come back as soon as the tab is used again.
+  if (typeof window !== 'undefined') {
+    const wake = () => { if (document.visibilityState === 'visible' && !s.connected) s.connect(); };
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('online', wake);
+    window.addEventListener('focus', wake);
+    s.on('disconnect', (reason) => { if (reason === 'io server disconnect' || reason === 'transport close' || reason === 'ping timeout') setTimeout(() => { if (!s.connected) s.connect(); }, 1500); });
+  }
   socket = s;
   return s;
 }

@@ -4,6 +4,7 @@ import { chatSocket, send, timeLabel, type ChatFile, type ChatMessage, type Rece
 import { uploadFile } from '@/lib/api';
 import { Button, cx } from './ui';
 import { Avatar } from './avatar';
+import { playCodiqSound } from '@/lib/sound';
 import { useT } from '@/components/i18n-provider';
 
 /** The message list and the composer. Callers own the messages; this only renders and sends. */
@@ -55,6 +56,15 @@ export function ChatBox({ messages, mine, onSend, typing, disabled, placeholder,
   const lastOwn = [...messages].reverse().find((m) => mine(m))?.id;
 
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [messages.length, typing]);
+  // The Codiq sound when someone else's message arrives (not for history that was just loaded)
+  const lastSeen = useRef<string | null>(null);
+  useEffect(() => {
+    const m = messages[messages.length - 1];
+    if (!m || m.id === lastSeen.current) return;
+    const fresh = lastSeen.current !== null || Date.now() - new Date(m.createdAt).getTime() < 15_000;
+    lastSeen.current = m.id;
+    if (fresh && !mine(m)) playCodiqSound();
+  }, [messages, mine]);
   // Tell the server this chat is on screen (for the admin's "in a chat now" count)
   useEffect(() => {
     const s = chatSocket();

@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, AUTH_CHANGED } from '@/lib/api';
+import { playCodiqSound } from '@/lib/sound';
 import { chatSocket, getGuestKey, saveGuestKey, send, type ChatMessage, type Receipt, replaceMessage } from "@/lib/chat";
 import { ChatBox } from './chat-box';
 import { Button, Field, Input, Textarea } from './ui';
@@ -56,7 +57,7 @@ export function ChatWidget({ raised = false }: { raised?: boolean }) {
     const s = chatSocket();
     const onMessage = ({ message }: { message: ChatMessage }) => {
       setMessages((cur) => (cur.some((m) => m.id === message.id) ? cur : [...cur, message]));
-      if (message.fromStaff) { setTyping(false); if (openRef.current) void send('chat:read', {}).catch(() => null); else setUnread((n) => n + 1); }
+      if (message.fromStaff) { setTyping(false); if (openRef.current) void send('chat:read', {}).catch(() => null); else { setUnread((n) => n + 1); playCodiqSound(); } }
     };
     const onTyping = () => { setTyping(true); clearTimeout(typingTimer.current); typingTimer.current = setTimeout(() => setTyping(false), 3000); };
     const onConnect = () => void load(mode);

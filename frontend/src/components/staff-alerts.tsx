@@ -2,22 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { chatSocket, type ChatMessage } from '@/lib/chat';
-
-/** A short two-note chime, made in the browser (no sound file to download). */
-function chime() {
-  try {
-    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new Ctx();
-    [660, 880].forEach((hz, i) => {
-      const o = ctx.createOscillator(), g = ctx.createGain();
-      o.frequency.value = hz; o.type = 'sine'; o.connect(g); g.connect(ctx.destination);
-      const t = ctx.currentTime + i * 0.16;
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
-      o.start(t); o.stop(t + 0.32);
-    });
-    setTimeout(() => void ctx.close(), 800);
-  } catch { /* no audio allowed yet: the toast and the badge still show */ }
-}
+import { playCodiqSound } from '@/lib/sound';
 
 /**
  * For admins and assistants, anywhere in the dashboard: when someone writes in the support chat, play a chime, show a
@@ -38,7 +23,7 @@ export function StaffAlerts() {
       if (document.visibilityState === 'visible' && window.location.pathname.startsWith('/dashboard/inbox')) return; // already looking at it
       const who = message.sender?.name ?? 'A visitor';
       const text = (message.body || (message.file ? `📎 ${message.file.name}` : '')).slice(0, 120);
-      chime();
+      playCodiqSound();
       setToast({ who, text });
       clearTimeout(timer.current); timer.current = setTimeout(() => setToast(null), 9000);
       if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.visibilityState !== 'visible') {

@@ -67,7 +67,8 @@ const ownerRoom = (t: { id: string; userId: string | null }) => (t.userId ? `use
  *  - a minute timer drops sockets whose user was deleted or whose role changed.
  */
 @Injectable()
-@WebSocketGateway()
+// Generous heartbeat: a browser tab in the background answers late, and that must not look like leaving
+@WebSocketGateway({ pingInterval: 20_000, pingTimeout: 60_000 })
 export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
   @WebSocketServer() server!: Server;
   private log = new Logger('SupportChat');
@@ -79,6 +80,8 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
   private guestsOnline = new Set<string>();
   private guestsInChat = new Set<string>();
   private presenceTimer?: NodeJS.Timeout;
+  /** A person whose last connection dropped stays "online" for a minute, so a tab switch or a short network blip does not flicker them offline. */
+  private leaving = new Map<string, NodeJS.Timeout>();
   constructor(private prisma: PrismaService, private jwt: JwtService, private config: ConfigService, private storage: StorageService, private checker: FileCheckService, private mail: MailService) {}
 
   onModuleDestroy() { clearInterval(this.timer); }
@@ -224,8 +227,10 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
   private trackConnect(socket: Socket, me?: ChatUser) {
     if (me) {
       const n = this.online.get(me.id) ?? 0;
+      const back = this.leaving.get(me.id);
+      if (back) { clearTimeout(back); this.leaving.delete(me.id); }
       this.online.set(me.id, n + 1);
-      if (!n) void this.prisma.user.update({ where: { id: me.id }, data: { lastSeenAt: new Date() } }).catch(() => null);
+      if (!n && !back) void this.prisma.user.update({ where: { id: me.id }, data: { lastSeenAt: new Date() } }).catch(() => null);
     } else this.guestsOnline.add(socket.id);
     this.presenceChanged();
   }
@@ -242,7 +247,18 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
     if (me) {
       const n = (this.online.get(me.id) ?? 1) - 1;
       if (n > 0) this.online.set(me.id, n);
-      else { this.online.delete(me.id); void this.prisma.user.update({ where: { id: me.id }, data: { lastSeenAt: new Date() } }).catch(() => null); }
+      else {
+        this.online.set(me.id, 0); // still counted online during the grace period
+        const timer = setTimeout(() => {
+          this.leaving.delete(me.id);
+          if ((this.online.get(me.id) ?? 0) > 0) return;
+          this.online.delete(me.id);
+          void this.prisma.user.update({ where: { id: me.id }, data: { lastSeenAt: new Date() } }).catch(() => null);
+          this.presenceChanged();
+        }, 60_000);
+        timer.unref();
+        this.leaving.set(me.id, timer);
+      }
       this.trackChat(socketId, me.id, false);
     } else { this.guestsOnline.delete(socketId); this.guestsInChat.delete(socketId); }
     this.presenceChanged();
