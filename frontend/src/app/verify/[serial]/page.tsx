@@ -5,7 +5,7 @@ import { getT, getLang } from '@/lib/i18n-server';
 
 type Result = { valid: false } | { valid: true; name: string; course: string; issuedAt: string };
 
-export const metadata = { title: 'Verify a certificate · Codiq' };
+export const metadata = { title: 'Verify a certificate', robots: { index: false, follow: false }, alternates: {} };
 
 export default async function VerifyPage({ params }: { params: Promise<{ serial: string }> }) {
   const { serial } = await params;

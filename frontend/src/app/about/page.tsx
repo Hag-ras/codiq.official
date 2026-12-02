@@ -2,13 +2,9 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { SiteFooter, SiteHeader } from '@/components/site';
 import { JsonLd } from '@/components/json-ld';
-import { DESCRIPTION, FACTS, SITE, SITE_NAME, SOCIALS } from '@/lib/seo';
+import { DESCRIPTION, FACTS, pageMeta, SITE, SITE_NAME, SOCIALS } from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: 'About Codiq: online programming academy in Egypt',
-  description: 'Codiq is an online programming academy in Egypt, found at codiq.academy. Live and recorded classes for kids, school and college students.',
-  alternates: { canonical: '/about' },
-};
+export const metadata: Metadata = pageMeta('/about', 'About Codiq: online programming academy in Egypt', 'Codiq is an online programming academy in Egypt, found at codiq.academy. Live and recorded classes for kids, school and college students.');
 
 /** The page that says, in plain words, who Codiq is. Search engines and AI assistants use it to tell Codiq apart from similarly named companies. */
 export default function About() {

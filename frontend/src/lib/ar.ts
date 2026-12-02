@@ -272,4 +272,18 @@ export const ar: Record<string, string> = {
   "We couldn't find a Codiq account for that Google email. Continue with Google below to create one.": 'مش لاقيين حساب كوديك بإيميل جوجل ده. كمّل بجوجل تحت عشان تعمل حساب.',
   'Loading…': 'جارٍ التحميل…',
   'Saving…': 'جارٍ الحفظ…',
+
+  // Search page questions
+  "What makes Codiq different?": "إيه اللي بيميز كوديك؟",
+  "Codiq teaches students how to learn and understand programming instead of memorising code. Every session ends with practice (an assignment and a quiz), and recordings let students revisit anything they missed.": "كوديك بتعلّم الطالب إزاي يفهم ويتعلم البرمجة بدل ما يحفظ الكود. كل حصة بتنتهي بتطبيق (تكليف وكويز)، والتسجيلات بتخلي الطالب يرجع لأي حاجة فاتته.",
+  "How do I get started?": "أبدأ إزاي؟",
+  "Create a free account, pick a package for your track, and pay by card, Fawry, mobile wallet or InstaPay. After payment the live sessions and recordings appear in the student dashboard.": "اعمل حساب مجاني، واختار باقة لمسارك، وادفع بالكارت أو فوري أو المحفظة أو إنستاباي. بعد الدفع الحصص اللايف والتسجيلات بتظهر في لوحة الطالب.",
+  "Where is Codiq and is it online?": "كوديك فين؟ وهل هي أونلاين؟",
+  "Codiq is an online academy for students in Egypt. All classes happen online, so students can join from home.": "كوديك أكاديمية أونلاين للطلاب في مصر. كل الحصص أونلاين، فالطالب يقدر يحضر من البيت.",
+  "What is the difference between the Kids, School and College tracks?": "إيه الفرق بين مسار الأطفال والمدرسة والجامعة؟",
+  "Kids (ages 8-16) is playful and hands-on with Scratch, Python, games and animations. School follows the Egyptian Ministry programming curriculum with exam practice. College covers web development, data structures and algorithms, and real projects.": "مسار الأطفال (من ٨ لـ ١٦ سنة) ممتع وعملي بسكراتش وبايثون وألعاب ورسوم متحركة. مسار المدرسة ماشي على منهج البرمجة بتاع الوزارة مع تدريب على الامتحانات. ومسار الجامعة بيغطي تطوير الويب وهياكل البيانات والخوارزميات ومشاريع حقيقية.",
+  "Does Codiq have an Arabic version?": "هل كوديك متاحة بالعربي؟",
+  "Yes. The Codiq website can be used in English or Arabic, and you can switch the language at any time.": "أيوه. موقع كوديك متاح بالعربي والإنجليزي، وتقدر تغيّر اللغة في أي وقت.",
+  "How can I contact or follow Codiq?": "أتواصل مع كوديك أو أتابعها إزاي؟",
+  "Use the chat button on codiq.academy to ask a question, or follow Codiq on Instagram (@codiq.official), TikTok (@codiqofficial) and Facebook (Codiq).": "اسأل من زرار الشات على codiq.academy، أو تابع كوديك على إنستجرام (@codiq.official) وتيك توك (@codiqofficial) وفيسبوك (Codiq).",
 };

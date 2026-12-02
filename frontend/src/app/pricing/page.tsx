@@ -4,14 +4,10 @@ import { publicApi } from '@/lib/server-api';
 import { getT } from '@/lib/i18n-server';
 import type { Metadata } from 'next';
 import { JsonLd } from '@/components/json-ld';
-import { SITE, SITE_NAME } from '@/lib/seo';
+import { pageMeta, SITE, SITE_NAME } from '@/lib/seo';
 import type { Package, Track } from '@/lib/types';
 
-export const metadata: Metadata = {
-  title: 'Programming class packages and prices in Egypt',
-  description: 'Codiq packages for kids, school and college programming classes. Pay once or monthly with card, Fawry, wallet or InstaPay. Every session has a recording, materials, an assignment and a quiz.',
-  alternates: { canonical: '/pricing' },
-};
+export const metadata: Metadata = pageMeta('/pricing', 'Programming class packages and prices in Egypt', 'Codiq packages for kids, school and college programming classes. Pay once or monthly with card, Fawry, wallet or InstaPay. Every session has a recording, materials, an assignment and a quiz.');
 
 export default async function PricingPage({ searchParams }: { searchParams: Promise<{ track?: Track }> }) {
   const { track } = await searchParams;

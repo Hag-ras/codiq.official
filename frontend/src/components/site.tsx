@@ -4,7 +4,8 @@ import { cookies } from 'next/headers';
 import { ButtonLink, Logo } from './ui';
 import { Preferences } from './preferences';
 import { MobileNav } from './mobile-nav';
-import { getT } from '@/lib/i18n-server';
+import { getLang, getT } from '@/lib/i18n-server';
+import { TRACK_PAGES } from '@/lib/tracks';
 
 export async function SiteHeader() {
   const t = await getT();
@@ -50,6 +51,7 @@ export async function SiteHeader() {
 
 export async function SiteFooter() {
   const t = await getT();
+  const lang = await getLang();
   return (
     <>
     <footer className="mt-24 bg-night text-day">
@@ -60,7 +62,9 @@ export async function SiteFooter() {
         </div>
         <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-[#b4b2ac]">
           <Link href="/pricing" className="hover:text-day">{t('Packages')}</Link>
+          {TRACK_PAGES.map((x) => <Link key={x.slug} href={`/tracks/${x.slug}`} className="hover:text-day">{lang === 'ar' ? `مسار ${x.ar.name}` : `${x.en.name} track`}</Link>)}
           <Link href="/about" className="hover:text-day">{t('About')}</Link>
+          {lang === 'en' && <a href="/ar" hrefLang="ar" lang="ar" className="hover:text-day">العربية</a>}
           <Link href="/login" className="hover:text-day">{t('Log in')}</Link>
           <Link href="/terms" className="hover:text-day">{t('Terms')}</Link>
           <Link href="/privacy" className="hover:text-day">{t('Privacy')}</Link>

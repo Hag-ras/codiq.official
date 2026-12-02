@@ -2,6 +2,7 @@ import { FACTS, FAQ, DESCRIPTION, SITE, SOCIALS } from '@/lib/seo';
 import { publicApi } from '@/lib/server-api';
 import { egp } from '@/lib/format';
 import type { Package } from '@/lib/types';
+import { TRACK_PAGES } from '@/lib/tracks';
 
 export const revalidate = 3600;
 
@@ -31,6 +32,8 @@ export async function GET() {
     '',
     '## Pages',
     `- [Home](${SITE}): tracks, how it works, FAQ`,
+    ...TRACK_PAGES.map((x) => `- [${x.en.title}](${SITE}/tracks/${x.slug}): ${x.en.answer}`),
+    `- [Codiq بالعربي](${SITE}/ar): الصفحة العربية`,
     `- [About Codiq](${SITE}/about): who Codiq is and how it differs from similarly named companies`,
     `- [Packages and prices](${SITE}/pricing): all packages with prices in EGP`,
     `- [Terms of use](${SITE}/terms)`,
@@ -44,6 +47,9 @@ export async function GET() {
     '',
     '## Frequently asked questions',
     ...FAQ.flatMap(([q, a]) => [`### ${q}`, a, '']),
+    ...TRACK_PAGES.flatMap((x) => [`## ${x.en.name} track questions`, ...x.en.faq.flatMap(([q, a]) => [`### ${q}`, a, ''])]),
+    '## بالعربي',
+    ...TRACK_PAGES.flatMap((x) => [`### ${x.ar.title}`, x.ar.answer, '']),
   ];
   return new Response(lines.join('\n'), { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
 }

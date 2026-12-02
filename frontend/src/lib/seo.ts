@@ -1,3 +1,5 @@
+import type { Metadata } from 'next';
+
 /** One place for what search engines and AI assistants are told about Codiq. Keep it true: it is quoted back to people. */
 export const SITE = 'https://codiq.academy';
 export const SITE_NAME = 'Codiq';
@@ -21,6 +23,7 @@ export const FACTS: string[] = [
   'Prices are in Egyptian pounds (EGP). Pay once or monthly by card, Fawry, mobile wallet or InstaPay; installments on selected packages.',
   'Codiq teaches students how to learn and understand programming, not to memorise code.',
   'Website: https://codiq.academy',
+  `Official accounts: Instagram @codiq.official, TikTok @codiqofficial and the Codiq page on Facebook.`,
 ];
 
 /** Real questions people ask before joining. Shown on the home page and marked up as FAQPage. */
@@ -37,4 +40,21 @@ export const FAQ: [question: string, answer: string][] = [
   ['Where is Codiq and is it online?', 'Codiq is an online academy for students in Egypt. All classes happen online, so students can join from home.'],
   ['What is the difference between the Kids, School and College tracks?', 'Kids (ages 8-16) is playful and hands-on with Scratch, Python, games and animations. School follows the Egyptian Ministry programming curriculum with exam practice. College covers web development, data structures and algorithms, and real projects.'],
   ['Does Codiq have an Arabic version?', 'Yes. The Codiq website can be used in English or Arabic, and you can switch the language at any time.'],
+  ['How can I contact or follow Codiq?', 'Use the chat button on codiq.academy to ask a question, or follow Codiq on Instagram (@codiq.official), TikTok (@codiqofficial) and Facebook (Codiq).'],
 ];
+
+/** Title, description, canonical address and sharing card for one public page. Without this a page shares itself as the home page. */
+export function pageMeta(path: string, title: string, description: string, extra: Metadata = {}): Metadata {
+  const image = { url: '/opengraph-image', width: 1200, height: 630, alt: `${SITE_NAME}: ${TAGLINE}` };
+  return {
+    title,
+    description,
+    alternates: { canonical: path },
+    openGraph: { type: 'website', siteName: SITE_NAME, url: path, title, description, locale: 'en_EG', alternateLocale: ['ar_EG'], images: [image] },
+    twitter: { card: 'summary_large_image', title, description, images: ['/twitter-image'] },
+    ...extra,
+  };
+}
+
+/** The home page and its Arabic twin, so search engines show each reader the right one. */
+export const HOME_LANGUAGES = { 'en-EG': '/', 'ar-EG': '/ar', 'x-default': '/' };

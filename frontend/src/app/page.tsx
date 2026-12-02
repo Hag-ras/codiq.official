@@ -10,12 +10,13 @@ import { publicApi } from '@/lib/server-api';
 import { egp } from '@/lib/format';
 import type { Metadata } from 'next';
 import { JsonLd } from '@/components/json-ld';
-import { FAQ, SITE } from '@/lib/seo';
+import { FAQ, HOME_LANGUAGES, SITE } from '@/lib/seo';
+import { TRACK_PAGES } from '@/lib/tracks';
 import { TRACK_AUDIENCE, TRACK_LABEL, type Package, type Track } from '@/lib/types';
 
 export const metadata: Metadata = {
   title: { absolute: 'Codiq: Programming classes in Egypt for kids, school and college' },
-  alternates: { canonical: '/' },
+  alternates: { canonical: '/', languages: HOME_LANGUAGES },
 };
 
 const TRACKS: { id: Track; color: string; learn: string }[] = [
@@ -84,7 +85,7 @@ export default async function Landing() {
                 <div className="lift flex h-full flex-col gap-4 rounded-2xl border border-line bg-white p-6">
                   <span className="size-4 rounded-[4px]" style={{ background: tr.color }} />
                   <div>
-                    <h3 className="text-xl font-bold">{t(TRACK_LABEL[tr.id])}</h3>
+                    <h3 className="text-xl font-bold"><Link href={`/tracks/${TRACK_PAGES.find((x) => x.id === tr.id)!.slug}`} className="hover:text-clay">{t(TRACK_LABEL[tr.id])}</Link></h3>
                     <p className="text-sm text-muted">{t(TRACK_AUDIENCE[tr.id])}</p>
                   </div>
                   <p className="flex-1 text-[15px] leading-relaxed text-[#4a4945]">{t(tr.learn)}</p>
