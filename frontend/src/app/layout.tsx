@@ -21,7 +21,7 @@ export const metadata: Metadata = {
   description: DESCRIPTION,
   applicationName: SITE_NAME,
   alternates: { canonical: '/' },
-  icons: { icon: '/favicon.svg', apple: '/apple-touch-icon-180.png' },
+  icons: { icon: [{ url: '/favicon.ico', sizes: '48x48' }, { url: '/favicon-48.png', sizes: '48x48', type: 'image/png' }, { url: '/favicon-96.png', sizes: '96x96', type: 'image/png' }, { url: '/favicon-192.png', sizes: '192x192', type: 'image/png' }, { url: '/favicon.svg', type: 'image/svg+xml' }], shortcut: '/favicon.ico', apple: '/apple-touch-icon-180.png' },
   openGraph: { type: 'website', siteName: SITE_NAME, url: SITE, title: 'Codiq: Think it. Code it.', description: DESCRIPTION, locale: 'en_EG', alternateLocale: ['ar_EG'] },
   twitter: { card: 'summary_large_image', title: 'Codiq: Think it. Code it.', description: DESCRIPTION },
 };
