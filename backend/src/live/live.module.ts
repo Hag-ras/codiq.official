@@ -39,9 +39,9 @@ export function engagement(r: { activeSeconds: number; camSeconds: number; micSe
  * Built-in classroom on LiveKit. The LiveKit room name is the session id.
  * Video, audio, screen share and chat come from LiveKit; "raise hand" uses participant attributes.
  */
-const FULL_QUALITY = 1080;
+const FULL_QUALITY = 720;
 /** Video bitrate in kbps for each recorded height. */
-const BITRATE: Record<number, number> = { 1080: 4500, 720: 2500, 480: 1200, 360: 700 };
+const BITRATE: Record<number, number> = { 720: 3000, 480: 1200, 360: 700 };
 const encoding = (height: number) => new EncodingOptions({ width: Math.ceil((height * 16) / 18) * 2, height, framerate: 30, videoBitrate: BITRATE[height], audioBitrate: height >= 720 ? 128 : 96 });
 /** A smaller copy of a recording: "….480p.mp4" */
 const isRendition = (key: string) => /\.\d{3,4}p\.mp4$/.test(key);
@@ -305,7 +305,7 @@ class LiveController {
     const customBaseUrl = `${base}/record/${sessionId}/${this.recorderKey(sessionId)}`;
     const record = (height: number, filepath: string) => egress.startRoomCompositeEgress(sessionId, { file: file(filepath) }, { customBaseUrl, encodingOptions: encoding(height) });
     const info = await record(FULL_QUALITY, `recording/${sessionId}/${stamp}.mp4`);
-    // Smaller copies for the player's quality menu are off unless RECORD_QUALITIES asks for them ("480" or "720,480,360").
+    // Smaller copies for the player's quality menu are off unless RECORD_QUALITIES asks for them ("480" or "480,360").
     // Each copy is its own LiveKit recording and is billed as one; if the plan refuses a copy, the class is still recorded.
     const extras = (this.config.get<string>('RECORD_QUALITIES') ?? '').split(',').map(Number).filter((h) => h in BITRATE && h !== FULL_QUALITY);
     for (const h of extras) await record(h, `recording/${sessionId}/${stamp}.${h}p.mp4`).catch((e: Error) => this.log.warn(`No ${h}p copy for ${sessionId}: ${e.message}`));

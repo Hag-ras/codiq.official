@@ -288,9 +288,9 @@ export class SessionsService {
   private async qualities(videoKey: string) {
     const m = /^(recording\/.+?)(?:\.\d{3,4}p)?\.mp4$/.exec(videoKey);
     if (!m) return [];
-    const files: [string, string][] = [['1080p', `${m[1]}.mp4`], ...[720, 480, 360].map((h): [string, string] => [`${h}p`, `${m[1]}.${h}p.mp4`])];
+    const files: [string, string][] = [['720p', `${m[1]}.mp4`], ...[480, 360].map((h): [string, string] => [`${h}p`, `${m[1]}.${h}p.mp4`])];
     const found = (await Promise.all(files.map(async ([label, key]) => ((await this.storage.head(key)) ? { label, key } : null)))).filter((f) => !!f);
-    if (!found.some((f) => f.label !== '1080p')) return [];
+    if (!found.some((f) => f.label !== '720p')) return [];
     return Promise.all(found.map(async (f) => ({ label: f.label, url: await this.storage.downloadUrl(f.key) })));
   }
 
