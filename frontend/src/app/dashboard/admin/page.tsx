@@ -37,7 +37,7 @@ export default function AdminOverviewPage() {
       <PageTitle title="Overview" sub="How Codiq is doing right now." />
 
       {data.payments.awaitingReview > 0 && (
-        <Link href="/dashboard/admin/payments" className="flex items-center justify-between gap-3 rounded-(--radius-card) bg-ink px-5 py-4 text-paper">
+        <Link href="/dashboard/admin/payments?status=AWAITING_REVIEW" className="flex items-center justify-between gap-3 rounded-(--radius-card) bg-ink px-5 py-4 text-paper">
           <span className="text-[15px] font-semibold">{data.payments.awaitingReview} InstaPay receipt{data.payments.awaitingReview > 1 ? 's' : ''} waiting for your review</span>
           <span className="text-sm font-semibold text-clay-light">Review now →</span>
         </Link>
@@ -78,8 +78,8 @@ export default function AdminOverviewPage() {
                   {data.recentPayments.map((p) => (
                     <tr key={p.id}>
                       <td className="px-5 py-3">{p.payer.name}<div className="text-sm text-muted">{p.package.name}</div></td>
-                      <td className="px-2 py-3 text-sm text-muted">{p.method}<div>{fmtDate(p.createdAt)}</div></td>
-                      <td className="px-2 py-3 font-mono">{egp(p.amount)}</td>
+                      <td className="px-2 py-3 text-sm text-muted">{p.provider === 'coupon' ? 'Free' : p.method}<div>{fmtDate(p.createdAt)}</div></td>
+                      <td className="px-2 py-3 font-mono">{egp(p.amount)}{p.coupon ? <div className="text-xs text-clay">{p.coupon.code} · −{egp(p.discountAmount ?? 0)}</div> : <div className="text-xs text-muted">no coupon</div>}</td>
                       <td className="px-5 py-3 text-right"><Badge tone={p.status === 'PAID' ? 'good' : p.status === 'FAILED' ? 'bad' : 'warn'}>{p.status.replace('_', ' ').toLowerCase()}</Badge></td>
                     </tr>
                   ))}

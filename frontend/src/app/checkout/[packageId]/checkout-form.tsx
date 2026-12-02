@@ -37,12 +37,14 @@ export function CheckoutForm({ pkg, me, initialBilling }: { pkg: Package; me: Me
   const [checking, setChecking] = useState(false);
 
   // Only methods whose keys are set on the server are offered (so nobody can pick Fawry before it exists)
-  const { data: enabled } = useQuery({ queryKey: ['pay-methods'], queryFn: () => api<Record<PayMethod, boolean>>('/payments/methods'), staleTime: 5 * 60_000 });
+  const { data: enabled, isError: methodsFailed } = useQuery({ queryKey: ['pay-methods'], queryFn: () => api<Record<PayMethod, boolean>>('/payments/methods'), staleTime: 5 * 60_000 });
   const baseAmount = billing === 'ONE_TIME' ? pkg.priceOneTime : pkg.priceMonthly!;
   const amount = quote ? quote.finalAmount : baseAmount;
-  const methods = METHODS.filter((m) => (m.id !== 'INSTALLMENTS' || (billing === 'ONE_TIME' && pkg.installmentsAllowed)) && (enabled ? enabled[m.id] : m.id !== 'FAWRY'));
+  const methods = METHODS.filter((m) => (m.id !== 'INSTALLMENTS' || (billing === 'ONE_TIME' && pkg.installmentsAllowed)) && !!enabled?.[m.id]);
   useEffect(() => { if (methods.length && !methods.some((m) => m.id === method)) setMethod(methods[0].id); }, [methods, method]);
   const isParent = me.role === 'PARENT';
+  // Paying needs a method that is switched on. A code that covers the whole price needs none.
+  const canPay = amount === 0 || methods.some((m) => m.id === method);
 
   async function applyCoupon() {
     setCouponError(''); setChecking(true);
@@ -115,7 +117,8 @@ export function CheckoutForm({ pkg, me, initialBilling }: { pkg: Package; me: Me
             )}
             <Card>
               <h2 className="mb-3 font-semibold">{t('Payment method')}</h2>
-              {enabled && !methods.length && <p className="mb-3 rounded-lg bg-[#f6ecd6] px-3 py-2 text-sm text-[#7a5a17]">{t('No payment method is switched on yet. Please contact us in the chat.')}</p>}
+              {enabled && !methods.length && <p className="mb-3 rounded-lg bg-[#f6ecd6] px-3 py-2 text-sm text-[#7a5a17]">{t('Online payment is not open yet. If you have a discount code that covers the full price, apply it below. Otherwise contact us in the chat.')}</p>}
+              {!enabled && <p className="text-sm text-muted">{methodsFailed ? t('Could not load the payment methods. Refresh the page.') : t('Please wait…')}</p>}
               <div className="flex flex-col gap-2.5">
                 {methods.map((m) => <Option key={m.id} active={method === m.id} onClick={() => setMethod(m.id)} title={t(m.name)} sub={t(m.note)} />)}
               </div>
@@ -138,7 +141,7 @@ export function CheckoutForm({ pkg, me, initialBilling }: { pkg: Package; me: Me
               {couponError && <p className="mt-2 text-sm text-danger">{couponError}</p>}
             </Card>
             {error && <p className="rounded-lg bg-[#f7e1df] px-3 py-2 text-sm text-danger">{error}</p>}
-            <Button onClick={pay} disabled={busy || (isParent && !studentId)} className="w-full">
+            <Button onClick={pay} disabled={busy || !canPay || (isParent && !studentId)} className="w-full">
               {busy ? t('Please wait…') : amount === 0 ? t('Get it for free') : method === 'FAWRY' ? t('Get Fawry code') : method === 'INSTAPAY' ? t('Continue to InstaPay') : `${t('Pay')} ${egp(amount)}`}
             </Button>
           </>

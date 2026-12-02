@@ -32,7 +32,7 @@ class AdminController {
         this.prisma.payment.count({ where: { status: 'PENDING' } }),
         this.prisma.payment.findMany({
           orderBy: { createdAt: 'desc' }, take: 8,
-          select: { id: true, amount: true, method: true, status: true, createdAt: true, payer: { select: { name: true } }, package: { select: { name: true } } },
+          select: { id: true, amount: true, method: true, status: true, createdAt: true, provider: true, discountAmount: true, coupon: { select: { code: true } }, payer: { select: { name: true } }, package: { select: { name: true } } },
         }),
         this.prisma.user.findMany({ orderBy: { createdAt: 'desc' }, take: 6, select: { id: true, name: true, email: true, role: true, createdAt: true, avatarKey: true, avatarUrl: true } }),
         this.prisma.session.count(),

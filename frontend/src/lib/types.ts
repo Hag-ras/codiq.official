@@ -51,7 +51,7 @@ export interface SessionDetail extends SessionSummary {
 
 export interface Payment {
   id: string; amount: number; method: PayMethod; billing: Billing; status: PayStatus; createdAt: string; paidAt: string | null;
-  providerRef: string | null; package: { name: string }; student?: { name: string }; payer?: { name: string; email: string };
+  providerRef: string | null; provider?: string; package: { name: string }; student?: { name: string }; payer?: { name: string; email: string; phone?: string | null };
   discountAmount?: number; coupon?: { code: string } | null;
 }
 
@@ -68,7 +68,7 @@ export interface AdminStats {
   revenue: { total: number; paidPayments: number; byMonth: { month: string; amount: number }[] };
   payments: { awaitingReview: number; pending: number };
   content: { sessions: number; packages: number };
-  recentPayments: { id: string; amount: number; method: PayMethod; status: PayStatus; createdAt: string; payer: { name: string }; package: { name: string } }[];
+  recentPayments: { id: string; amount: number; method: PayMethod; status: PayStatus; createdAt: string; provider: string; discountAmount: number; coupon: { code: string } | null; payer: { name: string }; package: { name: string } }[];
   recentUsers: { id: string; name: string; email: string; role: Role; createdAt: string; avatar: string | null }[];
 }
 

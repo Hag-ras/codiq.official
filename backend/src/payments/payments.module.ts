@@ -2,7 +2,7 @@ import {
   BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Injectable, Logger, Module, NotFoundException, OnModuleDestroy, OnModuleInit, Param, Patch, Post, Query, UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { IsEnum, IsOptional, IsString } from 'class-validator';
+import { IsEnum, IsOptional, IsString, Matches } from 'class-validator';
 import { BillingType, PaymentMethod, PaymentStatus, Prisma, Role, WebhookStatus } from '@prisma/client';
 import { MailService, PrismaService, StorageService } from '../common/infra.module';
 import { asLang, enrollmentMail, paymentReceiptMail } from '../common/mail-templates';
@@ -25,6 +25,40 @@ class InstapayReceiptDto {
 
 const DAY = 86_400_000;
 
+/** Filters of the admin payments list. Dates are days (YYYY-MM-DD) in Egypt time. */
+class PaymentFilter {
+  @IsOptional() @IsEnum(PaymentStatus) status?: PaymentStatus;
+  @IsOptional() @IsEnum(PaymentMethod) method?: PaymentMethod;
+  @IsOptional() @IsEnum(BillingType) billing?: BillingType;
+  @IsOptional() @IsString() packageId?: string;
+  /** "any" = used some coupon, "none" = no coupon, otherwise a coupon id */
+  @IsOptional() @IsString() coupon?: string;
+  @IsOptional() @IsString() q?: string;
+  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) from?: string;
+  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) to?: string;
+}
+
+function paymentWhere(f: PaymentFilter): Prisma.PaymentWhereInput {
+  const text = f.q?.trim().slice(0, 100);
+  const has = { contains: text, mode: 'insensitive' as const };
+  const day = (d: string) => new Date(`${d}T00:00:00+02:00`);
+  return {
+    ...(f.status ? { status: f.status } : {}),
+    // a payment covered completely by a coupon has no real method
+    ...(f.method ? { method: f.method, provider: { not: 'coupon' } } : {}),
+    ...(f.billing ? { billing: f.billing } : {}),
+    ...(f.packageId ? { packageId: f.packageId } : {}),
+    ...(f.coupon ? { couponId: f.coupon === 'any' ? { not: null } : f.coupon === 'none' ? null : f.coupon } : {}),
+    ...(f.from || f.to ? { createdAt: { ...(f.from ? { gte: day(f.from) } : {}), ...(f.to ? { lt: new Date(+day(f.to) + DAY) } : {}) } } : {}),
+    ...(text ? { OR: [
+      { payer: { OR: [{ name: has }, { email: has }, { phone: has }] } },
+      { student: { OR: [{ name: has }, { email: has }, { phone: has }] } },
+      { providerRef: has },
+      { coupon: { code: has } },
+    ] } : {}),
+  };
+}
+
 @Injectable()
 export class PaymentsService {
   private log = new Logger('Payments');
@@ -37,9 +71,20 @@ export class PaymentsService {
     private coupons: CouponsService,
   ) {}
 
+  /** Which payment methods are switched on: only those whose keys are set on the server. */
+  methods(): Record<PaymentMethod, boolean> {
+    const has = (...keys: string[]) => keys.every((k) => !!this.config.get<string>(k)?.trim());
+    const paymob = has('PAYMOB_SECRET_KEY', 'PAYMOB_PUBLIC_KEY', 'PAYMOB_HMAC_SECRET');
+    return {
+      CARD: paymob && has('PAYMOB_CARD_INTEGRATION_ID'),
+      WALLET: paymob && has('PAYMOB_WALLET_INTEGRATION_ID'),
+      INSTALLMENTS: paymob && has('PAYMOB_INSTALLMENT_INTEGRATION_IDS'),
+      FAWRY: has('FAWRY_MERCHANT_CODE', 'FAWRY_SECURE_KEY'),
+      INSTAPAY: has('INSTAPAY_ADDRESS') || has('INSTAPAY_LINK') || has('MANUAL_WALLET_NUMBER'),
+    };
+  }
+
   async checkout(user: AuthUser, dto: CheckoutDto) {
-    // Fawry is optional: without a merchant code the option does not exist
-    if (dto.method === PaymentMethod.FAWRY && !this.config.get('FAWRY_MERCHANT_CODE')) throw new BadRequestException('Fawry is not available. Please choose another payment method.');
     const pkg = await this.prisma.package.findFirst({ where: { id: dto.packageId, isPublished: true } });
     if (!pkg) throw new NotFoundException('Package not found');
 
@@ -62,11 +107,14 @@ export class PaymentsService {
     let amount = baseAmount, discount = 0, couponId: string | undefined;
     if (dto.couponCode?.trim()) {
       const q = await this.coupons.quote(dto.couponCode, pkg, baseAmount);
+      if (q.final > 0) this.assertMethod(dto.method);
       await this.coupons.reserve(q.coupon.id);
       amount = q.final; discount = q.discount; couponId = q.coupon.id;
     }
-    const payer = await this.prisma.user.findUniqueOrThrow({ where: { id: user.id } });
     const free = amount === 0;
+    // Refuse before anything is saved. A 100% coupon needs no payment method at all.
+    if (!free) this.assertMethod(dto.method);
+    const payer = await this.prisma.user.findUniqueOrThrow({ where: { id: user.id } });
     const provider = free ? 'coupon' : dto.method === 'FAWRY' ? 'fawry' : dto.method === 'INSTAPAY' ? 'instapay' : 'paymob';
     let payment;
     try {
@@ -106,6 +154,10 @@ export class PaymentsService {
           walletName: this.config.get('MANUAL_WALLET_NAME') || null,
         };
     }
+  }
+
+  private assertMethod(method: PaymentMethod) {
+    if (!this.methods()[method]) throw new BadRequestException('This payment method is not available yet. Please choose another one, or contact us in the chat.');
   }
 
   async submitInstapay(user: AuthUser, id: string, dto: InstapayReceiptDto) {
@@ -319,15 +371,24 @@ class PaymentsController {
   /** Which payment methods are switched on (their keys are set). The checkout shows only these. */
   @Roles(Role.STUDENT, Role.PARENT)
   @Get('methods')
-  methods() {
-    const has = (...keys: string[]) => keys.every((k) => !!this.config.get<string>(k)?.trim());
-    const paymob = has('PAYMOB_SECRET_KEY', 'PAYMOB_PUBLIC_KEY', 'PAYMOB_HMAC_SECRET');
+  methods() { return this.payments.methods(); }
+
+  /** Totals for the admin list under the same filters, plus the choices the filters offer. */
+  @Roles(Role.ADMIN)
+  @Get('summary')
+  async summary(@Query() f: PaymentFilter) {
+    const where = paymentWhere(f);
+    const [all, paid, withCoupon, review, packages, coupons] = await Promise.all([
+      this.prisma.payment.aggregate({ where, _count: { _all: true }, _sum: { discountAmount: true } }),
+      this.prisma.payment.aggregate({ where: { AND: [where, { status: 'PAID' }] }, _count: { _all: true }, _sum: { amount: true, discountAmount: true } }),
+      this.prisma.payment.count({ where: { AND: [where, { couponId: { not: null } }] } }),
+      this.prisma.payment.count({ where: { status: 'AWAITING_REVIEW' } }),
+      this.prisma.package.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+      this.prisma.coupon.findMany({ select: { id: true, code: true }, orderBy: { code: 'asc' } }),
+    ]);
     return {
-      CARD: paymob && has('PAYMOB_CARD_INTEGRATION_ID'),
-      WALLET: paymob && has('PAYMOB_WALLET_INTEGRATION_ID'),
-      INSTALLMENTS: paymob && has('PAYMOB_INSTALLMENT_INTEGRATION_IDS'),
-      FAWRY: has('FAWRY_MERCHANT_CODE', 'FAWRY_SECURE_KEY'),
-      INSTAPAY: has('INSTAPAY_ADDRESS') || has('INSTAPAY_LINK') || has('MANUAL_WALLET_NUMBER'),
+      count: all._count._all, paidCount: paid._count._all, paidAmount: paid._sum.amount ?? 0, discount: paid._sum.discountAmount ?? 0,
+      withCoupon, awaitingReview: review, packages, coupons,
     };
   }
 
@@ -349,12 +410,12 @@ class PaymentsController {
   // ---- Admin ----
   @Roles(Role.ADMIN)
   @Get()
-  list(@Query('status') status?: PaymentStatus) {
+  list(@Query() f: PaymentFilter) {
     return this.prisma.payment.findMany({
-      where: status ? { status } : {},
+      where: paymentWhere(f),
       orderBy: { createdAt: 'desc' },
-      take: 200,
-      include: { package: { select: { name: true } }, payer: { select: { name: true, email: true } }, student: { select: { name: true } }, coupon: { select: { code: true } } },
+      take: 500,
+      include: { package: { select: { name: true } }, payer: { select: { name: true, email: true, phone: true } }, student: { select: { name: true } }, coupon: { select: { code: true } } },
     });
   }
 

@@ -1,5 +1,6 @@
 import { FACTS, FAQ, DESCRIPTION, SITE, SOCIALS } from '@/lib/seo';
 import { publicApi } from '@/lib/server-api';
+import { egp } from '@/lib/format';
 import type { Package } from '@/lib/types';
 
 export const revalidate = 3600;
@@ -38,7 +39,7 @@ export async function GET() {
     ...(SOCIALS.length ? ['## Official profiles', ...SOCIALS.map((x) => `- [${x.name}](${x.url})`), ''] : []),
     '## Packages',
     ...(packages.length
-      ? packages.map((p) => `- ${p.name} (${p.track.toLowerCase()} track): ${p.priceOneTime} EGP once${p.priceMonthly ? `, or ${p.priceMonthly} EGP per month` : ''}${p.installmentsAllowed ? ', installments available' : ''}. ${p.description}`.replace(/\s+/g, ' ').trim())
+      ? packages.map((p) => `- ${p.name} (${p.track.toLowerCase()} track): ${egp(p.priceOneTime)} once${p.priceMonthly ? `, or ${egp(p.priceMonthly)} per month` : ''}${p.installmentsAllowed ? ', installments available' : ''}. ${p.description}`.replace(/\s+/g, ' ').trim())
       : [`- See ${SITE}/pricing`]),
     '',
     '## Frequently asked questions',

@@ -32,8 +32,8 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
           '@type': 'Course', name: p.name, description: p.description || `${p.name}: programming classes at Codiq`, url: `${SITE}/pricing?track=${p.track}`,
           provider: { '@type': 'EducationalOrganization', name: SITE_NAME, url: SITE },
           offers: [
-            { '@type': 'Offer', price: p.priceOneTime, priceCurrency: 'EGP', category: 'One-time', availability: 'https://schema.org/InStock', url: `${SITE}/pricing?track=${p.track}` },
-            ...(p.priceMonthly ? [{ '@type': 'Offer', price: p.priceMonthly, priceCurrency: 'EGP', category: 'Monthly', availability: 'https://schema.org/InStock', url: `${SITE}/pricing?track=${p.track}` }] : []),
+            { '@type': 'Offer', price: p.priceOneTime / 100, priceCurrency: 'EGP', category: 'One-time', availability: 'https://schema.org/InStock', url: `${SITE}/pricing?track=${p.track}` },
+            ...(p.priceMonthly ? [{ '@type': 'Offer', price: p.priceMonthly / 100, priceCurrency: 'EGP', category: 'Monthly', availability: 'https://schema.org/InStock', url: `${SITE}/pricing?track=${p.track}` }] : []),
           ],
         })) }} />
       )}
