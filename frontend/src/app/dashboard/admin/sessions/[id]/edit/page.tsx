@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { use, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, uploadFile } from '@/lib/api';
@@ -51,7 +51,8 @@ export default function EditSessionPage({ params }: { params: Promise<{ id: stri
         ))}
       </div>
       {tab === 'Details' && <DetailsTab s={s} onSaved={refresh} canAssign={!teach} />}
-      {tab === 'Video' && <VideoTab s={s} onSaved={refresh} />}
+      {tab === 'Details' && !teach && <DangerZone s={s} onSaved={refresh} />}
+      {tab === 'Video' && <VideoTab s={s} onSaved={refresh} canDelete={!teach} />}
       {tab === 'Materials' && <MaterialsTab s={s} onSaved={refresh} />}
       {tab === 'Assignment' && <AssignmentTab s={s} onSaved={refresh} />}
       {tab === 'Quiz' && <QuizTab s={s} onSaved={refresh} />}
@@ -105,13 +106,55 @@ function DetailsTab({ s, onSaved, canAssign }: TabProps & { canAssign: boolean }
   );
 }
 
-function VideoTab({ s, onSaved }: TabProps) {
+/** Admin only: start a session over, or remove it. Both delete its videos for good. */
+function DangerZone({ s, onSaved }: TabProps) {
+  const router = useRouter();
+  const qc = useQueryClient();
+  const [startsAt, setStartsAt] = useState('');
+  const { error, ok, busy, run } = useSave(onSaved);
+  const reset = () => {
+    if (!confirm(`Reset "${s.title}"?\n\nDeleted for good: the recording, attendance and watch progress.\nKept: materials, assignment, quiz and students' work.`)) return;
+    void run(() => api(`/sessions/${s.id}/reset`, { method: 'POST', json: s.type === 'LIVE' && startsAt ? { startsAt: new Date(startsAt).toISOString() } : {} }), 'Session reset. It can be held again.');
+  };
+  const remove = () => {
+    const typed = prompt(`Delete "${s.title}" with its videos, materials list, assignment, quiz and every student's work in it? This cannot be undone.\n\nType DELETE to confirm.`);
+    if (typed?.trim() !== 'DELETE') return;
+    void run(async () => { await api(`/sessions/${s.id}`, { method: 'DELETE' }); await qc.invalidateQueries({ queryKey: ['admin-sessions'] }); router.replace('/dashboard/admin/sessions'); }, 'Session deleted');
+  };
+  return (
+    <Card className="mt-5 flex max-w-2xl flex-col gap-4 border-[#b3402a]/40">
+      <h2 className="font-semibold text-danger">Reset or delete</h2>
+      <div className="flex flex-col gap-3">
+        <p className="text-sm text-muted">Reset deletes the recording and clears attendance and watch progress, so the class can be held again. Materials, assignment, quiz and students&apos; work stay.</p>
+        {s.type === 'LIVE' && <div className="max-w-xs"><Field label="New date and time (optional)"><Input type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} /></Field></div>}
+        <div><Button variant="secondary" disabled={busy} onClick={reset}>Reset session</Button></div>
+      </div>
+      <div className="flex flex-col gap-3 border-t border-line pt-4">
+        <p className="text-sm text-muted">Delete removes the session and everything in it, including its videos.</p>
+        <div><Button variant="danger" disabled={busy} onClick={remove}>Delete session</Button></div>
+      </div>
+      <Notice error={error} ok={ok} />
+    </Card>
+  );
+}
+
+function VideoTab({ s, onSaved, canDelete }: TabProps & { canDelete: boolean }) {
   const [url, setUrl] = useState(s.youtubeId ? `https://youtu.be/${s.youtubeId}` : '');
   const [uploading, setUploading] = useState(false);
   const { error, ok, busy, run } = useSave(onSaved);
   const id = url.trim() ? /^[A-Za-z0-9_-]{11}$/.test(url.trim()) ? url.trim() : /(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/|\/live\/)([A-Za-z0-9_-]{11})/.exec(url)?.[1] : null;
   return (
     <div className="flex max-w-2xl flex-col gap-5">
+      {canDelete && s.hasRecording && (
+        <Card className="flex flex-wrap items-center justify-between gap-3">
+          <div><h2 className="font-semibold">Current video</h2><p className="text-sm text-muted">Deleting removes the video and its files for good.</p></div>
+          <Button variant="danger" disabled={busy} onClick={() => {
+            if (!confirm(`Delete the video of "${s.title}"? Students will no longer be able to watch it. This cannot be undone.`)) return;
+            setUrl('');
+            void run(() => api(`/sessions/${s.id}/recording`, { method: 'DELETE' }), 'Video deleted');
+          }}>Delete video</Button>
+        </Card>
+      )}
       <Card className="flex flex-col gap-4">
         <h2 className="font-semibold">YouTube lecture</h2>
         <Field label="YouTube link" hint="Upload the lecture to YouTube as Unlisted, then paste the link. Watch, youtu.be, shorts and live links all work. Leave empty and save to remove it.">

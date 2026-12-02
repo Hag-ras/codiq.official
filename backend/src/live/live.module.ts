@@ -258,8 +258,11 @@ class LiveController {
     const done = all.filter((e) => e.status === EgressStatus.EGRESS_COMPLETE && recordingKey(e));
     done.sort((a, b) => Number(b.startedAt) - Number(a.startedAt));
     // The full quality file is the recording; a smaller copy only stands in if no full one finished
-    const best = done.find((e) => !isRendition(recordingKey(e)!)) ?? done[0];
-    const filename = best && recordingKey(best);
+    // LiveKit still lists recordings an admin has since deleted, so only a file that is really there counts
+    let filename: string | undefined;
+    for (const e of [...done.filter((x) => !isRendition(recordingKey(x)!)), ...done.filter((x) => isRendition(recordingKey(x)!))]) {
+      if (await this.storage.head(recordingKey(e)!)) { filename = recordingKey(e); break; }
+    }
     if (!filename) return false;
     await this.prisma.session.updateMany({ where: { id: sessionId, OR: [{ videoKey: null }, { videoKey: { not: filename } }] }, data: { videoKey: filename } });
     this.log.log(`Recording attached for ${sessionId}`);

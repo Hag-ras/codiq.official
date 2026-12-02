@@ -2,7 +2,7 @@ import { ForbiddenException, Global, Injectable, Logger, Module, NotFoundExcepti
 import { ConfigService } from '@nestjs/config';
 import { PrismaClient, Role } from '@prisma/client';
 import { AuthUser } from './decorators';
-import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { ListObjectsV2Command, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 @Injectable()
@@ -51,6 +51,17 @@ export class StorageService {
   }
   async remove(key: string) {
     await this.s3.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key })).catch(() => null);
+  }
+  /** Every stored key that starts with `prefix`. */
+  async list(prefix: string) {
+    const keys: string[] = [];
+    let token: string | undefined;
+    do {
+      const r = await this.s3.send(new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, ContinuationToken: token }));
+      for (const o of r.Contents ?? []) if (o.Key) keys.push(o.Key);
+      token = r.NextContinuationToken;
+    } while (token);
+    return keys;
   }
   downloadUrl(key: string, fileName?: string) {
     return getSignedUrl(

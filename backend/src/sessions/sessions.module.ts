@@ -80,6 +80,11 @@ class ProgressDto {
   @IsOptional() completed?: boolean;
 }
 
+class ResetSessionDto {
+  /** A new date for a live class */
+  @IsOptional() @IsDateString() startsAt?: string;
+}
+
 @Injectable()
 export class SessionsService {
   constructor(private prisma: PrismaService, private access: AccessService, private storage: StorageService, private notify: NotificationsService, private certs: CertificatesService) {}
@@ -294,6 +299,57 @@ export class SessionsService {
     return Promise.all(found.map(async (f) => ({ label: f.label, url: await this.storage.downloadUrl(f.key) })));
   }
 
+  /**
+   * Removes a session's recordings from storage: everything LiveKit saved in its folder (all sizes, earlier takes too)
+   * and the video file it points at. A file another session also uses is left alone.
+   */
+  private async deleteVideoFiles(id: string, videoKey: string | null) {
+    const base = (key: string) => key.replace(/(\.\d{3,4}p)?\.mp4$/, '');
+    const others = await this.prisma.session.findMany({ where: { id: { not: id }, videoKey: { not: null } }, select: { videoKey: true } });
+    const keep = new Set(others.map((o) => base(o.videoKey!)));
+    const keys = new Set(await this.storage.list(`recording/${id}/`));
+    if (videoKey?.startsWith('recording/')) {
+      keys.add(videoKey);
+      if (videoKey.endsWith('.mp4')) for (const h of [1080, 720, 480, 360]) { keys.add(`${base(videoKey)}.mp4`); keys.add(`${base(videoKey)}.${h}p.mp4`); }
+    }
+    await Promise.all([...keys].filter((k) => !keep.has(base(k))).map((k) => this.storage.remove(k)));
+  }
+
+  private async find(id: string) {
+    const s = await this.prisma.session.findUnique({ where: { id }, select: { videoKey: true, type: true } });
+    if (!s) throw new NotFoundException('Session not found');
+    return s;
+  }
+
+  /** Takes the video off a session and deletes its files. */
+  async deleteRecording(id: string) {
+    const s = await this.find(id);
+    await this.deleteVideoFiles(id, s.videoKey); // first: if storage refuses, the session still points at its video
+    await this.prisma.session.update({ where: { id }, data: { videoKey: null, youtubeId: null } });
+    await this.prisma.sessionProgress.updateMany({ where: { sessionId: id }, data: { positionSeconds: 0 } });
+  }
+
+  /**
+   * Puts a session back to "not held yet": video deleted, class open again, attendance and watch progress cleared.
+   * Materials, the assignment, the quiz and what students handed in stay.
+   */
+  async reset(id: string, dto: ResetSessionDto) {
+    const s = await this.find(id);
+    await this.deleteVideoFiles(id, s.videoKey);
+    await this.prisma.$transaction([
+      this.prisma.liveAttendance.deleteMany({ where: { sessionId: id } }),
+      this.prisma.sessionProgress.deleteMany({ where: { sessionId: id } }),
+      this.prisma.session.update({ where: { id }, data: { videoKey: null, youtubeId: null, endedAt: null, ...(s.type === 'LIVE' && dto.startsAt ? { startsAt: new Date(dto.startsAt) } : {}) } }),
+    ]);
+  }
+
+  /** Deletes the session with everything in it, including its videos. */
+  async removeSession(id: string) {
+    const s = await this.find(id);
+    await this.prisma.session.delete({ where: { id } });
+    await this.deleteVideoFiles(id, s.videoKey).catch(() => null); // the session is gone either way
+  }
+
   async progress(user: AuthUser, id: string, dto: ProgressDto) {
     const session = await this.access.assertSessionAccess(user, id);
     const where = { userId_sessionId: { userId: user.id, sessionId: id } };
@@ -380,8 +436,16 @@ class SessionsController {
   }
 
   @Roles(Role.ADMIN)
+  @Delete(':id/recording') @HttpCode(204)
+  removeRecording(@Param('id') id: string) { return this.sessions.deleteRecording(id); }
+
+  @Roles(Role.ADMIN)
+  @Post(':id/reset') @HttpCode(204)
+  reset(@Param('id') id: string, @Body() dto: ResetSessionDto) { return this.sessions.reset(id, dto); }
+
+  @Roles(Role.ADMIN)
   @Delete(':id') @HttpCode(204)
-  async remove(@Param('id') id: string) { await this.prisma.session.delete({ where: { id } }); }
+  async remove(@Param('id') id: string) { await this.sessions.removeSession(id); }
 }
 
 @Module({ imports: [CertificatesModule], controllers: [SessionsController], providers: [SessionsService], exports: [SessionsService] })

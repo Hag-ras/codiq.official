@@ -43,7 +43,7 @@ export default function AdminSessionsPage() {
                   <td className="px-4 py-3 text-right whitespace-nowrap">
                     <Link href={`/dashboard/admin/sessions/${s.id}/edit`} className="mr-4 text-sm font-semibold hover:underline">Edit</Link>
                     <button className="text-sm font-semibold text-danger hover:underline" onClick={async () => {
-                      if (!confirm(`Delete "${s.title}"? Submissions and quiz results will be removed.`)) return;
+                      if (!confirm(`Delete "${s.title}"? Its videos, submissions and quiz results will be removed. This cannot be undone.`)) return;
                       await api(`/sessions/${s.id}`, { method: 'DELETE' });
                       qc.invalidateQueries({ queryKey: ['admin-sessions'] });
                     }}>Delete</button>
