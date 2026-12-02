@@ -10,7 +10,7 @@ const STAFF = ['ADMIN', 'ASSISTANT'];
 export function ChatLauncher({ role }: { role: string | null }) {
   const path = usePathname();
   if (role && STAFF.includes(role)) return null;
-  if (path.startsWith('/record')) return null; // the page LiveKit records must stay clean
+  if (path.startsWith('/record') || path.startsWith('/live')) return null; // the recording stays clean, and a class has its own chat
   // The dashboard has a bottom tab bar on phones, so lift the button above it there.
   return <ChatWidget raised={path.startsWith('/dashboard')} />;
 }

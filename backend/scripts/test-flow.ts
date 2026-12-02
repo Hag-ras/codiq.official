@@ -40,7 +40,7 @@ async function login(email: string, password = PW): Promise<Jar> {
 }
 async function register(name: string, email: string, type: 'STUDENT' | 'PARENT', track?: string): Promise<Jar> {
   for (let i = 0; i < 40; i++) {
-    const r = await fetch(`${API}/api/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, email, password: PW, accountType: type, acceptTerms: true, ...(track ? { track } : {}) }) });
+    const r = await fetch(`${API}/api/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, email, password: PW, accountType: type, acceptTerms: true, phone: `010${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`, ...(type === 'STUDENT' ? { parentPhone: `011${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}` } : {}), ...(track ? { track } : {}) }) });
     if (r.status === 429) { await new Promise((ok) => setTimeout(ok, 5000)); continue; }
     if (r.status !== 201) throw new Error(`register ${email}: ${r.status} ${await r.text()}`);
     return cookieOf(r);

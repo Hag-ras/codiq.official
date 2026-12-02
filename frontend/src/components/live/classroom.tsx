@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Track } from 'livekit-client';
 import type { Participant } from 'livekit-client';
-import { Chat, GridLayout, ParticipantTile, VideoConference, useChat, useDataChannel, useIsMuted, useLocalParticipant, useParticipantInfo, useParticipants, useTracks } from '@livekit/components-react';
+import { GridLayout, ParticipantTile, VideoConference, useChat, useDataChannel, useIsMuted, useLocalParticipant, useParticipantInfo, useParticipants, useTracks } from '@livekit/components-react';
 import { api, uploadFile } from '@/lib/api';
 import { cx } from '@/components/ui';
 import { Board, type Laser } from './board';
@@ -67,7 +67,9 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
   const count = useParticipants().length;
 
   // Attendance heartbeat: tells the server every 30s that this person is here, focused, and what they did.
-  const { chatMessages } = useChat();
+  const { chatMessages, send: sendChat } = useChat();
+  // The code editor opens the first time it is needed and then stays, so nobody loses their code by switching tabs
+  const [coded, setCoded] = useState(false);
   const chatRef = useRef(chatMessages); chatRef.current = chatMessages;
   const acts = useRef(0);
   const counted = useRef(new Set<string>());
@@ -89,6 +91,7 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
     return () => clearInterval(t);
   }, [monitor, sessionId, localParticipant]);
 
+  useEffect(() => { if (view === 'code') setCoded(true); }, [view]);
   const key = slides ? `s:${slides.id}:${page}` : boardPage.n === 1 ? 'board' : `board:${boardPage.n}`;
   const canDraw = !monitor && (isHost || allow);
 
@@ -262,16 +265,18 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
         )}
       </div>}
 
-      {view === 'class' ? (
-        <div className="flex min-h-0 flex-1">
+      {/* The video stays in place behind the other tabs, so its chat keeps every message */}
+      {(!recorder || view === 'class') && (
+        <div className={cx('min-h-0 flex-1', view === 'class' ? 'flex' : 'hidden')}>
           <div className={cx('relative min-h-0 min-w-0 flex-1', !faces && 'codiq-no-faces')}>
             {recorder ? <RecorderGrid /> : <VideoConference />}
             {!recorder && <SlideHandle side="start" open={faces} onClick={() => setFaces(!faces)} />}
           </div>
           {people && <aside className="hidden w-72 shrink-0 overflow-y-auto border-s border-white/10 p-3 sm:block"><People tools={tools} /></aside>}
         </div>
-      ) : (
-        <div className="relative flex min-h-0 flex-1 flex-col gap-3 p-3 lg:flex-row">
+      )}
+      {(view !== 'class' || coded) && (
+        <div className={cx('relative min-h-0 flex-1 flex-col gap-3 p-3 lg:flex-row', view === 'class' ? 'hidden' : 'flex')}>
           <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
             {view === 'board' && (
               <>
@@ -306,16 +311,55 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
                   onUpsert={upsert} onRemove={remove} onClear={clear} onLaser={laser} />
               </>
             )}
-            {view === 'code' && (recorder && !shared ? <p className="m-auto text-lg text-white/60">Waiting for the instructor&apos;s code…</p> : <CodePanel isHost={isHost && !monitor} shared={shared} onShare={shareCode} onRun={() => { acts.current += 1; }} />)}
+            {view === 'code' && recorder && !shared && <p className="m-auto text-lg text-white/60">Waiting for the instructor&apos;s code…</p>}
+            {(coded || view === 'code') && !(recorder && !shared) && (
+              <div className={cx('min-h-0 flex-1 flex-col', view === 'code' ? 'flex' : 'hidden')}><CodePanel isHost={isHost && !monitor} shared={shared} onShare={shareCode} onRun={() => { acts.current += 1; }} /></div>
+            )}
           </div>
-          {recorder ? <RecorderStrip /> : (
+          {view === 'class' ? null : recorder ? <RecorderStrip /> : (
             <>
               {view === 'board' && <SlideHandle side="end" open={faces} onClick={() => setFaces(!faces)} />}
-              <div className={cx('contents', view === 'board' && !faces && '!hidden')}><Side tools={tools} /></div>
+              <div className={cx('contents', view === 'board' && !faces && '!hidden')}><Side tools={tools} messages={chatMessages} send={sendChat} /></div>
             </>
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+type ChatProps = { messages: ReturnType<typeof useChat>['chatMessages']; send: ReturnType<typeof useChat>['send'] };
+
+/** The class chat beside the board and code. Its messages are held by the classroom, so they survive tab changes. */
+function ChatPanel({ messages, send }: ChatProps) {
+  const [text, setText] = useState('');
+  const [error, setError] = useState('');
+  const end = useRef<HTMLLIElement>(null);
+  useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [messages.length]);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const t = text.trim();
+    if (!t) return;
+    try { await send(t); setText(''); setError(''); } catch { setError('Message not sent. Try again.'); }
+  };
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-2 p-1">
+      <ul aria-live="polite" className="min-h-0 flex-1 overflow-y-auto">
+        {!messages.length && <li className="p-2 text-sm text-white/45">No messages yet.</li>}
+        {messages.map((m, i) => (
+          <li key={`${m.timestamp}-${i}`} className="px-2 py-1.5 text-sm">
+            <span className="font-semibold">{m.from?.isLocal ? 'You' : m.from?.name || m.from?.identity || 'Someone'}</span>
+            <span className="ms-2 text-xs text-white/40">{new Date(m.timestamp).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span>
+            <p dir="auto" className="whitespace-pre-wrap text-white/85 [overflow-wrap:anywhere]">{m.message}</p>
+          </li>
+        ))}
+        <li ref={end} aria-hidden />
+      </ul>
+      {error && <p role="alert" className="px-2 text-xs text-[#f08a7a]">{error}</p>}
+      <form onSubmit={submit} className="flex gap-2">
+        <input aria-label="Message the class" dir="auto" value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} placeholder="Message the class" className="min-h-10 min-w-0 flex-1 rounded-lg bg-white/10 px-3 text-sm text-white outline-none placeholder:text-white/40" />
+        <button disabled={!text.trim()} className="min-h-10 rounded-lg bg-clay px-3 text-sm font-bold text-white disabled:opacity-40">Send</button>
+      </form>
     </div>
   );
 }
@@ -422,7 +466,7 @@ function People({ tools }: { tools: Tools | null }) {
 }
 
 /** Next to the whiteboard and the code editor: a grid of who is on camera, plus people and chat tabs. */
-function Side({ tools }: { tools: Tools | null }) {
+function Side({ tools, messages, send }: { tools: Tools | null } & ChatProps) {
   const [tab, setTab] = useState<'people' | 'chat'>('people');
   const count = useParticipants().length;
   const tracks = useTracks([{ source: Track.Source.Camera, withPlaceholder: false }, { source: Track.Source.ScreenShare, withPlaceholder: false }], { onlySubscribed: false });
@@ -437,7 +481,7 @@ function Side({ tools }: { tools: Tools | null }) {
       )}
       <div className="flex min-h-0 flex-1 flex-col gap-2">
         <div className="flex gap-2"><button className={pill(tab === 'people')} onClick={() => setTab('people')}>People ({count})</button><button className={pill(tab === 'chat')} onClick={() => setTab('chat')}>Chat</button></div>
-        <div className="min-h-0 flex-1 overflow-y-auto rounded-lg bg-white/5 p-1">{tab === 'people' ? <People tools={tools} /> : <Chat style={{ height: '100%' }} />}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto rounded-lg bg-white/5 p-1">{tab === 'people' ? <People tools={tools} /> : <ChatPanel messages={messages} send={send} />}</div>
       </div>
     </aside>
   );
