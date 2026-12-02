@@ -52,7 +52,10 @@ export default function LivePage({ params }: { params: Promise<{ sessionId: stri
 
 function TopBar({ title, sessionId, isHost, monitor }: { title: string; sessionId: string; isHost: boolean; monitor: boolean }) {
   const t = useT();
-  const { localParticipant } = useLocalParticipant();
+  const { localParticipant, isMicrophoneEnabled, isCameraEnabled } = useLocalParticipant();
+  const [note, setNote] = useState('');
+  // The mic and camera are reachable from every tab, so nobody teaches on the whiteboard muted without knowing
+  const setMic = async (on: boolean) => { try { await localParticipant.setMicrophoneEnabled(on); setNote(''); return true; } catch { setNote(t('Allow the microphone in your browser (the lock icon next to the address), then try again.')); return false; } };
   const participants = useParticipants();
   const [hand, setHand] = useState(false);
   const [recording, setRecording] = useState<'idle' | 'starting' | 'on'>('idle');
@@ -84,10 +87,24 @@ function TopBar({ title, sessionId, isHost, monitor }: { title: string; sessionI
             {hand ? t('Lower hand') : t('Raise hand')}
           </button>
         )}
+        {note && <span role="alert" className="max-w-xs text-xs text-[#f08a7a]">{note}</span>}
+        {!monitor && (
+          <>
+            <button aria-pressed={isMicrophoneEnabled} onClick={() => void setMic(!isMicrophoneEnabled)} className={`min-h-10 rounded-[10px] px-4 text-sm font-semibold ${isMicrophoneEnabled ? 'bg-[#3d7a5a] text-white hover:brightness-110' : 'bg-white/10 hover:bg-white/20'}`}>{isMicrophoneEnabled ? t('Mic on') : t('Mic off')}</button>
+            <button aria-pressed={isCameraEnabled} onClick={() => void localParticipant.setCameraEnabled(!isCameraEnabled).catch(() => setNote(t('Allow the camera in your browser, then try again.')))} className={`min-h-10 rounded-[10px] px-4 text-sm font-semibold ${isCameraEnabled ? 'bg-[#3d7a5a] text-white hover:brightness-110' : 'bg-white/10 hover:bg-white/20'}`}>{isCameraEnabled ? t('Camera on') : t('Camera off')}</button>
+          </>
+        )}
+        {(isHost || cohost) && recording === 'on' && !participants.some((p) => p.isMicrophoneEnabled) && (
+          <button onClick={() => void setMic(true)} className="min-h-10 animate-pulse rounded-[10px] bg-[#b3402a] px-4 text-sm font-bold text-white">{t('No sound is being recorded. Turn mic on')}</button>
+        )}
         {(isHost || cohost) && (
           <>
           <button disabled={recording !== 'idle'} className="min-h-10 rounded-[10px] bg-white/10 px-4 text-sm font-semibold hover:bg-white/20 disabled:opacity-60"
             onClick={async () => {
+              if (!isMicrophoneEnabled) {
+                if (!confirm(t('Your microphone is off, so the recording would have no sound. Turn it on and start recording?'))) return;
+                if (!(await setMic(true))) return;
+              }
               setRecording('starting');
               try {
                 await api(`/live/${sessionId}/recording/start`, { method: 'POST' }); setRecording('on');

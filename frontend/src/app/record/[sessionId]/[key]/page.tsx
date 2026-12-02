@@ -1,9 +1,20 @@
 'use client';
 import { use, useEffect, useState } from 'react';
-import { LiveKitRoom, RoomAudioRenderer } from '@livekit/components-react';
+import { LiveKitRoom, RoomAudioRenderer, useRoomContext } from '@livekit/components-react';
 import '@livekit/components-styles';
 import { Classroom } from '@/components/live/classroom';
 import { Logo } from '@/components/ui';
+
+/** Makes sure the recording browser is really playing the voices it should capture. */
+function PlayAudio() {
+  const room = useRoomContext();
+  useEffect(() => {
+    const go = () => void room.startAudio().catch(() => null);
+    const t = setInterval(go, 3000); go();
+    return () => clearInterval(t);
+  }, [room]);
+  return null;
+}
 
 /**
  * The page LiveKit opens (headless) and records for "Record class": the whole class as students see it, in a Codiq frame.
@@ -56,6 +67,7 @@ export default function RecordingPage({ params }: { params: Promise<{ sessionId:
                 className="flex min-h-0 flex-1 flex-col">
                 <Classroom sessionId={sessionId} isHost={false} monitor recorderKey={key} materials={[]} onMaterialAdded={() => undefined} />
                 <RoomAudioRenderer />
+                <PlayAudio />
               </LiveKitRoom>
             ) : <div className="m-auto text-white/50">Waiting for the class…</div>}
           </div>
