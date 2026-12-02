@@ -53,7 +53,7 @@ export async function SiteFooter() {
   return (
     <>
     <footer className="mt-24 bg-night text-day">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-6 px-5 py-10">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-6 px-5 pt-10 pb-24">
         <div className="flex flex-col gap-2">
           <Logo dark />
           <span className="font-mono text-sm text-[#b4b2ac]">{t('Think it. Code it.')}</span>
