@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Watermark } from '@/components/watermark';
 
 type YTPlayer = {
   getCurrentTime: () => number; getDuration: () => number; getPlayerState: () => number; destroy: () => void;
@@ -52,10 +53,11 @@ const FWD = 'M13 5V1l5 5-5 5V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z';
  * our own control bar (play, seek, skip, speed, volume, fullscreen, keyboard shortcuts). Viewers never click
  * through to YouTube. It reports watch progress every 15 seconds like the file player does.
  */
-export function YouTubePlayer({ videoId, startAt = 0, onPlay, onProgress }: {
+export function YouTubePlayer({ videoId, startAt = 0, watermark, onPlay, onProgress }: {
   videoId: string;
   /** Seconds to resume from (where the student stopped last time) */
   startAt?: number;
+  watermark?: string;
   onPlay?: () => void;
   /** `ended` is true only when the video played to the end (so the next visit starts from the beginning) */
   onProgress?: (seconds: number, completed: boolean, ended?: boolean) => void;
@@ -181,7 +183,7 @@ export function YouTubePlayer({ videoId, startAt = 0, onPlay, onProgress }: {
   const pct = dur > 0 ? (time / dur) * 100 : 0;
 
   return (
-    <div ref={wrap} tabIndex={0} onKeyDown={onKey} onMouseMove={wake} onMouseLeave={() => playing && setIdle(true)}
+    <div ref={wrap} onContextMenu={(e) => e.preventDefault()} tabIndex={0} onKeyDown={onKey} onMouseMove={wake} onMouseLeave={() => playing && setIdle(true)}
       className={`group relative aspect-video w-full bg-black outline-none select-none ${full ? 'h-dvh' : ''} ${playing && idle ? 'cursor-none' : ''}`}
       role="region" aria-label="Video player">
       <div ref={host} className="pointer-events-none absolute inset-0 [&_iframe]:size-full" />
@@ -216,6 +218,8 @@ export function YouTubePlayer({ videoId, startAt = 0, onPlay, onProgress }: {
           <Icon d={ended ? REPLAY : PLAY} size={36} />
         </button>
       )}
+
+      {watermark && <Watermark text={watermark} />}
 
       {/* control bar */}
       <div className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent px-3 pt-10 pb-2 text-white transition-opacity duration-200 ${showBar && ready ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>

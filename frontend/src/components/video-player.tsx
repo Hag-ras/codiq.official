@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cx } from '@/components/ui';
 import { useT } from '@/components/i18n-provider';
+import { Watermark } from '@/components/watermark';
 
 export type Quality = { label: string; url: string };
 
@@ -42,8 +43,12 @@ function suggest(list: Quality[]) {
  * volume, speed, quality (when the recording exists in several sizes), picture in picture, full screen
  * and keyboard shortcuts. Changing quality keeps the place, the speed and whether it was playing.
  */
-export function VideoPlayer({ src, qualities = [], title, startAt = 0, onPlay, onTime, onPause, onEnded }: {
+export function VideoPlayer({ src, qualities = [], title, startAt = 0, watermark, onExpired, onPlay, onTime, onPause, onEnded }: {
   src: string; qualities?: Quality[]; title?: string; startAt?: number;
+  /** Shown moving over the picture. Also turns off picture in picture and the phone's own full screen, which would leave it behind. */
+  watermark?: string;
+  /** Video links are short-lived: asks the page for new ones, and playback carries on from the same place */
+  onExpired?: () => void;
   onPlay?: () => void; onTime?: (v: HTMLVideoElement) => void; onPause?: (v: HTMLVideoElement) => void; onEnded?: (v: HTMLVideoElement) => void;
 }) {
   const t = useT();
@@ -72,6 +77,11 @@ export function VideoPlayer({ src, qualities = [], title, startAt = 0, onPlay, o
   /** Where to continue once the next file has loaded */
   const keep = useRef<{ at: number; play: boolean }>({ at: startAt > 5 ? startAt : 0, play: false });
 
+  /** Full screen made by the page itself, for phones that can only full-screen the bare video */
+  const [big, setBig] = useState(false);
+  const wantsPlay = useRef(false);
+  const renewed = useRef(0);
+
   const hasQualities = qualities.length > 1;
   useEffect(() => { setPip(!!document.pictureInPictureEnabled); setChoice(store.get('codiq-quality') ?? 'auto'); const v = Number(store.get('codiq-volume') ?? 1); if (v >= 0 && v <= 1) setVolume(v); }, []);
   useEffect(() => { if (hasQualities) setAuto(suggest(qualities)); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [hasQualities]);
@@ -79,6 +89,7 @@ export function VideoPlayer({ src, qualities = [], title, startAt = 0, onPlay, o
   const url = hasQualities ? picked?.url : src;
 
   // The file may have loaded before this page became interactive, so the load events never reached us
+  useEffect(() => { setFailed(false); }, [url]);
   useEffect(() => { const v = video.current; if (v && v.readyState >= 1) { setDur(v.duration); setHeight(v.videoHeight); setWaiting(false); } }, [url]);
 
   const pickQuality = (label: string) => {
@@ -98,6 +109,7 @@ export function VideoPlayer({ src, qualities = [], title, startAt = 0, onPlay, o
     const el = wrap.current, v = video.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
     if (document.fullscreenElement) void document.exitFullscreen();
     else if (el?.requestFullscreen) void el.requestFullscreen().catch(() => null);
+    else if (watermark) setBig((b) => !b); // iPhone: its own full screen would drop the watermark
     else v?.webkitEnterFullscreen?.(); // iPhone
   };
   const togglePip = () => { if (document.pictureInPictureElement) void document.exitPictureInPicture(); else void video.current?.requestPictureInPicture().catch(() => null); };
@@ -117,7 +129,7 @@ export function VideoPlayer({ src, qualities = [], title, startAt = 0, onPlay, o
     else if (k === 'arrowdown') setVol(volume - 0.1);
     else if (k === 'f') toggleFull();
     else if (k === 'm') toggleMute();
-    else if (k === 'escape') setMenu(null);
+    else if (k === 'escape') { setMenu(null); setBig(false); }
     else return;
     e.preventDefault(); wake();
   };
@@ -134,9 +146,9 @@ export function VideoPlayer({ src, qualities = [], title, startAt = 0, onPlay, o
   return (
     // never taller than the window, so the controls stay in view on wide pages
     <div className="mx-auto w-full max-w-[max(560px,calc((100dvh-320px)*16/9))] rounded-[22px] bg-gradient-to-br from-[#4f86d6]/70 via-white/10 to-[#c96a42]/60 p-[2px] shadow-[0_30px_60px_-30px_rgba(79,134,214,.45)]">
-      <div ref={wrap} dir="ltr" tabIndex={0} role="region" aria-label={title ? `${t('Video player')}: ${title}` : t('Video player')} onKeyDown={onKey} onMouseMove={wake} onTouchStart={wake} onMouseLeave={() => { if (playing) setIdle(true); }}
-        className={cx('relative aspect-video w-full overflow-hidden rounded-[20px] bg-[#0b0c0e] text-white outline-none select-none focus-visible:ring-2 focus-visible:ring-[#7fa8e3] [&:fullscreen]:aspect-auto [&:fullscreen]:h-dvh [&:fullscreen]:rounded-none', playing && idle && !menu && 'cursor-none')}>
-        {url && <video ref={video} src={url} playsInline preload="metadata" className="size-full object-contain" onContextMenu={(e) => e.preventDefault()}
+      <div ref={wrap} onContextMenu={(e) => e.preventDefault()} dir="ltr" tabIndex={0} role="region" aria-label={title ? `${t('Video player')}: ${title}` : t('Video player')} onKeyDown={onKey} onMouseMove={wake} onTouchStart={wake} onMouseLeave={() => { if (playing) setIdle(true); }}
+        className={cx('relative aspect-video w-full overflow-hidden rounded-[20px] bg-[#0b0c0e] text-white outline-none select-none focus-visible:ring-2 focus-visible:ring-[#7fa8e3] [&:fullscreen]:aspect-auto [&:fullscreen]:h-dvh [&:fullscreen]:rounded-none', playing && idle && !menu && 'cursor-none', big && '!fixed inset-0 z-[100] !aspect-auto !h-dvh !rounded-none')}>
+        {url && <video ref={video} src={url} playsInline preload="metadata" className="size-full object-contain" controlsList="nodownload noremoteplayback" disableRemotePlayback disablePictureInPicture={!!watermark}
           onLoadStart={() => setWaiting(true)}
           onLoadedMetadata={(e) => {
             const v = e.currentTarget, k = keep.current;
@@ -146,12 +158,20 @@ export function VideoPlayer({ src, qualities = [], title, startAt = 0, onPlay, o
             keep.current = { at: 0, play: false };
           }}
           onLoadedData={() => setWaiting(false)} onCanPlay={() => setWaiting(false)} onWaiting={() => setWaiting(true)} onPlaying={() => setWaiting(false)} onSeeked={() => setWaiting(false)}
-          onPlay={() => { setPlaying(true); setStarted(true); setEnded(false); wake(); onPlay?.(); }}
-          onPause={(e) => { setPlaying(false); if (!e.currentTarget.ended) onPause?.(e.currentTarget); }}
+          onPlay={() => { wantsPlay.current = true; setPlaying(true); setStarted(true); setEnded(false); wake(); onPlay?.(); }}
+          onPause={(e) => { if (!e.currentTarget.error) wantsPlay.current = false; setPlaying(false); if (!e.currentTarget.ended) onPause?.(e.currentTarget); }}
           onTimeUpdate={(e) => { setTime(e.currentTarget.currentTime); onTime?.(e.currentTarget); }}
           onProgress={(e) => { const b = e.currentTarget.buffered; if (b.length && e.currentTarget.duration) setBuffered(b.end(b.length - 1) / e.currentTarget.duration); }}
           onEnded={(e) => { setPlaying(false); setEnded(true); onEnded?.(e.currentTarget); }}
-          onError={() => { setFailed(true); setWaiting(false); }} />}
+          onError={(e) => {
+            // Most likely the link ran out: get a new one once, and only give up if that fails straight away too
+            if (onExpired && Date.now() - renewed.current > 30_000) {
+              renewed.current = Date.now();
+              keep.current = { at: e.currentTarget.currentTime || time || keep.current.at, play: wantsPlay.current };
+              setWaiting(true); onExpired();
+            } else { setFailed(true); setWaiting(false); }
+          }} />}
+        {watermark && <Watermark text={watermark} />}
 
         <button type="button" tabIndex={-1} aria-label={playing ? t('Pause') : t('Play')} onClick={() => { if (menu) setMenu(null); else toggle(); }} onDoubleClick={toggleFull} className="absolute inset-0 cursor-[inherit]" />
 
@@ -210,7 +230,7 @@ export function VideoPlayer({ src, qualities = [], title, startAt = 0, onPlay, o
                 </>}
               </div>}
             </div>
-            {pip && <button className={cx(btn, 'hidden sm:grid')} aria-label={t('Picture in picture')} onClick={togglePip}><Icon d={PIP} /></button>}
+            {pip && !watermark && <button className={cx(btn, 'hidden sm:grid')} aria-label={t('Picture in picture')} onClick={togglePip}><Icon d={PIP} /></button>}
             <button className={btn} aria-label={t('Full screen')} title="F" onClick={toggleFull}><Icon d={FULL} /></button>
           </div>
         </div>

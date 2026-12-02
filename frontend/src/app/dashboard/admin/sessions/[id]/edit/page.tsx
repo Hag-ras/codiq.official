@@ -138,6 +138,21 @@ function DangerZone({ s, onSaved }: TabProps) {
   );
 }
 
+/** Admin only: save the session's video files to this computer. */
+function DownloadVideo({ id }: { id: string }) {
+  const { data, error } = useQuery({ queryKey: ['recording-download', id], queryFn: () => api<{ files: { label: string; url: string }[] }>(`/sessions/${id}/recording/download`), refetchInterval: 30 * 60_000 });
+  if (error) return <Card><p className="text-sm text-danger">Could not prepare the download. Reload the page to try again.</p></Card>;
+  if (!data?.files.length) return null;
+  return (
+    <Card className="flex flex-wrap items-center justify-between gap-3">
+      <div><h2 className="font-semibold">Download video</h2><p className="text-sm text-muted">Saves the file to this computer. Only admins see this.</p></div>
+      <div className="flex flex-wrap gap-2">
+        {data.files.map((f) => <Button key={f.label} variant="secondary" onClick={() => window.location.assign(f.url)}>{f.label ? `Download ${f.label}` : 'Download'}</Button>)}
+      </div>
+    </Card>
+  );
+}
+
 function VideoTab({ s, onSaved, canDelete }: TabProps & { canDelete: boolean }) {
   const [url, setUrl] = useState(s.youtubeId ? `https://youtu.be/${s.youtubeId}` : '');
   const [uploading, setUploading] = useState(false);
@@ -145,6 +160,7 @@ function VideoTab({ s, onSaved, canDelete }: TabProps & { canDelete: boolean }) 
   const id = url.trim() ? /^[A-Za-z0-9_-]{11}$/.test(url.trim()) ? url.trim() : /(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/|\/live\/)([A-Za-z0-9_-]{11})/.exec(url)?.[1] : null;
   return (
     <div className="flex max-w-2xl flex-col gap-5">
+      {canDelete && s.hasRecording && <DownloadVideo id={s.id} />}
       {canDelete && s.hasRecording && (
         <Card className="flex flex-wrap items-center justify-between gap-3">
           <div><h2 className="font-semibold">Current video</h2><p className="text-sm text-muted">Deleting removes the video and its files for good.</p></div>

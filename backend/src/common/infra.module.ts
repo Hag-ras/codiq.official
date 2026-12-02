@@ -63,6 +63,10 @@ export class StorageService {
     } while (token);
     return keys;
   }
+  /** A short-lived link for watching a video; the player asks for a new one when it runs out. */
+  videoUrl(key: string) {
+    return getSignedUrl(this.s3, new GetObjectCommand({ Bucket: this.bucket, Key: key }), { expiresIn: 600 });
+  }
   downloadUrl(key: string, fileName?: string) {
     return getSignedUrl(
       this.s3,

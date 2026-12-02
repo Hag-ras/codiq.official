@@ -16,7 +16,9 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
   const { id } = use(params);
   const t = useT();
   const { data: s, error } = useQuery({ queryKey: ['session', id], queryFn: () => api<SessionDetail>(`/sessions/${id}`), staleTime: 0, refetchOnMount: 'always' });
-  const { data: me } = useQuery({ queryKey: ['me'], queryFn: () => api<{ role: string }>('/auth/me') });
+  const { data: me } = useQuery({ queryKey: ['me'], queryFn: () => api<{ role: string; name: string; email: string; phone: string | null }>('/auth/me') });
+  // Everyone but admins sees their own name over the video; wait to know who is watching before showing it
+  const watermark = !me || me.role === 'ADMIN' ? undefined : `${me.name} · ${me.phone || me.email}`;
   const [tab, setTab] = useState<Tab>('video');
   const isStudent = me?.role === 'STUDENT';
 
@@ -57,7 +59,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
         ))}
       </div>
 
-      {tab === 'video' && <VideoTab s={s} isStudent={isStudent} canMonitor={me?.role === 'ADMIN'} />}
+      {tab === 'video' && <VideoTab s={s} ready={!!me} watermark={watermark} isStudent={isStudent} canMonitor={me?.role === 'ADMIN'} />}
       {tab === 'materials' && (s.materials.length ? (
         <ul className="overflow-hidden rounded-(--radius-card) border border-line bg-white">
           {s.materials.map((m) => (
@@ -74,9 +76,10 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
   );
 }
 
-function VideoTab({ s, isStudent, canMonitor }: { s: SessionDetail; isStudent: boolean; canMonitor: boolean }) {
+function VideoTab({ s, ready, watermark, isStudent, canMonitor }: { s: SessionDetail; ready: boolean; watermark?: string; isStudent: boolean; canMonitor: boolean }) {
   const t = useT();
-  const { data } = useQuery({ queryKey: ['recording', s.id], queryFn: () => api<{ url?: string; youtubeId?: string; qualities?: Quality[] }>(`/sessions/${s.id}/recording`), enabled: s.hasRecording, staleTime: 50 * 60_000 });
+  // The links expire after a few minutes. They are only replaced when the player asks, so playback is never reloaded for nothing.
+  const { data, refetch } = useQuery({ queryKey: ['recording', s.id], gcTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false, queryFn: () => api<{ url?: string; youtubeId?: string; qualities?: Quality[] }>(`/sessions/${s.id}/recording`), enabled: s.hasRecording, staleTime: Infinity });
   const lastSent = useRef(0);
   const counted = useRef('');
   /** Pressing play counts as a view, once per visit to the page (the server also merges visits close together) */
@@ -124,10 +127,10 @@ function VideoTab({ s, isStudent, canMonitor }: { s: SessionDetail; isStudent: b
 
   return (
     <div className={data?.url ? undefined : 'overflow-hidden rounded-[22px] bg-night'}>
-      {data?.youtubeId ? (
-        <YouTubePlayer videoId={data.youtubeId} startAt={isStudent ? s.resumeAt : 0} onPlay={countView} onProgress={(t, done, ended) => { api(`/sessions/${s.id}/progress`, { method: 'POST', json: { watchedSeconds: t, positionSeconds: ended ? 0 : t, completed: done } }).catch(() => null); }} />
-      ) : data?.url ? (
-        <VideoPlayer key={s.id} src={data.url} qualities={data.qualities} title={s.title} startAt={isStudent ? s.resumeAt : 0}
+      {ready && data?.youtubeId ? (
+        <YouTubePlayer videoId={data.youtubeId} watermark={watermark} startAt={isStudent ? s.resumeAt : 0} onPlay={countView} onProgress={(t, done, ended) => { api(`/sessions/${s.id}/progress`, { method: 'POST', json: { watchedSeconds: t, positionSeconds: ended ? 0 : t, completed: done } }).catch(() => null); }} />
+      ) : ready && data?.url ? (
+        <VideoPlayer key={s.id} watermark={watermark} onExpired={() => void refetch()} src={data.url} qualities={data.qualities} title={s.title} startAt={isStudent ? s.resumeAt : 0}
           onPlay={countView} onTime={(v) => report(v)} onPause={(v) => report(v)} onEnded={(v) => report(v, true)} />
       ) : (
         <div className="aspect-video w-full animate-pulse" />

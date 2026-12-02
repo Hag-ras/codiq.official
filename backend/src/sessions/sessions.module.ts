@@ -286,7 +286,22 @@ export class SessionsService {
     const s = await this.prisma.session.findUniqueOrThrow({ where: { id }, select: { videoKey: true, youtubeId: true } });
     if (s.youtubeId) return { youtubeId: s.youtubeId };
     if (!s.videoKey) throw new NotFoundException('No recording yet');
-    return { url: await this.storage.downloadUrl(s.videoKey), qualities: await this.qualities(s.videoKey) };
+    return { url: await this.storage.videoUrl(s.videoKey), qualities: await this.qualities(s.videoKey) };
+  }
+
+  /** The video files of a session as save-to-disk links, one per size. Only the admin route calls this. */
+  async downloadFiles(id: string) {
+    const s = await this.prisma.session.findUnique({ where: { id }, select: { videoKey: true, title: true } });
+    if (!s) throw new NotFoundException('Session not found');
+    if (!s.videoKey) return { files: [] };
+    const m = /^(recording\/.+?)(?:\.\d{3,4}p)?\.mp4$/.exec(s.videoKey);
+    const sizes: [string, string][] = m ? [['720p', `${m[1]}.mp4`], ['480p', `${m[1]}.480p.mp4`], ['360p', `${m[1]}.360p.mp4`]] : [];
+    const found = (await Promise.all(sizes.map(async (f) => ((await this.storage.head(f[1])) ? f : null)))).filter((f) => !!f);
+    const files: [string, string][] = found.some((f) => f[0] !== '720p') ? found : [['', s.videoKey]];
+    // Header values must be plain ASCII, so other characters (Arabic titles) are dropped from the file name
+    const name = s.title.replace(/[^A-Za-z0-9 _-]+/g, '').trim().replace(/\s+/g, '-') || `session-${id}`;
+    const ext = /\.[A-Za-z0-9]{2,5}$/.exec(s.videoKey)?.[0] ?? '.mp4';
+    return { files: await Promise.all(files.map(async ([label, key]) => ({ label, url: await this.storage.downloadUrl(key, `${name}${label ? `-${label}` : ''}${ext}`) }))) };
   }
 
   /** The sizes a class recording exists in, best first. Empty when there is only the one file (uploads and older recordings). */
@@ -296,7 +311,7 @@ export class SessionsService {
     const files: [string, string][] = [['720p', `${m[1]}.mp4`], ...[480, 360].map((h): [string, string] => [`${h}p`, `${m[1]}.${h}p.mp4`])];
     const found = (await Promise.all(files.map(async ([label, key]) => ((await this.storage.head(key)) ? { label, key } : null)))).filter((f) => !!f);
     if (!found.some((f) => f.label !== '720p')) return [];
-    return Promise.all(found.map(async (f) => ({ label: f.label, url: await this.storage.downloadUrl(f.key) })));
+    return Promise.all(found.map(async (f) => ({ label: f.label, url: await this.storage.videoUrl(f.key) })));
   }
 
   /**
@@ -434,6 +449,10 @@ class SessionsController {
     await this.access.assertSessionAccess(u, id);
     return this.sessions.removeQuiz(id);
   }
+
+  @Roles(Role.ADMIN)
+  @Get(':id/recording/download')
+  downloadRecording(@Param('id') id: string) { return this.sessions.downloadFiles(id); }
 
   @Roles(Role.ADMIN)
   @Delete(':id/recording') @HttpCode(204)
