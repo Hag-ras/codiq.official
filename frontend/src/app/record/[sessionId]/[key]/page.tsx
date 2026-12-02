@@ -22,6 +22,30 @@ function PlayAudio() {
  */
 export default function RecordingPage({ params }: { params: Promise<{ sessionId: string; key: string }> }) {
   const { sessionId, key } = use(params);
+  // The class is laid out on a 1280x720 stage and scaled to the size being recorded (1080p down to 360p),
+  // so every quality shows the same picture. A frame is used so the layout sees 1280 pixels whatever the recorder's window is.
+  const [mode, setMode] = useState<{ framed: boolean; scale: number; query: string } | null>(null);
+  useEffect(() => {
+    const inside = new URLSearchParams(window.location.search).has('framed');
+    setMode({ framed: inside, scale: inside ? 1 : window.innerWidth / 1280, query: window.location.search });
+    if (inside) return;
+    const relay = (e: MessageEvent) => { if (e.origin === window.location.origin && (e.data === 'START_RECORDING' || e.data === 'END_RECORDING')) console.log(e.data); };
+    window.addEventListener('message', relay);
+    return () => window.removeEventListener('message', relay);
+  }, []);
+  if (!mode) return <div className="fixed inset-0 z-[9999] bg-[#0b0c0e]" />;
+  if (!mode.framed && Math.abs(mode.scale - 1) > 0.02) return (
+    <div className="fixed inset-0 z-[9999] overflow-hidden bg-[#0b0c0e]">
+      <iframe title="Class" allow="autoplay" src={`/record/${sessionId}/${key}${mode.query}${mode.query ? '&' : '?'}framed=1`}
+        style={{ width: 1280, height: 720, border: 0, transform: `scale(${mode.scale})`, transformOrigin: '0 0' }} />
+    </div>
+  );
+  return <Stage sessionId={sessionId} recorderKey={key} framed={mode.framed} />;
+}
+
+function Stage({ sessionId, recorderKey: key, framed }: { sessionId: string; recorderKey: string; framed: boolean }) {
+  // LiveKit starts and stops on these messages from the top page
+  const signal = (m: string) => { if (framed) window.parent.postMessage(m, window.location.origin); else console.log(m); };
   const [conn, setConn] = useState<{ url: string; token: string } | null>(null);
   const [info, setInfo] = useState<{ title: string; course: string }>({ title: '', course: '' });
   const [secs, setSecs] = useState(0);
@@ -63,7 +87,7 @@ export default function RecordingPage({ params }: { params: Promise<{ sessionId:
           <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[20px] bg-[#111214]">
             {conn ? (
               <LiveKitRoom serverUrl={conn.url} token={conn.token} connect video={false} audio={false}
-                onConnected={() => console.log('START_RECORDING')} onDisconnected={() => console.log('END_RECORDING')}
+                onConnected={() => signal('START_RECORDING')} onDisconnected={() => signal('END_RECORDING')}
                 className="flex min-h-0 flex-1 flex-col">
                 <Classroom sessionId={sessionId} isHost={false} monitor recorderKey={key} materials={[]} onMaterialAdded={() => undefined} />
                 <RoomAudioRenderer />

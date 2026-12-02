@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Logger, Module, Param, Post, Query, Req } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Request } from 'express';
-import { AccessToken, EgressClient, EgressStatus, EncodedFileOutput, RoomServiceClient, S3Upload, TrackSource, WebhookReceiver } from 'livekit-server-sdk';
+import { AccessToken, EgressClient, EgressStatus, EncodedFileOutput, EncodingOptions, RoomServiceClient, S3Upload, TrackSource, WebhookReceiver } from 'livekit-server-sdk';
 import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 import { Role } from '@prisma/client';
 import { createHmac, timingSafeEqual } from 'crypto';
@@ -39,6 +39,13 @@ export function engagement(r: { activeSeconds: number; camSeconds: number; micSe
  * Built-in classroom on LiveKit. The LiveKit room name is the session id.
  * Video, audio, screen share and chat come from LiveKit; "raise hand" uses participant attributes.
  */
+const FULL_QUALITY = 1080;
+/** Video bitrate in kbps for each recorded height. */
+const BITRATE: Record<number, number> = { 1080: 4500, 720: 2500, 480: 1200, 360: 700 };
+const encoding = (height: number) => new EncodingOptions({ width: Math.ceil((height * 16) / 18) * 2, height, framerate: 30, videoBitrate: BITRATE[height], audioBitrate: height >= 720 ? 128 : 96 });
+/** A smaller copy of a recording: "….480p.mp4" */
+const isRendition = (key: string) => /\.\d{3,4}p\.mp4$/.test(key);
+
 /** The storage key of a finished recording. LiveKit reports it in different fields depending on version and storage. */
 function recordingKey(e: { fileResults?: { filename?: string; location?: string }[]; result?: { case?: string; value?: unknown } }): string | undefined {
   const f = e.fileResults?.[0];
@@ -250,7 +257,9 @@ class LiveController {
     for (const e of all) report?.push(`${EgressStatus[e.status] ?? e.status}${e.error ? `: ${e.error.slice(0, 200)}` : ''}${recordingKey(e) ? '' : ` (no file name: ${JSON.stringify(e.fileResults?.[0] ?? e.result ?? null).slice(0, 200)})`}`);
     const done = all.filter((e) => e.status === EgressStatus.EGRESS_COMPLETE && recordingKey(e));
     done.sort((a, b) => Number(b.startedAt) - Number(a.startedAt));
-    const filename = done[0] && recordingKey(done[0]);
+    // The full quality file is the recording; a smaller copy only stands in if no full one finished
+    const best = done.find((e) => !isRendition(recordingKey(e)!)) ?? done[0];
+    const filename = best && recordingKey(best);
     if (!filename) return false;
     await this.prisma.session.updateMany({ where: { id: sessionId, OR: [{ videoKey: null }, { videoKey: { not: filename } }] }, data: { videoKey: filename } });
     this.log.log(`Recording attached for ${sessionId}`);
@@ -276,8 +285,9 @@ class LiveController {
       if (!me?.cohost) throw new ForbiddenException('Only the host and co-hosts can record');
     }
     const egress = new EgressClient(this.config.getOrThrow('LIVEKIT_HTTP_URL'), ...this.creds());
-    const file = new EncodedFileOutput({
-      filepath: `recording/${sessionId}/{time}.mp4`,
+    const stamp = new Date().toISOString().slice(0, 19).replace(/:/g, '');
+    const file = (filepath: string) => new EncodedFileOutput({
+      filepath,
       output: {
         case: 's3',
         value: new S3Upload({
@@ -292,7 +302,13 @@ class LiveController {
     });
     // Record our own page (video, whiteboard, slides and code, in a Codiq frame) instead of LiveKit's plain camera layout
     const base = (this.config.get<string>('FRONTEND_URL') ?? '').replace(/\/$/, '');
-    const info = await egress.startRoomCompositeEgress(sessionId, { file }, { customBaseUrl: `${base}/record/${sessionId}/${this.recorderKey(sessionId)}` });
+    const customBaseUrl = `${base}/record/${sessionId}/${this.recorderKey(sessionId)}`;
+    const record = (height: number, filepath: string) => egress.startRoomCompositeEgress(sessionId, { file: file(filepath) }, { customBaseUrl, encodingOptions: encoding(height) });
+    const info = await record(FULL_QUALITY, `recording/${sessionId}/${stamp}.mp4`);
+    // Smaller copies for the player's quality menu are off unless RECORD_QUALITIES asks for them ("480" or "720,480,360").
+    // Each copy is its own LiveKit recording and is billed as one; if the plan refuses a copy, the class is still recorded.
+    const extras = (this.config.get<string>('RECORD_QUALITIES') ?? '').split(',').map(Number).filter((h) => h in BITRATE && h !== FULL_QUALITY);
+    for (const h of extras) await record(h, `recording/${sessionId}/${stamp}.${h}p.mp4`).catch((e: Error) => this.log.warn(`No ${h}p copy for ${sessionId}: ${e.message}`));
     return { egressId: info.egressId };
   }
 
@@ -303,7 +319,7 @@ class LiveController {
     const event = await receiver.receive((req.body as Buffer).toString(), req.headers.authorization);
     if (event.event === 'egress_ended' && event.egressInfo) {
       const filename = recordingKey(event.egressInfo);
-      if (filename) {
+      if (filename && !isRendition(filename)) {
         await this.prisma.session.update({ where: { id: event.egressInfo.roomName }, data: { videoKey: filename } });
         this.log.log(`Recording saved for ${event.egressInfo.roomName}`);
       }

@@ -54,6 +54,29 @@ export function DashboardNav({ me }: { me: Me }) {
   const t = useT();
   const items = NAV[me.role];
   useEffect(() => { chatSocket(); }, []); // keeps everyone signed in counted as online
+  // The left panel can be folded away to give pages more room. The choice is remembered on this device
+  // (the root layout applies it before the first paint) and Ctrl+B / ⌘B switches it.
+  const [folded, setFolded] = useState(false);
+  const fold = (on: boolean) => {
+    setFolded(on);
+    document.documentElement.dataset.side = on ? 'rail' : 'full';
+    try { localStorage.setItem('side', on ? 'rail' : 'full'); } catch { /* private window */ }
+  };
+  useEffect(() => { setFolded(document.documentElement.dataset.side === 'rail'); }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'b' || (e.target as HTMLElement).closest?.('input, textarea, [contenteditable="true"]')) return;
+      e.preventDefault(); fold(document.documentElement.dataset.side !== 'rail');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const toggle = (
+    <button type="button" onClick={() => fold(!folded)} aria-expanded={!folded} aria-label={folded ? t('Show the side panel') : t('Hide the side panel')} title={`${folded ? t('Show the side panel') : t('Hide the side panel')} (Ctrl+B)`}
+      className="grid size-10 shrink-0 place-items-center rounded-[10px] text-muted hover:bg-black/5 hover:text-ink">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="rtl:-scale-x-100" aria-hidden><path d="M5 4h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2zM9 4v16" /><path d={folded ? 'M13 9l3 3-3 3' : 'M16 9l-3 3 3 3'} /></svg>
+    </button>
+  );
   const waiting = useWaitingChats(me.role === 'ADMIN' || me.role === 'ASSISTANT');
   const badge = (href: string) => href === '/dashboard/inbox' && waiting > 0
     ? <span className="ms-auto grid min-w-5 place-items-center rounded-full bg-clay px-1.5 text-[11px] font-bold leading-5 text-white" aria-label={`${waiting} waiting`}>{waiting > 99 ? '99+' : waiting}</span>
@@ -67,8 +90,15 @@ export function DashboardNav({ me }: { me: Me }) {
 
   return (
     <>
-      <aside className="sticky top-0 hidden h-dvh flex-col border-e border-line bg-paper px-4 py-6 md:flex">
-        <Link href="/" className="mb-8 px-2"><Logo /></Link>
+      <aside className="sticky top-0 hidden h-dvh min-w-0 border-e border-line bg-paper md:block">
+        {/* folded: just the button, a dot for waiting chats and the profile picture */}
+        <div className="side-rail h-full flex-col items-center gap-4 py-5">
+          {toggle}
+          {waiting > 0 && <Link href="/dashboard/inbox" className="grid min-w-6 place-items-center rounded-full bg-clay px-1.5 text-[11px] font-bold leading-6 text-white" aria-label={`${waiting} waiting`}>{waiting > 99 ? '99+' : waiting}</Link>}
+          <Link href="/dashboard/profile" className="mt-auto" aria-label="Your profile"><Avatar name={me.name} src={me.avatar} size={36} /></Link>
+        </div>
+        <div className="side-full h-full flex-col overflow-y-auto px-4 py-6">
+        <div className="mb-8 flex items-center justify-between gap-2 ps-2"><Link href="/"><Logo /></Link>{toggle}</div>
         <nav className="flex flex-col gap-1">
           {items.map(([href, label]) => (
             <Link key={href} href={href}
@@ -86,6 +116,7 @@ export function DashboardNav({ me }: { me: Me }) {
             </div>
           </Link>
           <button onClick={logout} className="self-start text-sm font-semibold text-muted hover:text-ink">{t('Log out')}</button>
+        </div>
         </div>
       </aside>
 

@@ -14,7 +14,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   if (!me) redirect('/login?next=/dashboard');
   if (!me.profileComplete) redirect('/complete-profile');
   return (
-    <div data-track={me.role === 'STUDENT' ? me.track ?? undefined : undefined} className="min-h-dvh md:grid md:grid-cols-[240px_1fr]">
+    <div data-track={me.role === 'STUDENT' ? me.track ?? undefined : undefined} className="side-grid min-h-dvh md:grid md:grid-cols-[var(--side,240px)_minmax(0,1fr)]">
       <DashboardNav me={me} />
       {(me.role === 'ADMIN' || me.role === 'ASSISTANT') && <StaffAlerts />}
       <main className="min-w-0 px-5 pt-6 pb-28 md:px-10 md:pt-10 md:pb-12">

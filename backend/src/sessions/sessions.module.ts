@@ -281,7 +281,17 @@ export class SessionsService {
     const s = await this.prisma.session.findUniqueOrThrow({ where: { id }, select: { videoKey: true, youtubeId: true } });
     if (s.youtubeId) return { youtubeId: s.youtubeId };
     if (!s.videoKey) throw new NotFoundException('No recording yet');
-    return { url: await this.storage.downloadUrl(s.videoKey) };
+    return { url: await this.storage.downloadUrl(s.videoKey), qualities: await this.qualities(s.videoKey) };
+  }
+
+  /** The sizes a class recording exists in, best first. Empty when there is only the one file (uploads and older recordings). */
+  private async qualities(videoKey: string) {
+    const m = /^(recording\/.+?)(?:\.\d{3,4}p)?\.mp4$/.exec(videoKey);
+    if (!m) return [];
+    const files: [string, string][] = [['1080p', `${m[1]}.mp4`], ...[720, 480, 360].map((h): [string, string] => [`${h}p`, `${m[1]}.${h}p.mp4`])];
+    const found = (await Promise.all(files.map(async ([label, key]) => ((await this.storage.head(key)) ? { label, key } : null)))).filter((f) => !!f);
+    if (!found.some((f) => f.label !== '1080p')) return [];
+    return Promise.all(found.map(async (f) => ({ label: f.label, url: await this.storage.downloadUrl(f.key) })));
   }
 
   async progress(user: AuthUser, id: string, dto: ProgressDto) {

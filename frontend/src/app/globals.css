@@ -151,3 +151,12 @@ html.theme-fade, html.theme-fade * { transition: background-color 0.3s ease, bor
 .codiq-no-faces .lk-focus-layout { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: minmax(0, 1fr) !important; }
 .codiq-no-faces .lk-focus-layout > .lk-carousel { display: none !important; }
 .lk-focus-layout { transition: grid-template-columns 0.25s ease; }
+
+/* Dashboard left panel: full, or folded to a narrow rail */
+:root[data-side="rail"] { --side: 68px; }
+.side-grid { transition: grid-template-columns 0.22s ease; }
+.side-full { display: flex; }
+.side-rail { display: none; }
+:root[data-side="rail"] .side-full { display: none; }
+:root[data-side="rail"] .side-rail { display: flex; }
+:root[data-side="rail"] .side-grid main > div { max-width: 76rem; }

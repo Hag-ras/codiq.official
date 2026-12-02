@@ -7,6 +7,7 @@ import { fmtDate, fmtSize } from '@/lib/format';
 import { Badge, Button, ButtonLink, Card, Empty, Textarea, cx } from '@/components/ui';
 import type { SessionDetail } from '@/lib/types';
 import { YouTubePlayer } from '@/components/youtube-player';
+import { VideoPlayer, type Quality } from '@/components/video-player';
 import { useT } from '@/components/i18n-provider';
 
 type Tab = 'video' | 'materials' | 'assignment' | 'quiz';
@@ -44,7 +45,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
         <Link href={`/dashboard/sessions/${s.id}/report`} className="mt-3 inline-flex min-h-10 items-center rounded-[10px] border border-line bg-white px-4 text-[15px] font-semibold hover:border-ink">{t('Attendance & engagement report')}</Link>
       )}
 
-      <div className="mt-6 mb-5 flex gap-1 overflow-x-auto border-b border-line">
+      <div className="mt-6 mb-5 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line">
         {tabs.map(([tk, label]) => (
           <button key={tk} onClick={() => setTab(tk)}
             className={cx('-mb-px min-h-11 shrink-0 border-b-2 px-3 text-[15px] font-semibold', tab === tk ? 'border-(--accent) text-ink' : 'border-transparent text-muted')}>
@@ -72,7 +73,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
 
 function VideoTab({ s, isStudent, canMonitor }: { s: SessionDetail; isStudent: boolean; canMonitor: boolean }) {
   const t = useT();
-  const { data } = useQuery({ queryKey: ['recording', s.id], queryFn: () => api<{ url?: string; youtubeId?: string }>(`/sessions/${s.id}/recording`), enabled: s.hasRecording, staleTime: 50 * 60_000 });
+  const { data } = useQuery({ queryKey: ['recording', s.id], queryFn: () => api<{ url?: string; youtubeId?: string; qualities?: Quality[] }>(`/sessions/${s.id}/recording`), enabled: s.hasRecording, staleTime: 50 * 60_000 });
   const lastSent = useRef(0);
   const [checking, setChecking] = useState('');
   const checkRecording = async () => {
@@ -112,13 +113,12 @@ function VideoTab({ s, isStudent, canMonitor }: { s: SessionDetail; isStudent: b
   };
 
   return (
-    <div className="overflow-hidden rounded-(--radius-card) bg-night">
+    <div className={data?.url ? undefined : 'overflow-hidden rounded-[22px] bg-night'}>
       {data?.youtubeId ? (
         <YouTubePlayer videoId={data.youtubeId} startAt={isStudent ? s.resumeAt : 0} onProgress={(t, done, ended) => { api(`/sessions/${s.id}/progress`, { method: 'POST', json: { watchedSeconds: t, positionSeconds: ended ? 0 : t, completed: done } }).catch(() => null); }} />
       ) : data?.url ? (
-        <video src={data.url} controls playsInline controlsList="nodownload" className="aspect-video w-full"
-          onLoadedMetadata={(e) => { const v = e.currentTarget; if (isStudent && s.resumeAt > 5 && s.resumeAt < v.duration - 10) v.currentTime = s.resumeAt; }}
-          onTimeUpdate={(e) => report(e.currentTarget)} onPause={(e) => { if (!e.currentTarget.ended) report(e.currentTarget); }} onEnded={(e) => report(e.currentTarget, true)} />
+        <VideoPlayer key={s.id} src={data.url} qualities={data.qualities} title={s.title} startAt={isStudent ? s.resumeAt : 0}
+          onTime={(v) => report(v)} onPause={(v) => report(v)} onEnded={(v) => report(v, true)} />
       ) : (
         <div className="aspect-video w-full animate-pulse" />
       )}
