@@ -60,13 +60,25 @@ function CodeMirror({ value, onChange, lang, readOnly }: { value: string; onChan
 type Line = { t: 'out' | 'err' | 'info'; m: string };
 
 const PY_WORKER = `
-let py;
-onmessage = async (e) => {
-  try {
-    if (!py) {
-      importScripts('https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js');
-      py = await loadPyodide();
+const SOURCES = ['https://cdn.jsdelivr.net/pyodide/v0.26.4/full/', 'https://unpkg.com/pyodide@0.26.4/'];
+let loading;
+const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timed out')), ms))]);
+function load() {
+  if (!loading) loading = (async () => {
+    let last;
+    for (const base of SOURCES) {
+      try { importScripts(base + 'pyodide.js'); return await within(loadPyodide({ indexURL: base }), 60000); }
+      catch (e) { last = e; }
     }
+    throw new Error('Could not download Python (' + (last && last.message || last) + '). Check the internet connection, or an ad blocker blocking cdn.jsdelivr.net and unpkg.com.');
+  })().catch((e) => { loading = undefined; throw e; });
+  return loading;
+}
+onmessage = async (e) => {
+  if (e.data.warm) { load().catch(() => {}); return; }
+  try {
+    const py = await load();
+    await py.loadPackagesFromImports(e.data.code);
     postMessage({ t: 'ready' });
     const q = String(e.data.stdin || '').split('\\n');
     py.setStdin({ stdin: () => (q.length ? q.shift() : undefined) });
@@ -80,25 +92,39 @@ onmessage = async (e) => {
   postMessage({ t: 'done' });
 };`;
 let pyWorker: Worker | null = null;
+let stopRun: (() => void) | null = null;
+
+/** The Python engine is a big download the first time, so it starts as soon as the code editor opens. */
+function pythonWorker() {
+  if (!pyWorker) {
+    pyWorker = new Worker(URL.createObjectURL(new Blob([PY_WORKER], { type: 'text/javascript' })));
+    pyWorker.postMessage({ warm: true });
+  }
+  return pyWorker;
+}
 
 function runPython(code: string, stdin: string, push: (l: Line) => void): Promise<void> {
   return new Promise((resolve) => {
-    if (!pyWorker) pyWorker = new Worker(URL.createObjectURL(new Blob([PY_WORKER], { type: 'text/javascript' })));
-    const w = pyWorker;
-    let timer = setTimeout(() => finish('Python took too long to start. Check your internet connection and try again.', true), 90_000);
+    const w = pythonWorker();
+    const started = Date.now();
+    let timer = setTimeout(() => finish('Python could not start. Check the internet connection and press Run again.', true), 150_000);
+    const waiting = () => { const s = Math.round((Date.now() - started) / 1000); push({ t: 'info', m: s < 3 ? 'Running…' : `Getting Python ready (the first time downloads about 12 MB)… ${s}s` }); };
+    const tick = setInterval(waiting, 1000);
     const finish = (msg?: string, kill?: boolean) => {
-      clearTimeout(timer); w.onmessage = null;
+      clearTimeout(timer); clearInterval(tick); w.onmessage = null; w.onerror = null; stopRun = null;
       if (kill) { w.terminate(); pyWorker = null; }
       if (msg) push({ t: 'err', m: msg });
       resolve();
     };
+    stopRun = () => finish('Stopped.', true);
+    w.onerror = (e) => finish(`Python crashed: ${e.message || 'unknown error'}. Press Run again.`, true);
     w.onmessage = (e: MessageEvent<{ t: string; m?: string }>) => {
       const d = e.data;
-      if (d.t === 'ready') { clearTimeout(timer); timer = setTimeout(() => finish('Stopped: the program ran for more than 10 seconds.', true), 10_000); }
+      if (d.t === 'ready') { clearTimeout(timer); clearInterval(tick); timer = setTimeout(() => finish('Stopped: the program ran for more than 15 seconds.', true), 15_000); }
       else if (d.t === 'out' || d.t === 'err') push({ t: d.t, m: d.m ?? '' });
       else if (d.t === 'done') finish();
     };
-    push({ t: 'info', m: pyWorker && w ? 'Running…' : '' });
+    waiting();
     w.postMessage({ code, stdin });
   });
 }
@@ -155,6 +181,7 @@ export function CodePanel({ isHost, shared, onShare, onRun }: {
   const viewingHost = !sharing && tab === 'host' && !!shared;
   const shownLang = viewingHost ? shared!.lang : lang;
   const shownCode = viewingHost ? shared!.code : code;
+  useEffect(() => { if (shownLang === 'python') pythonWorker(); }, [shownLang]);
   // Jump to the shared code when sharing starts (and back to their own when it stops)
   const isShared = !!shared;
   useEffect(() => { setTab(isShared ? 'host' : 'mine'); }, [isShared]);
@@ -208,6 +235,7 @@ export function CodePanel({ isHost, shared, onShare, onRun }: {
           {LANGS.map((l) => <option key={l.id} value={l.id} className="text-ink">{l.label}</option>)}
         </select>
         <button className="min-h-9 rounded-lg bg-clay px-4 text-sm font-bold text-white hover:opacity-90 disabled:opacity-60" disabled={running} onClick={run}>{running ? 'Running…' : '▶ Run'}</button>
+        {running && shownLang === 'python' && <button className={pill(false)} onClick={() => stopRun?.()}>Stop</button>}
         {viewingHost && <button className={pill(false)} onClick={() => { setLang(shared!.lang); setCode(shared!.code); setTab('mine'); }}>Copy to my editor</button>}
         {isHost && <button className={pill(sharing)} onClick={toggleShare}>{sharing ? '● Sharing with class (stop)' : 'Share with class'}</button>}
         {!viewingHost && <button className={pill(false)} onClick={() => { setCode(STARTER[lang]); setPreview(null); if (sharing) broadcast(true, lang, STARTER[lang]); }}>Reset</button>}
