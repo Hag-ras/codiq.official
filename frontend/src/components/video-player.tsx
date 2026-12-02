@@ -21,6 +21,7 @@ const FULL = 'M5 5h5v2H7v3H5zm9 0h5v5h-2V7h-3zM5 14h2v3h3v2H5zm12 0h2v5h-5v-2h3z
 const BACK = 'M11 5V1L6 6l5 5V7a6 6 0 1 1-6 6H3a8 8 0 1 0 8-8z';
 const FWD = 'M13 5V1l5 5-5 5V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z';
 const PIP = 'M3 5h18v14H3zm2 2v10h14V7zm6 4h7v5h-7z';
+const GEAR = 'M19.4 13a7.6 7.6 0 000-2l2.1-1.6-2-3.5-2.5 1a7.5 7.5 0 00-1.7-1L15 3.2h-4l-.4 2.7a7.5 7.5 0 00-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 000 2l-2.1 1.6 2 3.5 2.5-1a7.5 7.5 0 001.7 1l.4 2.7h4l.4-2.7a7.5 7.5 0 001.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 110-7 3.5 3.5 0 010 7z';
 
 const store = {
   get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -65,6 +66,8 @@ export function VideoPlayer({ src, qualities = [], title, startAt = 0, onTime, o
   const [hover, setHover] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   const [pip, setPip] = useState(false);
+  /** Height of the picture that is loaded: names the only quality when there are no smaller copies */
+  const [height, setHeight] = useState(0);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   /** Where to continue once the next file has loaded */
   const keep = useRef<{ at: number; play: boolean }>({ at: startAt > 5 ? startAt : 0, play: false });
@@ -74,6 +77,9 @@ export function VideoPlayer({ src, qualities = [], title, startAt = 0, onTime, o
   useEffect(() => { if (hasQualities) setAuto(suggest(qualities)); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [hasQualities]);
   const picked = hasQualities ? qualities.find((q) => q.label === choice) ?? auto : null;
   const url = hasQualities ? picked?.url : src;
+
+  // The file may have loaded before this page became interactive, so the load events never reached us
+  useEffect(() => { const v = video.current; if (v && v.readyState >= 1) { setDur(v.duration); setHeight(v.videoHeight); setWaiting(false); } }, [url]);
 
   const pickQuality = (label: string) => {
     const v = video.current;
@@ -121,7 +127,9 @@ export function VideoPlayer({ src, qualities = [], title, startAt = 0, onTime, o
   const btn = 'grid h-10 min-w-10 shrink-0 place-items-center rounded-xl transition hover:bg-white/15';
   const pop = 'absolute end-0 bottom-full z-20 mb-2 flex min-w-36 flex-col rounded-xl border border-white/10 bg-[#16171b]/95 p-1 shadow-2xl backdrop-blur';
   const option = (on: boolean) => cx('flex items-center justify-between gap-4 rounded-lg px-3 py-2 text-start text-sm font-semibold hover:bg-white/10', on && 'text-[#7fa8e3]');
-  const qualityLabel = choice !== 'auto' && qualities.some((q) => q.label === choice) ? choice : `${t('Auto')}${auto ? ` · ${auto.label}` : ''}`;
+  const only = height ? `${height}p` : '';
+  /** Shown beside the gear: the size that is playing, nothing until it is known */
+  const playingSize = !hasQualities ? only : choice !== 'auto' && qualities.some((q) => q.label === choice) ? choice : auto?.label ?? '';
 
   return (
     // never taller than the window, so the controls stay in view on wide pages
@@ -132,7 +140,7 @@ export function VideoPlayer({ src, qualities = [], title, startAt = 0, onTime, o
           onLoadStart={() => setWaiting(true)}
           onLoadedMetadata={(e) => {
             const v = e.currentTarget, k = keep.current;
-            setDur(v.duration); v.playbackRate = speed; v.volume = volume; v.muted = muted;
+            setDur(v.duration); setHeight(v.videoHeight); v.playbackRate = speed; v.volume = volume; v.muted = muted;
             if (k.at > 0 && k.at < v.duration - (k.play ? 0.5 : 10)) v.currentTime = k.at;
             if (k.play) void v.play().catch(() => null);
             keep.current = { at: 0, play: false };
@@ -189,16 +197,19 @@ export function VideoPlayer({ src, qualities = [], title, startAt = 0, onTime, o
               <button className={cx(btn, 'px-2 font-mono text-sm font-bold')} aria-label={t('Playback speed')} aria-expanded={menu === 'speed'} onClick={() => setMenu(menu === 'speed' ? null : 'speed')}>{speed}×</button>
               {menu === 'speed' && <div className={pop} role="menu">{SPEEDS.map((r) => <button key={r} role="menuitemradio" aria-checked={speed === r} className={option(speed === r)} onClick={() => pickSpeed(r)}>{r}× {speed === r && '✓'}</button>)}</div>}
             </div>
-            {hasQualities && (
-              <div className="relative">
-                <button className={cx(btn, 'border border-white/20 px-2.5 text-xs font-bold whitespace-nowrap')} aria-label={t('Quality')} aria-expanded={menu === 'quality'} onClick={() => setMenu(menu === 'quality' ? null : 'quality')}>{qualityLabel}</button>
-                {menu === 'quality' && <div className={pop} role="menu">
-                  <span className="px-3 py-1 text-xs text-white/50">{t('Quality')}</span>
+            <div className="relative">
+              <button className="flex h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-xl px-2 font-mono text-xs font-bold whitespace-nowrap transition hover:bg-white/15" aria-label={`${t('Quality')} ${playingSize}`} title={t('Quality')} aria-expanded={menu === 'quality'} onClick={() => setMenu(menu === 'quality' ? null : 'quality')}><Icon d={GEAR} />{playingSize && <span>{playingSize}</span>}</button>
+              {menu === 'quality' && <div className={pop} role="menu">
+                <span className="px-3 py-1 text-xs text-white/50">{t('Quality')}</span>
+                {hasQualities ? <>
                   {qualities.map((q) => <button key={q.label} role="menuitemradio" aria-checked={choice === q.label} className={option(choice === q.label)} onClick={() => pickQuality(q.label)}><span>{q.label}{parseInt(q.label, 10) >= 720 && <sup className="ms-1 text-[10px] text-[#7fa8e3]">HD</sup>}</span>{choice === q.label && '✓'}</button>)}
                   <button role="menuitemradio" aria-checked={choice === 'auto'} className={option(choice === 'auto')} onClick={() => pickQuality('auto')}>{t('Auto')} {choice === 'auto' && '✓'}</button>
-                </div>}
-              </div>
-            )}
+                </> : <>
+                  <button role="menuitemradio" aria-checked className={option(true)} onClick={() => setMenu(null)}><span>{only || t('Original')}{height >= 720 && <sup className="ms-1 text-[10px] text-[#7fa8e3]">HD</sup>}</span>✓</button>
+                  <p className="max-w-48 px-3 py-2 text-xs leading-5 text-white/55">{t('This video was saved in one quality only.')}</p>
+                </>}
+              </div>}
+            </div>
             {pip && <button className={cx(btn, 'hidden sm:grid')} aria-label={t('Picture in picture')} onClick={togglePip}><Icon d={PIP} /></button>}
             <button className={btn} aria-label={t('Full screen')} title="F" onClick={toggleFull}><Icon d={FULL} /></button>
           </div>
