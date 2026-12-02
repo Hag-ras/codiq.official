@@ -1,4 +1,4 @@
-import { FAQ, DESCRIPTION, SITE } from '@/lib/seo';
+import { FACTS, FAQ, DESCRIPTION, SITE, SOCIALS } from '@/lib/seo';
 import { publicApi } from '@/lib/server-api';
 import type { Package } from '@/lib/types';
 
@@ -14,12 +14,27 @@ export async function GET() {
     '',
     'Codiq is an online programming academy in Egypt. Classes run live in the Codiq classroom and every session is recorded.',
     '',
+    '## Key facts',
+    ...FACTS.map((f) => `- ${f}`),
+    '',
+    '## Tracks',
+    '- Kids (ages 8-16): Scratch, Python, games and animations. Short, hands-on classes.',
+    '- School (Egyptian Ministry programming curriculum, secondary 1): the curriculum, exam practice and past papers.',
+    '- College: web development, data structures and algorithms, real projects.',
+    '',
+    '## How it works',
+    '1. Pick a package: choose a track and pay once or monthly.',
+    '2. Pay your way: card, Fawry, mobile wallet, InstaPay or installments.',
+    '3. Learn live or recorded: join the live classroom or watch any session again.',
+    '4. Practise every session: materials, an assignment and a quiz.',
+    '',
     '## Pages',
     `- [Home](${SITE}): tracks, how it works, FAQ`,
     `- [Packages and prices](${SITE}/pricing): all packages with prices in EGP`,
     `- [Terms of use](${SITE}/terms)`,
     `- [Privacy policy](${SITE}/privacy)`,
     '',
+    ...(SOCIALS.length ? ['## Official profiles', ...SOCIALS.map((x) => `- [${x.name}](${x.url})`), ''] : []),
     '## Packages',
     ...(packages.length
       ? packages.map((p) => `- ${p.name} (${p.track.toLowerCase()} track): ${p.priceOneTime} EGP once${p.priceMonthly ? `, or ${p.priceMonthly} EGP per month` : ''}${p.installmentsAllowed ? ', installments available' : ''}. ${p.description}`.replace(/\s+/g, ' ').trim())

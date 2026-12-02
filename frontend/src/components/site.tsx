@@ -1,3 +1,4 @@
+import { SOCIALS } from '@/lib/seo';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { ButtonLink, Logo } from './ui';
@@ -62,6 +63,7 @@ export async function SiteFooter() {
           <Link href="/login" className="hover:text-day">{t('Log in')}</Link>
           <Link href="/terms" className="hover:text-day">{t('Terms')}</Link>
           <Link href="/privacy" className="hover:text-day">{t('Privacy')}</Link>
+          {SOCIALS.map((x) => <a key={x.name} href={x.url} target="_blank" rel="me noopener noreferrer" className="hover:text-day">{x.name}</a>)}
           <span>© {new Date().getFullYear()} Codiq</span>
         </div>
       </div>

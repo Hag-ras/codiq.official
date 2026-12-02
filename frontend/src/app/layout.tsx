@@ -7,7 +7,7 @@ import { ScrollProgress } from '@/components/scroll-progress';
 import { SiteBackdrop } from '@/components/site-backdrop';
 import { ChatLauncher } from '@/components/chat-launcher';
 import { JsonLd } from '@/components/json-ld';
-import { DESCRIPTION, SITE, SITE_NAME } from '@/lib/seo';
+import { DESCRIPTION, SITE, SITE_NAME, SOCIALS } from '@/lib/seo';
 import { cookies } from 'next/headers';
 import './globals.css';
 
@@ -37,7 +37,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} className={`${sans.variable} ${mono.variable} ${arabic.variable}`} suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: THEME_INIT }} /></head>
       <body className="flex min-h-dvh flex-col font-sans antialiased" suppressHydrationWarning>
-        <I18nProvider lang={lang}><JsonLd data={{ '@context': 'https://schema.org', '@graph': [{ '@type': 'EducationalOrganization', '@id': `${SITE}/#org`, name: SITE_NAME, url: SITE, slogan: 'Think it. Code it.', description: DESCRIPTION, logo: `${SITE}/apple-touch-icon-180.png`, areaServed: { '@type': 'Country', name: 'Egypt' }, availableLanguage: ['English', 'Arabic'] }, { '@type': 'WebSite', '@id': `${SITE}/#site`, url: SITE, name: SITE_NAME, publisher: { '@id': `${SITE}/#org` }, inLanguage: ['en', 'ar'] }] }} /><SiteBackdrop /><ScrollProgress /><Providers>{children}<ChatLauncher role={role} /></Providers></I18nProvider>
+        <I18nProvider lang={lang}><JsonLd data={{ '@context': 'https://schema.org', '@graph': [{ '@type': 'EducationalOrganization', '@id': `${SITE}/#org`, name: SITE_NAME, alternateName: ['Codiq Academy', 'codiq.academy'], url: SITE, slogan: 'Think it. Code it.', sameAs: SOCIALS.map((x) => x.url), knowsAbout: ['Programming for kids', 'Scratch', 'Python', 'Web development', 'Data structures and algorithms', 'Egyptian Ministry programming curriculum'], description: DESCRIPTION, logo: `${SITE}/apple-touch-icon-180.png`, areaServed: { '@type': 'Country', name: 'Egypt' }, availableLanguage: ['English', 'Arabic'] }, { '@type': 'WebSite', '@id': `${SITE}/#site`, url: SITE, name: SITE_NAME, publisher: { '@id': `${SITE}/#org` }, inLanguage: ['en', 'ar'] }] }} /><SiteBackdrop /><ScrollProgress /><Providers>{children}<ChatLauncher role={role} /></Providers></I18nProvider>
       </body>
     </html>
   );

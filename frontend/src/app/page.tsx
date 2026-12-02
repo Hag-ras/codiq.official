@@ -125,6 +125,7 @@ export default async function Landing() {
           </div>
         </section>
       </main>
+      <JsonLd data={{ '@context': 'https://schema.org', '@type': 'HowTo', name: 'How to join Codiq programming classes', step: STEPS.map(([name, text], i) => ({ '@type': 'HowToStep', position: i + 1, name, text })) }} />
       <JsonLd data={{ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: FAQ.map(([q, a]) => ({ '@type': 'Question', name: t(q), acceptedAnswer: { '@type': 'Answer', text: t(a) } })) }} />
       {packages.length > 0 && <JsonLd data={{ '@context': 'https://schema.org', '@type': 'ItemList', name: 'Codiq programming packages', itemListElement: packages.map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: `${SITE}/pricing?track=${p.track}` , name: p.name })) }} />}
       <SiteFooter />
