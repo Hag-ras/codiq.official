@@ -161,7 +161,9 @@ new AsyncFunction(${safe})().then(() => send('done'), (e) => { send('err', Strin
  * Code editor for the classroom. Everyone has their own editor that can run Python, JavaScript or HTML in the
  * browser. The host can share theirs: students then get an extra read-only tab that follows it live.
  */
-export function CodePanel({ isHost, shared, onShare, onRun }: {
+export function CodePanel({ isHost, shared, onShare, onRun, clean }: {
+  /** The recorded page: code and output only, without buttons */
+  clean?: boolean;
   onRun?: () => void;
   isHost: boolean;
   shared: { lang: Lang; code: string } | null;
@@ -222,7 +224,7 @@ export function CodePanel({ isHost, shared, onShare, onRun }: {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
+      {!clean && <div className="flex flex-wrap items-center gap-2">
         {shared && !sharing && (
           <>
             <button className={pill(tab === 'mine')} onClick={() => setTab('mine')}>My code</button>
@@ -239,7 +241,7 @@ export function CodePanel({ isHost, shared, onShare, onRun }: {
         {viewingHost && <button className={pill(false)} onClick={() => { setLang(shared!.lang); setCode(shared!.code); setTab('mine'); }}>Copy to my editor</button>}
         {isHost && <button className={pill(sharing)} onClick={toggleShare}>{sharing ? '● Sharing with class (stop)' : 'Share with class'}</button>}
         {!viewingHost && <button className={pill(false)} onClick={() => { setCode(STARTER[lang]); setPreview(null); if (sharing) broadcast(true, lang, STARTER[lang]); }}>Reset</button>}
-      </div>
+      </div>}
       <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[3fr_2fr]">
         <div className="min-h-[240px]"><CodeMirror value={shownCode} lang={shownLang} readOnly={viewingHost} onChange={viewingHost ? undefined : edit} /></div>
         <div className="flex min-h-[200px] flex-col gap-2">
@@ -251,7 +253,7 @@ export function CodePanel({ isHost, shared, onShare, onRun }: {
               {out.map((l, i) => <span key={i} className={cx('block', l.t === 'err' && 'text-[#f08a7a]', l.t === 'info' && 'text-white/50')}>{l.m}</span>)}
             </pre>
           )}
-          {shownLang === 'python' && (
+          {shownLang === 'python' && !clean && (
             <details className="rounded-lg bg-white/10 px-3 py-2 text-sm text-white/80">
               <summary className="cursor-pointer font-semibold">Input for input(): one line per call</summary>
               <textarea value={stdin} onChange={(e) => setStdin(e.target.value)} rows={3} className="mt-2 w-full rounded bg-black/40 p-2 font-mono text-white outline-none" />

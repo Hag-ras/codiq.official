@@ -165,7 +165,9 @@ type Drag = { id: number; tool: Tool; el: El | null; moving: El[]; resize: boole
  * The owner of the board (the host, or anyone while drawing is allowed) gets the toolbar.
  * The instructor leads the camera: others follow it until they move around themselves.
  */
-export function Board({ els, bg, bgRatio, canDraw, lasers, boardKey, pages, images, lead, cam, onCam, onImage, onUpsert, onRemove, onClear, onLaser }: {
+export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, pages, images, lead, cam, onCam, onImage, onUpsert, onRemove, onClear, onLaser }: {
+  /** The recorded page: the board alone, without any buttons */
+  clean?: boolean;
   els: El[]; bg: string | null; bgRatio: number; canDraw: boolean; lasers: Laser[]; boardKey: string;
   /** Pages of the blank board. Left out while slides are shown (they have their own page buttons). */
   pages?: { n: number; total: number; canTurn: boolean; go: (n: number) => void; add: () => void };
@@ -634,7 +636,7 @@ export function Board({ els, bg, bgRatio, canDraw, lasers, boardKey, pages, imag
         {error && <p role="alert" className="absolute bottom-2 start-2 rounded-lg bg-[#1c1d21] px-3 py-2 text-sm text-white">{error}</p>}
       </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
+      {!clean && <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
         {pages && (pages.canTurn || pages.total > 1) && (
           <div className={pill}>
             {pages.canTurn && <button aria-label="Previous page" disabled={pages.n <= 1} onClick={() => pages.go(pages.n - 1)} className={btn}><Icon d="M15 6l-6 6 6 6" /></button>}
@@ -676,7 +678,7 @@ export function Board({ els, bg, bgRatio, canDraw, lasers, boardKey, pages, imag
           <button title="Save as picture" aria-label="Save as picture" onClick={exportPng} className={btn}><Icon d="M12 4v11M7 11l5 5 5-5M5 20h14" /></button>
           {canDraw && <button title="Clear page" aria-label="Clear page" onClick={clearAll} className={btn}><Icon d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></button>}
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

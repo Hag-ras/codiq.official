@@ -305,7 +305,7 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
                     {slideError && <span className="text-[#f08a7a]">{slideError}</span>}
                   </div>
                 ) : null}
-                <Board els={boards[key] ?? []} bg={bg?.src ?? null} bgRatio={bg?.ratio ?? 16 / 9} canDraw={canDraw} lasers={lasersList} boardKey={key}
+                <Board clean={recorder} els={boards[key] ?? []} bg={bg?.src ?? null} bgRatio={bg?.ratio ?? 16 / 9} canDraw={canDraw} lasers={lasersList} boardKey={key}
                   pages={slides || recorder ? undefined : { ...boardPage, canTurn: isHost && !monitor, go: (n) => turn(n), add: () => turn(boardPage.total + 1, boardPage.total + 1) }}
                   images={images} lead={isHost && !monitor} cam={cams[key] ?? null} onCam={aim} onImage={addImage}
                   onUpsert={upsert} onRemove={remove} onClear={clear} onLaser={laser} />
@@ -313,7 +313,7 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
             )}
             {view === 'code' && recorder && !shared && <p className="m-auto text-lg text-white/60">Waiting for the instructor&apos;s code…</p>}
             {(coded || view === 'code') && !(recorder && !shared) && (
-              <div className={cx('min-h-0 flex-1 flex-col', view === 'code' ? 'flex' : 'hidden')}><CodePanel isHost={isHost && !monitor} shared={shared} onShare={shareCode} onRun={() => { acts.current += 1; }} /></div>
+              <div className={cx('min-h-0 flex-1 flex-col', view === 'code' ? 'flex' : 'hidden')}><CodePanel clean={recorder} isHost={isHost && !monitor} shared={shared} onShare={shareCode} onRun={() => { acts.current += 1; }} /></div>
             )}
           </div>
           {view === 'class' ? null : recorder ? <RecorderStrip /> : (
@@ -386,9 +386,21 @@ function RecorderStrip() {
   const tracks = useTracks([{ source: Track.Source.ScreenShare, withPlaceholder: false }, { source: Track.Source.Camera, withPlaceholder: false }], { onlySubscribed: false });
   const sorted = [...tracks].sort((a, b) => Number(b.source === Track.Source.ScreenShare) - Number(a.source === Track.Source.ScreenShare) || Number(isHostRole(b.participant.metadata)) - Number(isHostRole(a.participant.metadata)));
   if (!sorted.length) return null;
+  const shown = sorted.slice(0, 3);
+  // Cameras grow to use the column: square when alone, a bit wider for two, so faces are never cut to a sliver.
+  // A shared screen keeps its own shape.
+  const shape = shown.length === 1 ? 'aspect-square' : shown.length === 2 ? 'aspect-[4/3]' : 'aspect-video';
   return (
-    <aside data-lk-theme="default" className="grid w-72 shrink-0 content-start gap-2 overflow-hidden">
-      {sorted.slice(0, 3).map((t) => <ParticipantTile key={`${t.participant.identity}-${t.source}`} trackRef={t} className="aspect-video min-h-0" />)}
+    <aside data-lk-theme="default" className="flex w-80 shrink-0 flex-col gap-2 overflow-hidden">
+      {shown.map((t) => <ParticipantTile key={`${t.participant.identity}-${t.source}`} trackRef={t} className={cx('min-h-0 w-full shrink-0', t.source === Track.Source.ScreenShare ? 'aspect-video' : shape)} />)}
+      {/* whatever height is left carries the brand, so the column never looks unfinished */}
+      {shown.length < 3 && (
+        <div className="flex min-h-0 flex-1 flex-col justify-center gap-1 overflow-hidden rounded-lg border border-white/10 bg-gradient-to-br from-[#4f86d6]/15 to-[#c96a42]/10 px-5 font-mono">
+          <span className="text-[13px] text-white/45">$ codiq --live</span>
+          <span className="text-2xl font-bold tracking-[-0.03em] text-white">Think it.</span>
+          <span className="flex items-center gap-2 text-2xl font-bold tracking-[-0.03em] text-[#7fa8e3]">Code it.<span className="inline-block h-5 w-2.5 animate-blink bg-[#7fa8e3]" /></span>
+        </div>
+      )}
     </aside>
   );
 }
