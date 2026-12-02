@@ -52,10 +52,11 @@ const FWD = 'M13 5V1l5 5-5 5V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z';
  * our own control bar (play, seek, skip, speed, volume, fullscreen, keyboard shortcuts). Viewers never click
  * through to YouTube. It reports watch progress every 15 seconds like the file player does.
  */
-export function YouTubePlayer({ videoId, startAt = 0, onProgress }: {
+export function YouTubePlayer({ videoId, startAt = 0, onPlay, onProgress }: {
   videoId: string;
   /** Seconds to resume from (where the student stopped last time) */
   startAt?: number;
+  onPlay?: () => void;
   /** `ended` is true only when the video played to the end (so the next visit starts from the beginning) */
   onProgress?: (seconds: number, completed: boolean, ended?: boolean) => void;
 }) {
@@ -64,6 +65,8 @@ export function YouTubePlayer({ videoId, startAt = 0, onProgress }: {
   const player = useRef<YTPlayer | null>(null);
   const cb = useRef(onProgress);
   cb.current = onProgress;
+  const played = useRef(onPlay);
+  played.current = onPlay;
   // Only the value at the first render counts: saving progress changes the prop but must not restart the video
   const resume = useRef(startAt > 5 ? Math.floor(startAt) : 0);
   const [resumeLeft, setResumeLeft] = useState(resume.current);
@@ -102,7 +105,7 @@ export function YouTubePlayer({ videoId, startAt = 0, onProgress }: {
           onError: () => setFailed(true),
           onStateChange: (e: { data: number }) => {
             setState(e.data);
-            if (e.data === 1) { setStarted(true); setResumeLeft(0); }
+            if (e.data === 1) { setStarted(true); setResumeLeft(0); played.current?.(); }
             if (e.data === 2) cb.current?.(Math.floor(p.getCurrentTime()), false); // paused: remember the spot
             if (e.data === 0) cb.current?.(Math.floor(p.getDuration()), true, true);
           },

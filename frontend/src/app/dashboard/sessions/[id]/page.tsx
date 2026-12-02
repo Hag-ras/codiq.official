@@ -41,6 +41,9 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
       {(me?.role === 'ADMIN' || me?.role === 'INSTRUCTOR') && (
         <Link href={me.role === 'ADMIN' ? `/dashboard/admin/sessions/${s.id}/edit` : `/dashboard/teach/sessions/${s.id}/edit`} className="mt-3 mr-2 inline-flex min-h-10 items-center rounded-[10px] border border-line bg-white px-4 text-[15px] font-semibold hover:border-ink">{t('Edit session content')}</Link>
       )}
+      {me?.role === 'ADMIN' && (
+        <Link href={`/dashboard/admin/sessions/${s.id}/views`} className="mt-3 mr-2 inline-flex min-h-10 items-center rounded-[10px] border border-line bg-white px-4 text-[15px] font-semibold hover:border-ink">{t('Views')}</Link>
+      )}
       {s.type === 'LIVE' && ['ADMIN', 'ASSISTANT', 'INSTRUCTOR'].includes(me?.role ?? '') && (
         <Link href={`/dashboard/sessions/${s.id}/report`} className="mt-3 inline-flex min-h-10 items-center rounded-[10px] border border-line bg-white px-4 text-[15px] font-semibold hover:border-ink">{t('Attendance & engagement report')}</Link>
       )}
@@ -75,6 +78,13 @@ function VideoTab({ s, isStudent, canMonitor }: { s: SessionDetail; isStudent: b
   const t = useT();
   const { data } = useQuery({ queryKey: ['recording', s.id], queryFn: () => api<{ url?: string; youtubeId?: string; qualities?: Quality[] }>(`/sessions/${s.id}/recording`), enabled: s.hasRecording, staleTime: 50 * 60_000 });
   const lastSent = useRef(0);
+  const counted = useRef('');
+  /** Pressing play counts as a view, once per visit to the page (the server also merges visits close together) */
+  const countView = () => {
+    if (!isStudent || counted.current === s.id) return;
+    counted.current = s.id;
+    api(`/sessions/${s.id}/view`, { method: 'POST' }).catch(() => { counted.current = ''; });
+  };
   const [checking, setChecking] = useState('');
   const checkRecording = async () => {
     setChecking('…');
@@ -115,10 +125,10 @@ function VideoTab({ s, isStudent, canMonitor }: { s: SessionDetail; isStudent: b
   return (
     <div className={data?.url ? undefined : 'overflow-hidden rounded-[22px] bg-night'}>
       {data?.youtubeId ? (
-        <YouTubePlayer videoId={data.youtubeId} startAt={isStudent ? s.resumeAt : 0} onProgress={(t, done, ended) => { api(`/sessions/${s.id}/progress`, { method: 'POST', json: { watchedSeconds: t, positionSeconds: ended ? 0 : t, completed: done } }).catch(() => null); }} />
+        <YouTubePlayer videoId={data.youtubeId} startAt={isStudent ? s.resumeAt : 0} onPlay={countView} onProgress={(t, done, ended) => { api(`/sessions/${s.id}/progress`, { method: 'POST', json: { watchedSeconds: t, positionSeconds: ended ? 0 : t, completed: done } }).catch(() => null); }} />
       ) : data?.url ? (
         <VideoPlayer key={s.id} src={data.url} qualities={data.qualities} title={s.title} startAt={isStudent ? s.resumeAt : 0}
-          onTime={(v) => report(v)} onPause={(v) => report(v)} onEnded={(v) => report(v, true)} />
+          onPlay={countView} onTime={(v) => report(v)} onPause={(v) => report(v)} onEnded={(v) => report(v, true)} />
       ) : (
         <div className="aspect-video w-full animate-pulse" />
       )}

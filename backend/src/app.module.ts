@@ -20,6 +20,7 @@ import { ProgressModule } from './progress/progress.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { CertificatesModule } from './certificates/certificates.module';
 import { ScheduleModule } from './schedule/schedule.module';
+import { ViewsModule } from './views/views.module';
 import { AdminAreaGuard } from './common/admin-area.guard';
 
 @Module({
@@ -43,6 +44,7 @@ import { AdminAreaGuard } from './common/admin-area.guard';
     NotificationsModule,
     CertificatesModule,
     ScheduleModule,
+    ViewsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

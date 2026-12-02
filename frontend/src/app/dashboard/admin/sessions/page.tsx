@@ -14,6 +14,7 @@ export default function AdminSessionsPage() {
   useEffect(() => { setPkg(new URLSearchParams(window.location.search).get('package') ?? ''); }, []);
   const qc = useQueryClient();
   const { data: packages } = useQuery({ queryKey: ['packages', 'all'], queryFn: () => api<Package[]>('/packages?all=1') });
+  const { data: views } = useQuery({ queryKey: ['admin-views'], queryFn: () => api<Record<string, { views: number; viewers: number }>>('/admin/views'), staleTime: 0, refetchOnMount: 'always' });
   const { data, isLoading } = useQuery({ queryKey: ['admin-sessions', pkg], queryFn: () => api<Row[]>(`/sessions${pkg ? `?packageId=${pkg}` : ''}`) });
 
   return (
@@ -28,9 +29,9 @@ export default function AdminSessionsPage() {
       </div>
       {isLoading ? null : !data?.length ? <Empty>No sessions yet.</Empty> : (
         <div className="overflow-x-auto rounded-xl border border-line bg-white">
-          <table className="w-full min-w-[720px] text-left text-[15px]">
+          <table className="w-full min-w-[860px] text-left text-[15px]">
             <thead className="border-b border-line text-sm text-muted">
-              <tr>{['#', 'Session', 'Package', 'Type', 'Instructor', ''].map((h) => <th key={h} className="px-4 py-3 font-semibold">{h}</th>)}</tr>
+              <tr>{['#', 'Session', 'Package', 'Type', 'Instructor', 'Views', ''].map((h) => <th key={h} className="px-4 py-3 font-semibold">{h}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-line">
               {data.map((s) => (
@@ -40,6 +41,12 @@ export default function AdminSessionsPage() {
                   <td className="px-4 py-3">{s.package.name}</td>
                   <td className="px-4 py-3">{s.type === 'LIVE' ? <Badge>Live · {fmtDate(s.startsAt, true)}</Badge> : <Badge tone={s.videoKey ? 'good' : 'warn'}>{s.videoKey ? 'Recorded' : 'No video'}</Badge>}</td>
                   <td className="px-4 py-3">{s.instructor?.name ?? '-'}</td>
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    <Link href={`/dashboard/admin/sessions/${s.id}/views`} className="font-semibold hover:underline" aria-label={`Who viewed ${s.title}`}>
+                      <span className="font-mono">{views?.[s.id]?.views ?? 0}</span> {views?.[s.id]?.views === 1 ? 'view' : 'views'}
+                      <span className="block text-sm font-normal text-muted">{views?.[s.id]?.viewers ?? 0} {views?.[s.id]?.viewers === 1 ? 'student' : 'students'} · see who</span>
+                    </Link>
+                  </td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
                     <Link href={`/dashboard/admin/sessions/${s.id}/edit`} className="mr-4 text-sm font-semibold hover:underline">Edit</Link>
                     <button className="text-sm font-semibold text-danger hover:underline" onClick={async () => {

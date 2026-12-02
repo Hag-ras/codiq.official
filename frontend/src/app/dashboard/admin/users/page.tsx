@@ -1,6 +1,7 @@
 'use client';
 import { OnlineDot, seenLabel, usePresenceFor } from '@/components/online-now';
 import { useState } from 'react';
+import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
@@ -168,7 +169,7 @@ export default function AdminUsersPage() {
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-3">
                     <Avatar name={u.name} src={u.avatar} size={40} />
-                    <div className="min-w-0"><div className="truncate font-semibold">{u.name}</div><div className="truncate text-sm text-muted">{u.email}</div></div>
+                    <div className="min-w-0"><Link href={`/dashboard/admin/users/${u.id}`} className="block truncate font-semibold hover:underline">{u.name}</Link><div className="truncate text-sm text-muted">{u.email}</div></div>
                   </div>
                 </td>
                 <td className="px-4 py-3 text-sm">{(() => { const p = seen.get(u.id); return <span className="flex items-center gap-2"><OnlineDot on={!!p?.online} />{p ? `${seenLabel(p)}${p.inChat ? ' · in chat' : ''}` : 'Never'}</span>; })()}</td>

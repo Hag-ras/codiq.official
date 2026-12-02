@@ -294,6 +294,10 @@ model SessionProgress {
   positionSeconds Int    @default(0)
   completed      Boolean @default(false)
   attendedLive   Boolean @default(false)
+  /// Times the student played the recording (plays within 30 minutes count once)
+  views          Int       @default(0)
+  firstViewedAt  DateTime?
+  lastViewedAt   DateTime?
   /// Last time they worked on this session (used for streaks and the weekly summary)
   updatedAt      DateTime @default(now()) @updatedAt
 

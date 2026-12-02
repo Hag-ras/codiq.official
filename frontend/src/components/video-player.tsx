@@ -42,9 +42,9 @@ function suggest(list: Quality[]) {
  * volume, speed, quality (when the recording exists in several sizes), picture in picture, full screen
  * and keyboard shortcuts. Changing quality keeps the place, the speed and whether it was playing.
  */
-export function VideoPlayer({ src, qualities = [], title, startAt = 0, onTime, onPause, onEnded }: {
+export function VideoPlayer({ src, qualities = [], title, startAt = 0, onPlay, onTime, onPause, onEnded }: {
   src: string; qualities?: Quality[]; title?: string; startAt?: number;
-  onTime?: (v: HTMLVideoElement) => void; onPause?: (v: HTMLVideoElement) => void; onEnded?: (v: HTMLVideoElement) => void;
+  onPlay?: () => void; onTime?: (v: HTMLVideoElement) => void; onPause?: (v: HTMLVideoElement) => void; onEnded?: (v: HTMLVideoElement) => void;
 }) {
   const t = useT();
   const wrap = useRef<HTMLDivElement>(null);
@@ -146,7 +146,7 @@ export function VideoPlayer({ src, qualities = [], title, startAt = 0, onTime, o
             keep.current = { at: 0, play: false };
           }}
           onLoadedData={() => setWaiting(false)} onCanPlay={() => setWaiting(false)} onWaiting={() => setWaiting(true)} onPlaying={() => setWaiting(false)} onSeeked={() => setWaiting(false)}
-          onPlay={() => { setPlaying(true); setStarted(true); setEnded(false); wake(); }}
+          onPlay={() => { setPlaying(true); setStarted(true); setEnded(false); wake(); onPlay?.(); }}
           onPause={(e) => { setPlaying(false); if (!e.currentTarget.ended) onPause?.(e.currentTarget); }}
           onTimeUpdate={(e) => { setTime(e.currentTarget.currentTime); onTime?.(e.currentTarget); }}
           onProgress={(e) => { const b = e.currentTarget.buffered; if (b.length && e.currentTarget.duration) setBuffered(b.end(b.length - 1) / e.currentTarget.duration); }}
