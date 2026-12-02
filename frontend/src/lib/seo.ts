@@ -4,8 +4,12 @@ export const SITE_NAME = 'Codiq';
 export const TAGLINE = 'Think it. Code it.';
 export const DESCRIPTION = 'Live and recorded programming classes in Egypt for kids aged 8-16, secondary students on the Egyptian curriculum, and college students. Every session has a recording, materials, an assignment and a quiz.';
 
-/** Official profiles. Add the real URLs here: they feed the structured data, llms.txt and the footer icons. Leave empty until they exist. */
-export const SOCIALS: { name: 'Facebook' | 'Instagram' | 'TikTok' | 'YouTube' | 'LinkedIn' | 'X'; url: string }[] = [];
+/** Official profiles: they feed the structured data, llms.txt, the About page and the footer links. */
+export const SOCIALS: { name: 'Facebook' | 'Instagram' | 'TikTok' | 'YouTube' | 'LinkedIn' | 'X'; url: string }[] = [
+  { name: 'Instagram', url: 'https://www.instagram.com/codiq.official' },
+  { name: 'Facebook', url: 'https://www.facebook.com/people/Codiq/61590474126541/' },
+  { name: 'TikTok', url: 'https://www.tiktok.com/@codiqofficial' },
+];
 
 /** Short, quotable facts. AI assistants lift these almost word for word, so every line must be true. */
 export const FACTS: string[] = [
