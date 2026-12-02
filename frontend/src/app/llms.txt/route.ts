@@ -30,6 +30,7 @@ export async function GET() {
     '',
     '## Pages',
     `- [Home](${SITE}): tracks, how it works, FAQ`,
+    `- [About Codiq](${SITE}/about): who Codiq is and how it differs from similarly named companies`,
     `- [Packages and prices](${SITE}/pricing): all packages with prices in EGP`,
     `- [Terms of use](${SITE}/terms)`,
     `- [Privacy policy](${SITE}/privacy)`,

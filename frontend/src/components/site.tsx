@@ -60,6 +60,7 @@ export async function SiteFooter() {
         </div>
         <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-[#b4b2ac]">
           <Link href="/pricing" className="hover:text-day">{t('Packages')}</Link>
+          <Link href="/about" className="hover:text-day">{t('About')}</Link>
           <Link href="/login" className="hover:text-day">{t('Log in')}</Link>
           <Link href="/terms" className="hover:text-day">{t('Terms')}</Link>
           <Link href="/privacy" className="hover:text-day">{t('Privacy')}</Link>
