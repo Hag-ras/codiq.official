@@ -1,6 +1,6 @@
-export type Kind = 'pen' | 'hl' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'text';
-/** One drawn shape in a 1600x900 board space. p = flat x,y points (pen), a = x1,y1,x2,y2 (shapes) or x,y (text). */
-export interface El { id: string; k: Kind; c: string; w: number; p?: number[]; a?: number[]; t?: string }
+export type Kind = 'pen' | 'hl' | 'line' | 'arrow' | 'rect' | 'diamond' | 'ellipse' | 'text' | 'note';
+/** One drawn shape in a 1600x900 board space. p = flat x,y points (pen), q = stylus pressure 0-100 per point, a = x1,y1,x2,y2 (shapes) or x,y (text, note). */
+export interface El { id: string; k: Kind; c: string; w: number; p?: number[]; q?: number[]; a?: number[]; t?: string }
 export type View = 'class' | 'board' | 'code';
 export type Lang = 'javascript' | 'python' | 'html';
 export type Msg =
@@ -13,9 +13,12 @@ export type Msg =
   | { t: 'laser'; x: number; y: number; n: string }
   | { t: 'slides'; m: { id: string; name: string } | null; n: number }
   | { t: 'page'; n: number }
+  | { t: 'bpage'; n: number; total: number }
   | { t: 'code'; on: boolean; lang: Lang; code: string }
   | { t: 'ask'; what: 'mic' | 'cam'; n: string };
 
+export const NOTE_W = 280;
+export const NOTE_H = 220;
 export const W = 1600;
 export const H = 900;
 export const COLORS = ['#1c1d21', '#2b62b3', '#b3402a', '#3d7a5a', '#6a4c9c', '#c28a12'];
@@ -55,6 +58,11 @@ export function hit(e: El, x: number, y: number, r: number): boolean {
   }
   const a = e.a ?? [];
   if (e.k === 'line' || e.k === 'arrow') return segDist(x, y, a[0], a[1], a[2], a[3]) <= pad;
+  if (e.k === 'note') return x >= a[0] - r && x <= a[0] + NOTE_W + r && y >= a[1] - r && y <= a[1] + NOTE_H + r;
+  if (e.k === 'diamond') {
+    const mx = (a[0] + a[2]) / 2, my = (a[1] + a[3]) / 2;
+    return [segDist(x, y, mx, a[1], a[2], my), segDist(x, y, a[2], my, mx, a[3]), segDist(x, y, mx, a[3], a[0], my), segDist(x, y, a[0], my, mx, a[1])].some((d) => d <= pad);
+  }
   if (e.k === 'rect') {
     const [x1, y1, x2, y2] = [Math.min(a[0], a[2]), Math.min(a[1], a[3]), Math.max(a[0], a[2]), Math.max(a[1], a[3])];
     return [segDist(x, y, x1, y1, x2, y1), segDist(x, y, x2, y1, x2, y2), segDist(x, y, x2, y2, x1, y2), segDist(x, y, x1, y2, x1, y1)].some((d) => d <= pad);
@@ -64,6 +72,6 @@ export function hit(e: El, x: number, y: number, r: number): boolean {
     const v = Math.sqrt(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2);
     return Math.abs(v - 1) * Math.min(rx, ry) <= pad;
   }
-  const len = (e.t?.length ?? 1) * e.w * 0.58;
+  const len = (e.t?.length ?? 1) * e.w * 0.6;
   return x >= a[0] - r && x <= a[0] + len + r && y >= a[1] - e.w - r && y <= a[1] + e.w * 0.3 + r;
 }

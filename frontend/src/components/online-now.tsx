@@ -72,12 +72,12 @@ export function OnlineNow() {
       <div className="mt-auto flex min-h-9 items-center pt-4">
         {!shown.length ? <p className="text-sm text-muted">No one is signed in right now.</p> : (
           <div className="flex items-center">
-            {/* each avatar tucks about 40% under the one before it, so every face stays visible */}
-            <div className="flex">
+            {/* each avatar tucks a quarter under the one before it, so faces and initials stay visible */}
+            <div className="flex items-center">
               {shown.map((u, i) => (
-                <span key={u.id} title={`${u.name} (${u.role})`} style={{ zIndex: shown.length - i, marginInlineStart: i ? -14 : 0 }} className="relative rounded-full ring-2 ring-white"><Avatar name={u.name} src={u.avatar} size={36} /></span>
+                <span key={u.id} title={`${u.name} (${u.role})`} style={{ zIndex: shown.length - i, marginInlineStart: i ? -9 : 0 }} className="relative flex size-10 shrink-0 items-center justify-center rounded-full bg-(--surface) ring-1 ring-line"><Avatar name={u.name} src={u.avatar} size={36} /></span>
               ))}
-              {extra > 0 && <span style={{ marginInlineStart: -14 }} className="relative grid size-9 place-items-center rounded-full bg-paper text-xs font-bold ring-2 ring-white">+{extra > 99 ? '99' : extra}</span>}
+              {extra > 0 && <span style={{ marginInlineStart: -9 }} className="relative flex size-10 shrink-0 items-center justify-center rounded-full bg-(--surface) ring-1 ring-line"><span className="grid size-9 place-items-center rounded-full bg-paper text-xs font-bold">+{extra > 99 ? '99' : extra}</span></span>}
             </div>
           </div>
         )}

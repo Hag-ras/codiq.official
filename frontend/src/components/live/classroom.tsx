@@ -56,6 +56,11 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
   const [lasers, setLasers] = useState<Record<string, Laser>>({});
   const [busy, setBusy] = useState(false);
   const [people, setPeople] = useState(false);
+  // Each person's own screen: slide the faces away to give the shared screen or the board all the room.
+  const [faces, setFaces] = useState(true);
+  const [boardPage, setBoardPage] = useState({ n: 1, total: 1 });
+  const root = useRef<HTMLDivElement>(null);
+  const fullScreen = () => { void (document.fullscreenElement ? document.exitFullscreen() : root.current?.requestFullscreen())?.catch(() => null); };
   const count = useParticipants().length;
 
   // Attendance heartbeat: tells the server every 30s that this person is here, focused, and what they did.
@@ -81,12 +86,12 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
     return () => clearInterval(t);
   }, [monitor, sessionId, localParticipant]);
 
-  const key = slides ? `s:${slides.id}:${page}` : 'board';
+  const key = slides ? `s:${slides.id}:${page}` : boardPage.n === 1 ? 'board' : `board:${boardPage.n}`;
   const canDraw = !monitor && (isHost || allow);
 
   // Latest state for answering "sync" requests from people who just joined.
-  const live = useRef({ view, allow, slides, page, boards, shared });
-  live.current = { view, allow, slides, page, boards, shared };
+  const live = useRef({ view, allow, slides, page, boards, shared, boardPage });
+  live.current = { view, allow, slides, page, boards, shared, boardPage };
 
   const { send: rawSend } = useDataChannel(TOPIC, (msg) => {
     const m = decode(msg.payload); if (!m) return;
@@ -100,7 +105,7 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
           const s = live.current;
           const to = { destinationIdentities: [from.identity] };
           if (isHost) {
-            post({ t: 'view', v: s.view }, to); post({ t: 'allow', v: s.allow }, to);
+            post({ t: 'view', v: s.view }, to); post({ t: 'allow', v: s.allow }, to); post({ t: 'bpage', ...s.boardPage }, to);
             if (s.shared) post({ t: 'code', on: true, lang: s.shared.lang, code: s.shared.code }, to);
           }
           post({ t: 'slides', m: s.slides, n: s.page }, to);
@@ -113,6 +118,7 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
       case 'allow': if (fromHost) setAllow(m.v); return;
       case 'slides': if (fromHost) { setSlides(m.m); setPage(m.n); } return;
       case 'page': if (fromHost) setPage(m.n); return;
+      case 'bpage': if (fromHost) setBoardPage({ n: m.n, total: m.total }); return;
       case 'ask': if (fromHost) setAsked({ what: m.what, n: m.n }); return;
       case 'code': if (fromHost) setShared(m.on ? { lang: m.lang, code: m.code } : null); return;
       case 'add': if (maySketch) dispatch({ t: 'add', k: m.k, e: m.e }); return;
@@ -167,13 +173,14 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
   };
   const share = (m: { id: string; name: string } | null) => { setSlides(m); setPage(1); post({ t: 'slides', m, n: 1 }); };
   const goto = (n: number) => { const p = Math.max(1, Math.min(numPages || 1, n)); setPage(p); post({ t: 'page', n: p }); };
+  const turn = (n: number, total = boardPage.total) => { const next = { n: Math.max(1, Math.min(total, n)), total }; setBoardPage(next); post({ t: 'bpage', ...next }); };
   const toggleAllow = () => { setAllow(!allow); post({ t: 'allow', v: !allow }); };
   // Right after a host starts recording, say everything again so the recording page (which joins a few seconds later) is up to date.
   useEffect(() => {
     if (!isHost || monitor) return;
     const again = () => {
       const s = live.current;
-      post({ t: 'view', v: s.view }); post({ t: 'allow', v: s.allow }); post({ t: 'slides', m: s.slides, n: s.page });
+      post({ t: 'view', v: s.view }); post({ t: 'allow', v: s.allow }); post({ t: 'slides', m: s.slides, n: s.page }); post({ t: 'bpage', ...s.boardPage });
       Object.entries(s.boards).forEach(([k, els]) => chunk(els).forEach((c) => post({ t: 'add', k, e: c })));
     };
     window.addEventListener('codiq:rebroadcast', again);
@@ -202,7 +209,7 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
   );
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    <div ref={root} className="relative flex min-h-0 flex-1 flex-col bg-night text-white">
       {asked && (
         <div role="alertdialog" className="absolute top-3 left-1/2 z-30 flex w-[min(92vw,460px)] -translate-x-1/2 items-center gap-3 rounded-xl bg-white p-3 text-ink shadow-xl">
           <span className="flex-1 text-[15px]"><b>{asked.n}</b> asks you to {asked.what === 'mic' ? 'unmute your microphone' : 'turn on your camera'}.</span>
@@ -216,13 +223,17 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
       {!recorder && <div className="flex flex-wrap items-center gap-2 border-b border-white/10 px-4 py-2" role="tablist">
         {tab('class', 'Class')}{tab('board', 'Whiteboard')}{tab('code', 'Code')}
         {!isHost && view !== 'class' && <span className="ms-2 hidden text-sm text-white/60 sm:inline">The instructor can switch this view</span>}
+        <span className="ms-auto flex items-center gap-2">
+          {view !== 'code' && <button aria-pressed={!faces} onClick={() => setFaces(!faces)} className="min-h-10 rounded-lg bg-white/10 px-3 text-sm font-semibold text-white hover:bg-white/20">{faces ? 'Hide faces' : 'Show faces'}</button>}
+          <button onClick={fullScreen} title="Full screen" aria-label="Full screen" className="grid size-10 place-items-center rounded-lg bg-white/10 hover:bg-white/20"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg></button>
+        </span>
         {view === 'class' && (
-          <button aria-pressed={people} onClick={() => setPeople(!people)} className={cx('ms-auto min-h-10 rounded-lg px-4 text-sm font-semibold', people ? 'bg-white text-ink' : 'bg-white/10 text-white hover:bg-white/20')}>
+          <button aria-pressed={people} onClick={() => setPeople(!people)} className={cx('min-h-10 rounded-lg px-4 text-sm font-semibold', people ? 'bg-white text-ink' : 'bg-white/10 text-white hover:bg-white/20')}>
             People ({count})
           </button>
         )}
         {isHost && !monitor && view === 'board' && (
-          <label className="ms-auto flex cursor-pointer items-center gap-2 text-sm text-white/80">
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-white/80">
             <input type="checkbox" checked={allow} onChange={toggleAllow} className="size-4 accent-[#4f86d6]" /> Students can draw
           </label>
         )}
@@ -230,11 +241,14 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
 
       {view === 'class' ? (
         <div className="flex min-h-0 flex-1">
-          <div className="min-h-0 min-w-0 flex-1">{recorder ? <RecorderGrid /> : <VideoConference />}</div>
+          <div className={cx('relative min-h-0 min-w-0 flex-1', !faces && 'codiq-no-faces')}>
+            {recorder ? <RecorderGrid /> : <VideoConference />}
+            {!recorder && <SlideHandle side="start" open={faces} onClick={() => setFaces(!faces)} />}
+          </div>
           {people && <aside className="hidden w-72 shrink-0 overflow-y-auto border-s border-white/10 p-3 sm:block"><People tools={tools} /></aside>}
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-3 p-3 lg:flex-row">
+        <div className="relative flex min-h-0 flex-1 flex-col gap-3 p-3 lg:flex-row">
           <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
             {view === 'board' && (
               <>
@@ -264,15 +278,32 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
                   </div>
                 ) : null}
                 <Board els={boards[key] ?? []} bg={bg?.src ?? null} bgRatio={bg?.ratio ?? 16 / 9} canDraw={canDraw} lasers={lasersList} boardKey={key}
+                  pages={slides || recorder ? undefined : { ...boardPage, canTurn: isHost && !monitor, go: (n) => turn(n), add: () => turn(boardPage.total + 1, boardPage.total + 1) }}
                   onUpsert={upsert} onRemove={remove} onClear={clear} onLaser={laser} />
               </>
             )}
             {view === 'code' && (recorder && !shared ? <p className="m-auto text-lg text-white/60">Waiting for the instructor&apos;s code…</p> : <CodePanel isHost={isHost && !monitor} shared={shared} onShare={shareCode} onRun={() => { acts.current += 1; }} />)}
           </div>
-          {recorder ? <RecorderStrip /> : <Side tools={tools} />}
+          {recorder ? <RecorderStrip /> : (
+            <>
+              {view === 'board' && <SlideHandle side="end" open={faces} onClick={() => setFaces(!faces)} />}
+              <div className={cx('contents', view === 'board' && !faces && '!hidden')}><Side tools={tools} /></div>
+            </>
+          )}
         </div>
       )}
     </div>
+  );
+}
+
+/** The little tab on the edge that slides the faces away and back. */
+function SlideHandle({ side, open, onClick }: { side: 'start' | 'end'; open: boolean; onClick: () => void }) {
+  const pointsLeft = side === 'start' ? open : !open;
+  return (
+    <button onClick={onClick} aria-label={open ? 'Hide faces' : 'Show faces'} title={open ? 'Hide faces' : 'Show faces'}
+      className={cx('absolute top-1/2 z-20 h-16 w-5 -translate-y-1/2 place-items-center bg-black/60 text-white/80 backdrop-blur hover:bg-black/80 hover:text-white', side === 'start' ? 'start-0 grid rounded-e-lg' : 'end-0 hidden rounded-s-lg lg:grid')}>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="rtl:-scale-x-100" aria-hidden><path d={pointsLeft ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6'} /></svg>
+    </button>
   );
 }
 
