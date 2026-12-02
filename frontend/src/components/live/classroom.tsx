@@ -60,6 +60,9 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
   const [faces, setFaces] = useState(true);
   const [boardPage, setBoardPage] = useState({ n: 1, total: 1 });
   const root = useRef<HTMLDivElement>(null);
+  const [cams, setCams] = useState<Record<string, number[]>>({});
+  const [images, setImages] = useState<Record<string, string>>({});
+  const pieces = useRef<Record<string, string[]>>({});
   const fullScreen = () => { void (document.fullscreenElement ? document.exitFullscreen() : root.current?.requestFullscreen())?.catch(() => null); };
   const count = useParticipants().length;
 
@@ -90,8 +93,8 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
   const canDraw = !monitor && (isHost || allow);
 
   // Latest state for answering "sync" requests from people who just joined.
-  const live = useRef({ view, allow, slides, page, boards, shared, boardPage });
-  live.current = { view, allow, slides, page, boards, shared, boardPage };
+  const live = useRef({ view, allow, slides, page, boards, shared, boardPage, cams, images });
+  live.current = { view, allow, slides, page, boards, shared, boardPage, cams, images };
 
   const { send: rawSend } = useDataChannel(TOPIC, (msg) => {
     const m = decode(msg.payload); if (!m) return;
@@ -110,6 +113,8 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
           }
           post({ t: 'slides', m: s.slides, n: s.page }, to);
           Object.entries(s.boards).forEach(([k, els]) => chunk(els).forEach((c) => post({ t: 'add', k, e: c }, to)));
+          if (isHost) Object.entries(s.cams).forEach(([k, r]) => post({ t: 'cam', k, r }, to));
+          Object.entries(s.images).forEach(([id, src]) => sendImage(id, src, to));
         };
         if (isHost) reply(); else if (fromHost) setTimeout(reply, 150 + Math.random() * 1400); // students help a host who reloaded
         return;
@@ -119,6 +124,14 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
       case 'slides': if (fromHost) { setSlides(m.m); setPage(m.n); } return;
       case 'page': if (fromHost) setPage(m.n); return;
       case 'bpage': if (fromHost) setBoardPage({ n: m.n, total: m.total }); return;
+      case 'cam': if (fromHost) setCams((c) => ({ ...c, [m.k]: m.r })); return;
+      case 'img': {
+        if (!maySketch || m.n > 40) return;
+        const got = (pieces.current[m.id] ??= []);
+        got[m.i] = m.d;
+        if (got.filter(Boolean).length === m.n) { const src = got.join(''); delete pieces.current[m.id]; if (src.startsWith('data:image/')) setImages((all) => ({ ...all, [m.id]: src })); }
+        return;
+      }
       case 'ask': if (fromHost) setAsked({ what: m.what, n: m.n }); return;
       case 'code': if (fromHost) setShared(m.on ? { lang: m.lang, code: m.code } : null); return;
       case 'add': if (maySketch) dispatch({ t: 'add', k: m.k, e: m.e }); return;
@@ -131,6 +144,12 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
     if (monitor) return;
     void rawSend(encode(m), { reliable: m.t !== 'laser', topic: TOPIC, ...opts }).catch(() => null);
   }, [rawSend, monitor]);
+
+  /** Pictures travel in pieces, because one data message is small. */
+  const sendImage = useCallback((id: string, src: string, opts: { destinationIdentities?: string[] } = {}) => {
+    const size = 11_000, n = Math.ceil(src.length / size);
+    for (let i = 0; i < n; i++) post({ t: 'img', id, i, n, d: src.slice(i * size, (i + 1) * size) }, opts);
+  }, [post]);
 
   // Ask for the current state once, when joining.
   useEffect(() => { if (!monitor) { const t = setTimeout(() => post({ t: 'sync' }), 600); return () => clearTimeout(t); } }, [monitor, post]);
@@ -174,6 +193,8 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
   const share = (m: { id: string; name: string } | null) => { setSlides(m); setPage(1); post({ t: 'slides', m, n: 1 }); };
   const goto = (n: number) => { const p = Math.max(1, Math.min(numPages || 1, n)); setPage(p); post({ t: 'page', n: p }); };
   const turn = (n: number, total = boardPage.total) => { const next = { n: Math.max(1, Math.min(total, n)), total }; setBoardPage(next); post({ t: 'bpage', ...next }); };
+  const aim = (r: number[]) => { setCams((c) => ({ ...c, [key]: r })); post({ t: 'cam', k: key, r }); };
+  const addImage = (id: string, src: string) => { setImages((all) => ({ ...all, [id]: src })); sendImage(id, src); };
   const toggleAllow = () => { setAllow(!allow); post({ t: 'allow', v: !allow }); };
   // Right after a host starts recording, say everything again so the recording page (which joins a few seconds later) is up to date.
   useEffect(() => {
@@ -182,10 +203,12 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
       const s = live.current;
       post({ t: 'view', v: s.view }); post({ t: 'allow', v: s.allow }); post({ t: 'slides', m: s.slides, n: s.page }); post({ t: 'bpage', ...s.boardPage });
       Object.entries(s.boards).forEach(([k, els]) => chunk(els).forEach((c) => post({ t: 'add', k, e: c })));
+      Object.entries(s.cams).forEach(([k, r]) => post({ t: 'cam', k, r }));
+      Object.entries(s.images).forEach(([id, src]) => sendImage(id, src));
     };
     window.addEventListener('codiq:rebroadcast', again);
     return () => window.removeEventListener('codiq:rebroadcast', again);
-  }, [isHost, monitor, post]);
+  }, [isHost, monitor, post, sendImage]);
   const shareCode = useCallback((on: boolean, lang: Lang, code: string) => { post({ t: 'code', on, lang, code: code.slice(0, 12000) }); }, [post]);
 
   const uploadSlides = async (f: File | undefined) => {
@@ -279,6 +302,7 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
                 ) : null}
                 <Board els={boards[key] ?? []} bg={bg?.src ?? null} bgRatio={bg?.ratio ?? 16 / 9} canDraw={canDraw} lasers={lasersList} boardKey={key}
                   pages={slides || recorder ? undefined : { ...boardPage, canTurn: isHost && !monitor, go: (n) => turn(n), add: () => turn(boardPage.total + 1, boardPage.total + 1) }}
+                  images={images} lead={isHost && !monitor} cam={cams[key] ?? null} onCam={aim} onImage={addImage}
                   onUpsert={upsert} onRemove={remove} onClear={clear} onLaser={laser} />
               </>
             )}

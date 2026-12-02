@@ -1,6 +1,7 @@
-export type Kind = 'pen' | 'hl' | 'line' | 'arrow' | 'rect' | 'diamond' | 'ellipse' | 'text' | 'note';
+export type Kind = 'pen' | 'hl' | 'line' | 'arrow' | 'rect' | 'diamond' | 'ellipse' | 'text' | 'note' | 'check' | 'node' | 'frame' | 'image';
 /** One drawn shape in a 1600x900 board space. p = flat x,y points (pen), q = stylus pressure 0-100 per point, a = x1,y1,x2,y2 (shapes) or x,y (text, note). */
-export interface El { id: string; k: Kind; c: string; w: number; p?: number[]; q?: number[]; a?: number[]; t?: string }
+/** t = text, checklist lines (a done line starts with ✓) or the image id. up = parent node in a mind map. */
+export interface El { id: string; k: Kind; c: string; w: number; p?: number[]; q?: number[]; a?: number[]; t?: string; up?: string }
 export type View = 'class' | 'board' | 'code';
 export type Lang = 'javascript' | 'python' | 'html';
 export type Msg =
@@ -14,11 +15,17 @@ export type Msg =
   | { t: 'slides'; m: { id: string; name: string } | null; n: number }
   | { t: 'page'; n: number }
   | { t: 'bpage'; n: number; total: number }
+  /** The part of board `k` the instructor is looking at (x, y, width, height), so everyone can follow. */
+  | { t: 'cam'; k: string; r: number[] }
+  /** A pasted picture, sent in pieces. */
+  | { t: 'img'; id: string; i: number; n: number; d: string }
   | { t: 'code'; on: boolean; lang: Lang; code: string }
   | { t: 'ask'; what: 'mic' | 'cam'; n: string };
 
 export const NOTE_W = 280;
 export const NOTE_H = 220;
+export const CHECK_W = 380;
+export const CHECK_ROW = 44;
 export const W = 1600;
 export const H = 900;
 export const COLORS = ['#1c1d21', '#2b62b3', '#b3402a', '#3d7a5a', '#6a4c9c', '#c28a12'];
@@ -47,6 +54,19 @@ const segDist = (px: number, py: number, x1: number, y1: number, x2: number, y2:
   return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
 };
 
+/** The box around a shape. */
+export function bounds(e: El): { x: number; y: number; w: number; h: number } {
+  const a = e.a ?? [];
+  if (e.k === 'pen' || e.k === 'hl') {
+    const p = e.p ?? [], xs = p.filter((_, i) => i % 2 === 0), ys = p.filter((_, i) => i % 2 === 1);
+    return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+  }
+  if (e.k === 'note') return { x: a[0], y: a[1], w: NOTE_W, h: NOTE_H };
+  if (e.k === 'check') return { x: a[0], y: a[1], w: CHECK_W, h: 24 + (e.t ?? '').split('\n').length * CHECK_ROW };
+  if (e.k === 'text') return { x: a[0], y: a[1] - e.w, w: (e.t?.length ?? 1) * e.w * 0.6, h: e.w * 1.3 };
+  return { x: Math.min(a[0], a[2]), y: Math.min(a[1], a[3]), w: Math.abs(a[2] - a[0]), h: Math.abs(a[3] - a[1]) };
+}
+
 /** Does the eraser (radius r) at x,y touch this shape? */
 export function hit(e: El, x: number, y: number, r: number): boolean {
   const pad = r + (e.k === 'hl' ? e.w * 1.5 : e.w / 2);
@@ -58,7 +78,11 @@ export function hit(e: El, x: number, y: number, r: number): boolean {
   }
   const a = e.a ?? [];
   if (e.k === 'line' || e.k === 'arrow') return segDist(x, y, a[0], a[1], a[2], a[3]) <= pad;
-  if (e.k === 'note') return x >= a[0] - r && x <= a[0] + NOTE_W + r && y >= a[1] - r && y <= a[1] + NOTE_H + r;
+  if (e.k === 'note' || e.k === 'check' || e.k === 'node' || e.k === 'image') { const b = bounds(e); return x >= b.x - r && x <= b.x + b.w + r && y >= b.y - r && y <= b.y + b.h + r; }
+  if (e.k === 'frame') { // only its edge and title, so the things inside stay reachable
+    const b = bounds(e), within = x >= b.x - r && x <= b.x + b.w + r && y >= b.y - 40 - r && y <= b.y + b.h + r;
+    return within && !(x > b.x + r && x < b.x + b.w - r && y > b.y + r && y < b.y + b.h - r);
+  }
   if (e.k === 'diamond') {
     const mx = (a[0] + a[2]) / 2, my = (a[1] + a[3]) / 2;
     return [segDist(x, y, mx, a[1], a[2], my), segDist(x, y, a[2], my, mx, a[3]), segDist(x, y, mx, a[3], a[0], my), segDist(x, y, a[0], my, mx, a[1])].some((d) => d <= pad);
