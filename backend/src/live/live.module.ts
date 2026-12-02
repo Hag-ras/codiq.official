@@ -305,9 +305,9 @@ class LiveController {
     const customBaseUrl = `${base}/record/${sessionId}/${this.recorderKey(sessionId)}`;
     const record = (height: number, filepath: string) => egress.startRoomCompositeEgress(sessionId, { file: file(filepath) }, { customBaseUrl, encodingOptions: encoding(height) });
     const info = await record(FULL_QUALITY, `recording/${sessionId}/${stamp}.mp4`);
-    // Smaller copies for the player's quality menu are off unless RECORD_QUALITIES asks for them ("480" or "480,360").
+    // Smaller copies for the player's quality menu: 480p unless RECORD_QUALITIES says otherwise ("480,360", or "" for none).
     // Each copy is its own LiveKit recording and is billed as one; if the plan refuses a copy, the class is still recorded.
-    const extras = (this.config.get<string>('RECORD_QUALITIES') ?? '').split(',').map(Number).filter((h) => h in BITRATE && h !== FULL_QUALITY);
+    const extras = (this.config.get<string>('RECORD_QUALITIES') ?? '480').split(',').map(Number).filter((h) => h in BITRATE && h !== FULL_QUALITY);
     for (const h of extras) await record(h, `recording/${sessionId}/${stamp}.${h}p.mp4`).catch((e: Error) => this.log.warn(`No ${h}p copy for ${sessionId}: ${e.message}`));
     return { egressId: info.egressId };
   }
