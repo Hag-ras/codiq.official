@@ -49,7 +49,7 @@ export async function GET() {
     ...FAQ.flatMap(([q, a]) => [`### ${q}`, a, '']),
     ...TRACK_PAGES.flatMap((x) => [`## ${x.en.name} track questions`, ...x.en.faq.flatMap(([q, a]) => [`### ${q}`, a, ''])]),
     '## بالعربي',
-    ...TRACK_PAGES.flatMap((x) => [`### ${x.ar.title}`, x.ar.answer, '']),
+    ...TRACK_PAGES.flatMap((x) => [`### [${x.ar.title}](${SITE}/ar/tracks/${x.slug})`, x.ar.answer, '', ...x.ar.faq.flatMap(([q, a]) => [`#### ${q}`, a, ''])]),
   ];
   return new Response(lines.join('\n'), { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
 }

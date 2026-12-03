@@ -34,12 +34,12 @@ async function roleFrom(token?: string): Promise<Role | null> {
 
 export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
-  if (pathname === '/ar') {
+  if (pathname === '/ar' || pathname.startsWith('/ar/')) {
     const headers = new Headers(req.headers);
     headers.set('x-lang', 'ar');
     const res = NextResponse.next({ request: { headers } });
-    // Keep the visitor in Arabic as they move on. Link to /ar with a plain <a>: a prefetching <Link> would switch the language unasked
-    res.cookies.set('lang', 'ar', { path: '/', maxAge: 31536000, sameSite: 'lax' });
+    // Keep a visitor who opens an Arabic address in Arabic as they move on. Only on a real page load, so link prefetching never switches the language
+    if (req.headers.get('sec-fetch-dest') === 'document') res.cookies.set('lang', 'ar', { path: '/', maxAge: 31536000, sameSite: 'lax' });
     return res;
   }
   const rule = RULES.find(([p]) => pathname.startsWith(p));
@@ -66,4 +66,4 @@ export async function middleware(req: NextRequest) {
   return NextResponse.next();
 }
 
-export const config = { matcher: ['/ar', '/dashboard/:path*', '/checkout/:path*', '/live/:path*'] };
+export const config = { matcher: ['/ar/:path*', '/dashboard/:path*', '/checkout/:path*', '/live/:path*'] };

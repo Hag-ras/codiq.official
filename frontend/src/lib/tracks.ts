@@ -1,3 +1,4 @@
+import type { Lang } from './i18n';
 import type { Track } from './types';
 
 type Copy = { name: string; title: string; description: string; answer: string; learn: string[]; faq: [string, string][] };
@@ -87,3 +88,5 @@ export const TRACK_PAGES: TrackPage[] = [
     },
   },
 ];
+
+export const trackPath = (slug: TrackPage['slug'], lang: Lang) => `${lang === 'ar' ? '/ar' : ''}/tracks/${slug}`;

@@ -25,8 +25,9 @@ export function Preferences({ className = '' }: { className?: string }) {
     document.cookie = `${LANG_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`;
     // Signed in? Remember it for our emails too. Plain fetch: a 401 for visitors is fine and must not redirect.
     void fetch('/api/account/profile', { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ language: next }) }).catch(() => null);
-    // /ar is Arabic by address, so leaving Arabic means leaving that page
-    if (next === 'en' && window.location.pathname === '/ar') window.location.assign('/');
+    // Addresses under /ar are Arabic by definition, so leaving Arabic means going to the English twin
+    const { pathname } = window.location;
+    if (next === 'en' && /^\/ar(\/|$)/.test(pathname)) window.location.assign(pathname.slice(3) || '/');
     else router.refresh();
   };
   const btn = 'grid size-10 place-items-center rounded-full border border-line bg-white text-[15px] font-semibold text-ink transition hover:scale-105 hover:border-ink active:scale-95';

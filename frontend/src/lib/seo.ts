@@ -45,16 +45,18 @@ export const FAQ: [question: string, answer: string][] = [
 
 /** Title, description, canonical address and sharing card for one public page. Without this a page shares itself as the home page. */
 export function pageMeta(path: string, title: string, description: string, extra: Metadata = {}): Metadata {
+  const arabic = path === '/ar' || path.startsWith('/ar/');
   const image = { url: '/opengraph-image', width: 1200, height: 630, alt: `${SITE_NAME}: ${TAGLINE}` };
   return {
     title,
     description,
     alternates: { canonical: path },
-    openGraph: { type: 'website', siteName: SITE_NAME, url: path, title, description, locale: 'en_EG', alternateLocale: ['ar_EG'], images: [image] },
+    openGraph: { type: 'website', siteName: SITE_NAME, url: path, title, description, locale: arabic ? 'ar_EG' : 'en_EG', alternateLocale: [arabic ? 'en_EG' : 'ar_EG'], images: [image] },
     twitter: { card: 'summary_large_image', title, description, images: ['/twitter-image'] },
     ...extra,
   };
 }
 
 /** The home page and its Arabic twin, so search engines show each reader the right one. */
-export const HOME_LANGUAGES = { 'en-EG': '/', 'ar-EG': '/ar', 'x-default': '/' };
+export const languages = (en: string, ar: string) => ({ 'en-EG': en, 'ar-EG': ar, 'x-default': en });
+export const HOME_LANGUAGES = languages('/', '/ar');

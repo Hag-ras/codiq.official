@@ -4,13 +4,13 @@ import { ButtonLink } from '@/components/ui';
 import { JsonLd } from '@/components/json-ld';
 import { translate } from '@/lib/i18n';
 import { FAQ, HOME_LANGUAGES, pageMeta, SITE } from '@/lib/seo';
-import { TRACK_PAGES } from '@/lib/tracks';
+import { TRACK_PAGES, trackPath } from '@/lib/tracks';
 
 const TITLE = 'كوديك: كورسات برمجة أونلاين في مصر للأطفال والثانوي والجامعة';
 const ABOUT = 'كوديك (Codiq) أكاديمية برمجة أونلاين للطلاب في مصر. حصص لايف ومتسجلة للأطفال من ٨ لـ ١٦ سنة، وطلاب أولى ثانوي على منهج الوزارة، وطلاب الجامعة. كل حصة معاها تسجيل ومواد وتكليف وكويز.';
 const base = pageMeta('/ar', TITLE, ABOUT);
 
-export const metadata = { ...base, title: { absolute: TITLE }, alternates: { canonical: '/ar', languages: HOME_LANGUAGES }, openGraph: { ...base.openGraph, locale: 'ar_EG', alternateLocale: ['en_EG'] } };
+export const metadata = { ...base, title: { absolute: TITLE }, alternates: { canonical: '/ar', languages: HOME_LANGUAGES } };
 
 /** The Arabic front door. It has its own address so searches in Arabic can find it (middleware shows the whole page in Arabic). */
 export default function ArabicHome() {
@@ -28,7 +28,7 @@ export default function ArabicHome() {
         <div className="mt-4 flex flex-col gap-4">
           {TRACK_PAGES.map((x) => (
             <div key={x.slug} className="rounded-2xl border border-line bg-white p-5">
-              <h3 className="text-xl font-bold"><Link href={`/tracks/${x.slug}`} className="underline">{x.ar.title}</Link></h3>
+              <h3 className="text-xl font-bold"><Link href={trackPath(x.slug, 'ar')} className="underline">{x.ar.title}</Link></h3>
               <p className="mt-2 leading-loose text-[#4a4945]">{x.ar.answer}</p>
             </div>
           ))}
