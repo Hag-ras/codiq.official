@@ -14,7 +14,7 @@ export async function GET() {
     '',
     `> ${DESCRIPTION}`,
     '',
-    'Codiq is an online programming academy in Egypt. Classes run live in the Codiq classroom and every session is recorded.',
+    'Codiq is an online academy that teaches coding and programming to students in Egypt and the Middle East. Classes run live in the Codiq classroom and every session is recorded.',
     '',
     '## Key facts',
     ...FACTS.map((f) => `- ${f}`),

@@ -9,9 +9,9 @@ export const TRACK_PAGES: TrackPage[] = [
   {
     slug: 'kids', id: 'KIDS', color: '#2b62b3',
     en: {
-      name: 'Kids', title: 'Programming classes for kids in Egypt (ages 8-16)',
-      description: 'Online coding classes for kids aged 8-16 in Egypt: Scratch, Python, games and animations. Live classes, recordings, assignments and quizzes.',
-      answer: 'Codiq Kids is an online programming track for children aged 8-16 in Egypt. Children learn with Scratch and Python by making games and animations, in short hands-on classes that are live and also recorded.',
+      name: 'Kids', title: 'Coding classes for kids (ages 8-16) in Egypt and the Middle East',
+      description: 'Online coding classes for kids aged 8-16 in Egypt and the Middle East: Scratch, Python, games and animations. Live classes, recordings, assignments and quizzes.',
+      answer: 'Codiq Kids is an online programming track for children aged 8-16 in Egypt and the Middle East. Children learn with Scratch and Python by making games and animations, in short hands-on classes that are live and also recorded.',
       learn: ['Scratch', 'Python', 'Making games', 'Making animations'],
       faq: [
         ['What age can my child start coding at Codiq?', 'The Kids track is for ages 8-16.'],
@@ -21,9 +21,9 @@ export const TRACK_PAGES: TrackPage[] = [
       ],
     },
     ar: {
-      name: 'الأطفال', title: 'كورسات برمجة للأطفال في مصر من ٨ لـ ١٦ سنة',
-      description: 'حصص برمجة أونلاين للأطفال من ٨ لـ ١٦ سنة في مصر: سكراتش وبايثون وألعاب ورسوم متحركة. حصص لايف وتسجيلات وتكليفات وكويزات.',
-      answer: 'مسار كوديك للأطفال هو مسار برمجة أونلاين للأطفال من ٨ لـ ١٦ سنة في مصر. الطفل بيتعلم بسكراتش وبايثون وهو بيعمل ألعاب ورسوم متحركة، في حصص قصيرة وعملية، لايف ومتسجلة كمان.',
+      name: 'الأطفال', title: 'كورسات برمجة للأطفال من ٨ لـ ١٦ سنة في مصر والشرق الأوسط',
+      description: 'حصص برمجة أونلاين للأطفال من ٨ لـ ١٦ سنة في مصر والشرق الأوسط: سكراتش وبايثون وألعاب ورسوم متحركة. حصص لايف وتسجيلات وتكليفات وكويزات.',
+      answer: 'مسار كوديك للأطفال هو مسار برمجة أونلاين للأطفال من ٨ لـ ١٦ سنة في مصر والشرق الأوسط. الطفل بيتعلم بسكراتش وبايثون وهو بيعمل ألعاب ورسوم متحركة، في حصص قصيرة وعملية، لايف ومتسجلة كمان.',
       learn: ['سكراتش', 'بايثون', 'عمل الألعاب', 'عمل الرسوم المتحركة'],
       faq: [
         ['ابني يقدر يبدأ برمجة في كوديك من سن كام؟', 'مسار الأطفال من ٨ لـ ١٦ سنة.'],
@@ -63,9 +63,9 @@ export const TRACK_PAGES: TrackPage[] = [
   {
     slug: 'college', id: 'COLLEGE', color: '#6a4c9c',
     en: {
-      name: 'College', title: 'Programming courses for college students in Egypt',
-      description: 'Online programming courses for university students in Egypt: web development, data structures and algorithms, and real projects. Live and recorded.',
-      answer: 'Codiq College is an online programming track for university students in Egypt, covering web development, data structures and algorithms, and real projects. Classes are live and every session is recorded.',
+      name: 'College', title: 'Programming courses for college students in Egypt and the Middle East',
+      description: 'Online programming courses for university students in Egypt and the Middle East: web development, data structures and algorithms, and real projects. Live and recorded.',
+      answer: 'Codiq College is an online programming track for university students in Egypt and the Middle East, covering web development, data structures and algorithms, and real projects. Classes are live and every session is recorded.',
       learn: ['Web development', 'Data structures', 'Algorithms', 'Real projects'],
       faq: [
         ['What does Codiq College cover?', 'Web development, data structures and algorithms, and real projects.'],
@@ -75,9 +75,9 @@ export const TRACK_PAGES: TrackPage[] = [
       ],
     },
     ar: {
-      name: 'الجامعة', title: 'كورسات برمجة لطلاب الجامعة في مصر',
-      description: 'كورسات برمجة أونلاين لطلاب الجامعة في مصر: تطوير الويب وهياكل البيانات والخوارزميات ومشاريع حقيقية. لايف ومتسجلة.',
-      answer: 'مسار كوديك للجامعة هو مسار برمجة أونلاين لطلاب الجامعة في مصر، بيغطي تطوير الويب وهياكل البيانات والخوارزميات ومشاريع حقيقية. الحصص لايف وكل حصة بتتسجل.',
+      name: 'الجامعة', title: 'كورسات برمجة لطلاب الجامعة في مصر والشرق الأوسط',
+      description: 'كورسات برمجة أونلاين لطلاب الجامعة في مصر والشرق الأوسط: تطوير الويب وهياكل البيانات والخوارزميات ومشاريع حقيقية. لايف ومتسجلة.',
+      answer: 'مسار كوديك للجامعة هو مسار برمجة أونلاين لطلاب الجامعة في مصر والشرق الأوسط، بيغطي تطوير الويب وهياكل البيانات والخوارزميات ومشاريع حقيقية. الحصص لايف وكل حصة بتتسجل.',
       learn: ['تطوير الويب', 'هياكل البيانات', 'الخوارزميات', 'مشاريع حقيقية'],
       faq: [
         ['مسار الجامعة بيغطي إيه؟', 'تطوير الويب وهياكل البيانات والخوارزميات ومشاريع حقيقية.'],

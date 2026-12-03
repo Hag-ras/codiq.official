@@ -15,7 +15,7 @@ import { TRACK_PAGES, trackPath } from '@/lib/tracks';
 import { TRACK_AUDIENCE, TRACK_LABEL, type Package, type Track } from '@/lib/types';
 
 export const metadata: Metadata = {
-  title: { absolute: 'Codiq: Programming classes in Egypt for kids, school and college' },
+  title: { absolute: 'Codiq: Coding academy for kids, school and college in Egypt and the Middle East' },
   alternates: { canonical: '/', languages: HOME_LANGUAGES },
 };
 
@@ -79,7 +79,7 @@ export default async function Landing() {
         </section>
 
         <section id="tracks" className="mx-auto max-w-6xl scroll-mt-20 px-5 py-12">
-          <Reveal><h2 className="mb-8 font-mono text-3xl font-bold tracking-[-0.03em]">{t('Three tracks, one school')}</h2></Reveal>
+          <Reveal><h2 className="mb-8 font-mono text-3xl font-bold tracking-[-0.03em]">{t('Three tracks, one academy')}</h2></Reveal>
           <div className="grid gap-5 md:grid-cols-3">
             {TRACKS.map((tr, i) => (
               <Reveal key={tr.id} delay={i * 90}>

@@ -6,8 +6,8 @@ import { translate } from '@/lib/i18n';
 import { FAQ, HOME_LANGUAGES, pageMeta, SITE } from '@/lib/seo';
 import { TRACK_PAGES, trackPath } from '@/lib/tracks';
 
-const TITLE = 'كوديك: كورسات برمجة أونلاين في مصر للأطفال والثانوي والجامعة';
-const ABOUT = 'كوديك (Codiq) أكاديمية برمجة أونلاين للطلاب في مصر. حصص لايف ومتسجلة للأطفال من ٨ لـ ١٦ سنة، وطلاب أولى ثانوي على منهج الوزارة، وطلاب الجامعة. كل حصة معاها تسجيل ومواد وتكليف وكويز.';
+const TITLE = 'كوديك: أكاديمية تعليم البرمجة أونلاين في مصر والشرق الأوسط';
+const ABOUT = 'كوديك (Codiq) أكاديمية أونلاين لتعليم البرمجة في مصر والشرق الأوسط. حصص لايف ومتسجلة للأطفال من ٨ لـ ١٦ سنة، وطلاب أولى ثانوي على منهج الوزارة، وطلاب الجامعة. كل حصة معاها تسجيل ومواد وتكليف وكويز.';
 const base = pageMeta('/ar', TITLE, ABOUT);
 
 export const metadata = { ...base, title: { absolute: TITLE }, alternates: { canonical: '/ar', languages: HOME_LANGUAGES } };
@@ -24,7 +24,7 @@ export default function ArabicHome() {
         <p className="mt-4 text-lg leading-loose text-[#4a4945]">{ABOUT}</p>
         <p className="mt-3 text-[17px] leading-loose text-[#4a4945]">بنعلّم الطالب إزاي يفهم ويتعلم البرمجة، مش إزاي يحفظ الكود.</p>
         <div className="mt-6 flex flex-wrap gap-3"><ButtonLink href="/pricing">{t('See packages')}</ButtonLink><ButtonLink href="/signup" variant="secondary">{t('Create an account')}</ButtonLink></div>
-        <h2 className={h2}>{t('Three tracks, one school')}</h2>
+        <h2 className={h2}>{t('Three tracks, one academy')}</h2>
         <div className="mt-4 flex flex-col gap-4">
           {TRACK_PAGES.map((x) => (
             <div key={x.slug} className="rounded-2xl border border-line bg-white p-5">

@@ -1,6 +1,6 @@
 import { ImageResponse } from 'next/og';
 
-export const alt = 'Codiq: Think it. Code it. Programming classes in Egypt';
+export const alt = 'Codiq: Think it. Code it. Coding academy for Egypt and the Middle East';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 

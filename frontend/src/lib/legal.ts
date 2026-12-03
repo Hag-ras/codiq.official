@@ -20,7 +20,7 @@ const EN = (kind: 'terms' | 'privacy'): LegalDoc => kind === 'terms' ? {
   updated: 'Last updated 30 October 2026',
   intro: 'These terms are the agreement between you and Codiq for using our website and classes. Please read them. If a child is using Codiq, a parent or guardian should read them too.',
   sections: [
-    { h: '1. Who we are', p: ['Codiq is an online programming school in Egypt with three tracks: Kids (ages 8 to 16), School (the Egyptian secondary curriculum) and College. We teach through live classes and recorded lessons, with materials, assignments and quizzes.'] },
+    { h: '1. Who we are', p: ['Codiq is an online coding and programming academy serving students in Egypt and the Middle East, with three tracks: Kids (ages 8 to 16), School (the Egyptian secondary curriculum) and College. We teach through live classes and recorded lessons, with materials, assignments and quizzes.'] },
     { h: '2. Accounts and age', p: [
       'You must give correct information and keep your password private. One person, one account.',
       'Students under 18 may use Codiq only with the permission of a parent or legal guardian. By creating an account for yourself as a student under 18, you confirm that your parent or guardian knows about it and agrees. Parents can link to their child\'s account to follow progress (see the next section).',
@@ -98,7 +98,7 @@ const AR = (kind: 'terms' | 'privacy'): LegalDoc => kind === 'terms' ? {
   updated: 'آخر تحديث ٣٠ أكتوبر ٢٠٢٦',
   intro: 'دي الشروط اللي بتنظّم استخدامك لموقع وحصص كوديك. من فضلك اقراها. ولو الطالب طفل، يبقى لازم ولي الأمر يقراها كمان.',
   sections: [
-    { h: '١. إحنا مين', p: ['كوديك مدرسة برمجة أونلاين في مصر، فيها ثلاث مسارات: الأطفال (من ٨ لـ ١٦ سنة)، والمدرسة (منهج الثانوي المصري)، والجامعة. بنعلّم من خلال حصص لايف ودروس مسجّلة، ومعاها مواد وتكاليف وكويزات.'] },
+    { h: '١. إحنا مين', p: ['كوديك أكاديمية أونلاين لتعليم البرمجة للطلاب في مصر والشرق الأوسط، فيها ثلاث مسارات: الأطفال (من ٨ لـ ١٦ سنة)، والمدرسة (منهج الثانوي المصري)، والجامعة. بنعلّم من خلال حصص لايف ودروس مسجّلة، ومعاها مواد وتكاليف وكويزات.'] },
     { h: '٢. الحسابات والسن', p: [
       'لازم تدّي بيانات صحيحة وتحافظ على سرية كلمة المرور. كل شخص ليه حساب واحد.',
       'الطلاب تحت ١٨ سنة ما يستخدموش كوديك إلا بموافقة ولي الأمر أو الوصي القانوني. لما تعمل حساب طالب وسنك أقل من ١٨، إنت بتأكد إن ولي أمرك عارف وموافق. وولي الأمر يقدر يربط حسابه بحساب ابنه عشان يتابع مستواه (اقرا البند اللي بعده).',

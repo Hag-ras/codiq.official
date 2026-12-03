@@ -4,7 +4,7 @@ import { SiteFooter, SiteHeader } from '@/components/site';
 import { JsonLd } from '@/components/json-ld';
 import { DESCRIPTION, FACTS, pageMeta, SITE, SITE_NAME, SOCIALS } from '@/lib/seo';
 
-export const metadata: Metadata = pageMeta('/about', 'About Codiq: online programming academy in Egypt', 'Codiq is an online programming academy in Egypt, found at codiq.academy. Live and recorded classes for kids, school and college students.');
+export const metadata: Metadata = pageMeta('/about', 'About Codiq: coding academy for Egypt and the Middle East', 'Codiq is an online coding and programming academy for Egypt and the Middle East, found at codiq.academy. Live and recorded classes for kids, school and college students.');
 
 /** The page that says, in plain words, who Codiq is. Search engines and AI assistants use it to tell Codiq apart from similarly named companies. */
 export default function About() {
@@ -15,7 +15,7 @@ export default function About() {
         <h1 className="font-mono text-[clamp(34px,5vw,52px)] font-bold tracking-[-0.04em]">About Codiq</h1>
         <p className="mt-4 text-lg leading-relaxed text-[#4a4945]">{DESCRIPTION}</p>
         <p className="mt-4 text-[17px] leading-relaxed text-[#4a4945]">
-          Codiq (codiq.academy) is its own academy, written <strong>Codiq</strong> and run from Egypt. It is not related to other companies with similar names, such as CodeIQ, CodeKick or Codai.
+          Codiq (codiq.academy) is an academy for teaching coding and programming in Egypt and the Middle East, written <strong>Codiq</strong>. It is not related to other companies with similar names, such as CodeIQ, CodeKick or Codai.
         </p>
         <h2 className="mt-10 font-mono text-2xl font-bold tracking-[-0.03em]">Codiq at a glance</h2>
         <ul className="mt-4 flex list-disc flex-col gap-2 ps-5 text-[17px] leading-relaxed text-[#4a4945]">
