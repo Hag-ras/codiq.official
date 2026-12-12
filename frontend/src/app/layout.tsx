@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { DM_Sans, JetBrains_Mono, Noto_Sans_Arabic } from 'next/font/google';
+import localFont from 'next/font/local';
 import { I18nProvider } from '@/components/i18n-provider';
 import { getLang } from '@/lib/i18n-server';
 import { Providers } from '@/components/providers';
@@ -11,9 +11,16 @@ import { DESCRIPTION, SITE, SITE_NAME, SOCIALS } from '@/lib/seo';
 import { cookies } from 'next/headers';
 import './globals.css';
 
-const sans = DM_Sans({ subsets: ['latin'], variable: '--font-dm-sans' });
-const arabic = Noto_Sans_Arabic({ subsets: ['arabic'], variable: '--font-noto-arabic', weight: ['400', '500', '700'] });
-const mono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-jetbrains', weight: ['500', '700'] });
+// Fonts live in the repo (src/fonts) so a build never depends on reaching Google Fonts
+const sans = localFont({ src: '../fonts/dm-sans-latin.woff2', weight: '100 1000', display: 'swap', variable: '--font-dm-sans' });
+const arabic = localFont({
+  src: [
+    { path: '../fonts/noto-sans-arabic-arabic.woff2', weight: '400 700' },
+  ],
+  display: 'swap',
+  variable: '--font-noto-arabic',
+});
+const mono = localFont({ src: '../fonts/jetbrains-mono-latin.woff2', weight: '100 800', display: 'swap', variable: '--font-jetbrains' });
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE),
