@@ -7,7 +7,7 @@ import { FAQ, HOME_LANGUAGES, pageMeta, SITE } from '@/lib/seo';
 import { TRACK_PAGES, trackPath } from '@/lib/tracks';
 
 const TITLE = 'كوديك: أكاديمية تعليم البرمجة أونلاين في مصر والشرق الأوسط';
-const ABOUT = 'كوديك (Codiq) أكاديمية أونلاين لتعليم البرمجة في مصر والشرق الأوسط. حصص لايف ومتسجلة للأطفال من ٨ لـ ١٦ سنة، وطلاب أولى وتانية ثانوي نظام البكالوريا على منهج الوزارة، وطلاب الجامعة. كل حصة معاها تسجيل ومواد وتكليف وكويز.';
+const ABOUT = 'كوديك (Codiq) أكاديمية أونلاين لتعليم البرمجة في مصر والشرق الأوسط. حصص لايف ومتسجلة للأطفال من ٨ لـ ١٥ سنة، وطلاب أولى وتانية ثانوي نظام البكالوريا على منهج الوزارة، وطلاب الجامعة. كل حصة معاها تسجيل ومواد وتكليف وكويز.';
 const base = pageMeta('/ar', TITLE, ABOUT);
 
 export const metadata = { ...base, title: { absolute: TITLE }, alternates: { canonical: '/ar', languages: HOME_LANGUAGES } };

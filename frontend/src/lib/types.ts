@@ -57,7 +57,7 @@ export interface Payment {
 
 export const TRACK_LABEL: Record<Track, string> = { KIDS: 'Codiq Kids', SCHOOL: 'Codiq School', COLLEGE: 'Codiq College' };
 export const TRACK_AUDIENCE: Record<Track, string> = {
-  KIDS: 'Ages 8-16',
+  KIDS: 'Ages 8-15',
   SCHOOL: 'Egyptian curriculum · Secondary 1-2',
   COLLEGE: 'University students',
 };

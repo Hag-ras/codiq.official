@@ -20,7 +20,7 @@ export async function GET() {
     ...FACTS.map((f) => `- ${f}`),
     '',
     '## Tracks',
-    '- Kids (ages 8-16): Scratch, Python, games and animations. Short, hands-on classes.',
+    '- Kids (ages 8-15): Scratch, Python, games and animations. Short, hands-on classes.',
     '- School (Egyptian Ministry programming curriculum, secondary 1 and 2, Baccalaureate system): the curriculum, exam practice and past papers.',
     '- College: web development, data structures and algorithms, real projects.',
     '',

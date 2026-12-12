@@ -9,24 +9,24 @@ export const TRACK_PAGES: TrackPage[] = [
   {
     slug: 'kids', id: 'KIDS', color: '#2b62b3',
     en: {
-      name: 'Kids', title: 'Coding classes for kids (ages 8-16) in Egypt and the Middle East',
-      description: 'Online coding classes for kids aged 8-16 in Egypt and the Middle East: Scratch, Python, games and animations. Live classes, recordings, assignments and quizzes.',
-      answer: 'Codiq Kids is an online programming track for children aged 8-16 in Egypt and the Middle East. Children learn with Scratch and Python by making games and animations, in short hands-on classes that are live and also recorded.',
+      name: 'Kids', title: 'Coding classes for kids (ages 8-15) in Egypt and the Middle East',
+      description: 'Online coding classes for kids aged 8-15 in Egypt and the Middle East: Scratch, Python, games and animations. Live classes, recordings, assignments and quizzes.',
+      answer: 'Codiq Kids is an online programming track for children aged 8-15 in Egypt and the Middle East. Children learn with Scratch and Python by making games and animations, in short hands-on classes that are live and also recorded.',
       learn: ['Scratch', 'Python', 'Making games', 'Making animations'],
       faq: [
-        ['What age can my child start coding at Codiq?', 'The Kids track is for ages 8-16.'],
+        ['What age can my child start coding at Codiq?', 'The Kids track is for ages 8-15.'],
         ['What will my child learn?', 'Programming with Scratch and Python, by building games and animations.'],
         ['Does my child have to attend live?', 'Live classes are recommended, and every session is also recorded so it can be watched again.'],
         ['Can I follow my child\'s progress?', 'Yes. Create a parent account and link your child\'s student account. After your child confirms, you can see attendance and progress.'],
       ],
     },
     ar: {
-      name: 'الأطفال', title: 'كورسات برمجة للأطفال من ٨ لـ ١٦ سنة في مصر والشرق الأوسط',
-      description: 'حصص برمجة أونلاين للأطفال من ٨ لـ ١٦ سنة في مصر والشرق الأوسط: سكراتش وبايثون وألعاب ورسوم متحركة. حصص لايف وتسجيلات وتكليفات وكويزات.',
-      answer: 'مسار كوديك للأطفال هو مسار برمجة أونلاين للأطفال من ٨ لـ ١٦ سنة في مصر والشرق الأوسط. الطفل بيتعلم بسكراتش وبايثون وهو بيعمل ألعاب ورسوم متحركة، في حصص قصيرة وعملية، لايف ومتسجلة كمان.',
+      name: 'الأطفال', title: 'كورسات برمجة للأطفال من ٨ لـ ١٥ سنة في مصر والشرق الأوسط',
+      description: 'حصص برمجة أونلاين للأطفال من ٨ لـ ١٥ سنة في مصر والشرق الأوسط: سكراتش وبايثون وألعاب ورسوم متحركة. حصص لايف وتسجيلات وتكليفات وكويزات.',
+      answer: 'مسار كوديك للأطفال هو مسار برمجة أونلاين للأطفال من ٨ لـ ١٥ سنة في مصر والشرق الأوسط. الطفل بيتعلم بسكراتش وبايثون وهو بيعمل ألعاب ورسوم متحركة، في حصص قصيرة وعملية، لايف ومتسجلة كمان.',
       learn: ['سكراتش', 'بايثون', 'عمل الألعاب', 'عمل الرسوم المتحركة'],
       faq: [
-        ['ابني يقدر يبدأ برمجة في كوديك من سن كام؟', 'مسار الأطفال من ٨ لـ ١٦ سنة.'],
+        ['ابني يقدر يبدأ برمجة في كوديك من سن كام؟', 'مسار الأطفال من ٨ لـ ١٥ سنة.'],
         ['ابني هيتعلم إيه؟', 'البرمجة بسكراتش وبايثون من خلال عمل ألعاب ورسوم متحركة.'],
         ['لازم يحضر لايف؟', 'الأفضل يحضر لايف، وكل حصة كمان بتتسجل ويقدر يتفرج عليها تاني.'],
         ['أقدر أتابع مستوى ابني؟', 'أيوه. اعمل حساب ولي أمر واربطه بحساب ابنك. بعد ما يوافق تقدر تشوف الحضور والمستوى.'],
