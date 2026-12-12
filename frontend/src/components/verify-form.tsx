@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLang } from './i18n-provider';
+import { Button, Input } from './ui';
 
 /** Type the serial printed on a certificate and go to its check page. Arabic visitors stay under /ar. */
 export function VerifyForm() {
@@ -16,7 +17,7 @@ export function VerifyForm() {
   };
   return (
     <form onSubmit={go} className="mt-8 flex flex-col gap-3 sm:flex-row">
-      <input
+      <Input
         value={serial}
         onChange={(e) => setSerial(e.target.value)}
         dir="ltr"
@@ -25,9 +26,9 @@ export function VerifyForm() {
         spellCheck={false}
         placeholder={ar ? 'الرقم التسلسلي، مثال: CQ-XXXX-XXXX' : 'Serial number, e.g. CQ-XXXX-XXXX'}
         aria-label={ar ? 'الرقم التسلسلي للشهادة' : 'Certificate serial number'}
-        className="min-h-12 flex-1 rounded-xl border border-line bg-white px-4 font-mono text-base outline-none focus:border-ink"
+        className="flex-1 font-mono !text-base"
       />
-      <button type="submit" className="min-h-12 rounded-xl bg-ink px-6 font-semibold text-white transition hover:opacity-90 active:scale-95">{ar ? 'تحقق' : 'Check'}</button>
+      <Button type="submit">{ar ? 'تحقق' : 'Check'}</Button>
     </form>
   );
 }
