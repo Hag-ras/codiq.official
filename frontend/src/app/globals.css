@@ -55,7 +55,7 @@
   --color-danger: #ff8f86;
   --color-night: #1f2127;
   --surface: #1b1c22;
-  --line-strong: #3a3c45;
+  --line-strong: #6a6d79;
   --hover: rgb(255 255 255 / 0.07);
   --accent-soft: #272830;
   --on-accent: #1c1d21; /* dark theme accents are light, so text on them is dark */
@@ -81,7 +81,7 @@
 [data-theme="dark"] .text-\[\#c9c3b8\] { color: #55575f; }
 [data-theme="dark"] .bg-\[\#3a3b41\] { background-color: #3a3b41; }
 [data-theme="dark"] .shadow-xl { box-shadow: 0 20px 40px -20px rgb(0 0 0 / 0.8); }
-[data-theme="dark"] input::placeholder, [data-theme="dark"] textarea::placeholder { color: #75736c; }
+[data-theme="dark"] input::placeholder, [data-theme="dark"] textarea::placeholder { color: #a3a199; }
 
 /* ---------- Motion ---------- */
 @keyframes fade-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
