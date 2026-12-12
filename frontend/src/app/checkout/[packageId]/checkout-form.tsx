@@ -13,14 +13,14 @@ const METHODS: { id: PayMethod; name: string; note: string }[] = [
   { id: 'WALLET', name: 'Mobile wallet', note: 'Vodafone Cash, Orange, Etisalat, WE Pay.' },
   { id: 'INSTALLMENTS', name: 'Installments', note: 'valU, Souhoola or bank plans. Approval in minutes.' },
   { id: 'FAWRY', name: 'Fawry', note: 'Get a reference code and pay at any Fawry outlet or in the Fawry app.' },
-  { id: 'INSTAPAY', name: 'InstaPay', note: 'Transfer from your bank app, then upload the receipt.' },
+  { id: 'INSTAPAY', name: 'InstaPay / wallet transfer', note: 'Send the amount from your bank or wallet app, then upload the receipt.' },
 ];
 
 type Quote = { code: string; discount: number; finalAmount: number; label: string };
 type Result =
   | { free: true; method: PayMethod; paymentId: string; amount: 0 }
   | { method: 'FAWRY'; paymentId: string; amount: number; fawryReference: string; expiresAt: string }
-  | { method: 'INSTAPAY'; paymentId: string; amount: number; instapayAddress: string }
+  | { method: 'INSTAPAY'; paymentId: string; amount: number; instapayAddress: string | null; instapayLink: string | null; walletNumber: string | null; walletName: string | null }
   | { method: 'CARD' | 'WALLET' | 'INSTALLMENTS'; paymentId: string; amount: number; redirectUrl: string };
 
 export function CheckoutForm({ pkg, me, initialBilling }: { pkg: Package; me: Me; initialBilling: Billing }) {
@@ -222,10 +222,20 @@ function InstapayPanel({ r }: { r: Extract<Result, { method: 'INSTAPAY' }> }) {
     <Card>
       <h2 className="text-xl font-bold">{t('Pay with InstaPay')}</h2>
       <ol className="mt-3 flex list-decimal flex-col gap-1 pl-5 text-[15px] text-[#4a4945]">
-        <li>{t('Open your bank or InstaPay app.')}</li>
-        <li>{t('Send')} <b>{egp(r.amount)}</b> {t('to')} <b className="font-mono">{r.instapayAddress}</b>.</li>
+        <li>{t('Send')} <b>{egp(r.amount)}</b> {t('using one of the options below.')}</li>
         <li>{t('Upload the confirmation screenshot below.')}</li>
       </ol>
+      <div className="mt-4 flex flex-col gap-3">
+        {(r.instapayLink || r.instapayAddress) && (
+          <QrOption
+            label={t('Pay with InstaPay')}
+            qrValue={r.instapayLink && /^https:\/\//.test(r.instapayLink) ? r.instapayLink : r.instapayAddress!}
+            openHref={r.instapayLink && /^https:\/\//.test(r.instapayLink) ? r.instapayLink : undefined}
+            openLabel={t('Open InstaPay app')}
+          />
+        )}
+        {r.walletNumber && <QrOption label={t('Pay with') + ' ' + (r.walletName || t('mobile wallet'))} qrValue={r.walletNumber} />}
+      </div>
       <div className="mt-5 flex flex-col gap-4">
         <Field label={t('Transfer reference number')}><Input value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
         <Field label={t('Receipt screenshot')}><Input type="file" accept="image/*,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></Field>
@@ -248,5 +258,32 @@ function InstapayPanel({ r }: { r: Extract<Result, { method: 'INSTAPAY' }> }) {
         </Button>
       </div>
     </Card>
+  );
+}
+
+/** A button that reveals a QR code. The number or address is never printed on the page. */
+function QrOption({ label, qrValue, openHref, openLabel }: { label: string; qrValue: string; openHref?: string; openLabel?: string }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [img, setImg] = useState('');
+  useEffect(() => {
+    if (!open || img) return;
+    void import('qrcode').then((q) => q.toDataURL(qrValue, { width: 240, margin: 1 })).then(setImg).catch(() => null);
+  }, [open, img, qrValue]);
+  return (
+    <div className="rounded-lg border border-line p-3">
+      <button type="button" className="w-full text-start text-sm font-semibold" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        {label} {open ? '▴' : '▾'}
+      </button>
+      {open && (
+        <div className="mt-3 flex flex-col items-center gap-3">
+          {img ? <img src={img} alt="" width={240} height={240} className="rounded bg-white" /> : <p className="text-sm text-muted">{t('Please wait…')}</p>}
+          <p className="text-center text-sm text-muted">{t('Scan with your bank or wallet app.')}</p>
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            {openHref && <a href={openHref} target="_blank" rel="noopener noreferrer" className="font-semibold underline">{openLabel}</a>}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

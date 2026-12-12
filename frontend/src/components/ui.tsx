@@ -41,7 +41,7 @@ export function Field({ label, error, hint, children }: { label: string; error?:
       {label}
       {children}
       {hint && !error && <span className="font-normal text-muted">{hint}</span>}
-      {error && <span className="font-normal text-danger">{error}</span>}
+      {error && <span role="alert" className="font-normal text-danger">{error}</span>}
     </label>
   );
 }

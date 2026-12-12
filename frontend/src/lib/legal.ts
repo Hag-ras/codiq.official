@@ -49,7 +49,7 @@ const EN = (kind: 'terms' | 'privacy'): LegalDoc => kind === 'terms' ? {
       'We work to keep Codiq running and accurate, but we cannot promise that it will always be available or free of errors. Live classes depend on your internet connection and device.',
       'To the extent the law allows, Codiq is not responsible for indirect losses, and our total responsibility for a claim is limited to the amount you paid for the package concerned.',
     ] },
-    { h: '9. Ending your account', p: ['You can stop using Codiq at any time and delete your account from your profile page. We can suspend or close accounts that break these terms. Rules about refunds in section 6 still apply.'] },
+    { h: '9. Deleting your account', p: ['You can stop using Codiq at any time and delete your account from your profile page. We can suspend or close accounts that break these terms. Rules about refunds in section 6 still apply.'] },
     { h: '10. Changes and law', p: [
       'We may update these terms. If a change matters (for example, how we use data), we will tell you and ask you to accept it again. The date at the top shows the current version.',
       'These terms follow the laws of the Arab Republic of Egypt, and the courts of Cairo can hear disputes, unless the law gives you the right to go to court where you live.',
@@ -127,7 +127,7 @@ const AR = (kind: 'terms' | 'privacy'): LegalDoc => kind === 'terms' ? {
       'بنشتغل عشان كوديك يفضل شغّال ودقيق، بس مانقدرش نضمن إنه يكون متاح دايمًا أو من غير أخطاء. والحصص اللايف بتعتمد على النت والجهاز عندك.',
       'في حدود ما يسمح به القانون، كوديك مش مسؤولة عن الخسائر غير المباشرة، ومسؤوليتنا في أي مطالبة محدودة بالمبلغ اللي دفعته للباقة المعنية.',
     ] },
-    { h: '٩. إنهاء الحساب', p: ['تقدر توقف استخدام كوديك في أي وقت وتمسح حسابك من ملفك الشخصي. ونقدر نوقف أو نقفل الحسابات اللي بتخالف الشروط دي. وقواعد الاسترداد في البند ٦ تفضل سارية.'] },
+    { h: '٩. حذف الحساب', p: ['تقدر توقف استخدام كوديك في أي وقت وتمسح حسابك من ملفك الشخصي. ونقدر نوقف أو نقفل الحسابات اللي بتخالف الشروط دي. وقواعد الاسترداد في البند ٦ تفضل سارية.'] },
     { h: '١٠. التعديلات والقانون', p: [
       'ممكن نحدّث الشروط دي. ولو التعديل مهم (زي طريقة استخدام البيانات) هنبلّغك ونطلب موافقتك من جديد. التاريخ فوق بيوضح النسخة الحالية.',
       'الشروط دي بتخضع لقوانين جمهورية مصر العربية، ومحاكم القاهرة هي المختصة بأي نزاع، إلا لو القانون أعطاك الحق في اللجوء لمحكمة محل إقامتك.',

@@ -1,6 +1,6 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Role } from '@prisma/client';
-import { PrismaService } from './infra.module';
+import { UserStateService } from './infra.module';
 
 /**
  * True when the URL belongs to the admin area: any path segment equal to "admin" (so /api/admin/x,
@@ -24,13 +24,13 @@ export function isAdminAreaPath(rawUrl: string): boolean {
  */
 @Injectable()
 export class AdminAreaGuard implements CanActivate {
-  constructor(private prisma: PrismaService) {}
+  constructor(private users: UserStateService) {}
 
   async canActivate(ctx: ExecutionContext) {
     const req = ctx.switchToHttp().getRequest();
     if (!isAdminAreaPath(req.originalUrl ?? req.url ?? '')) return true;
     if (!req.user) throw new UnauthorizedException();
-    const current = await this.prisma.user.findUnique({ where: { id: req.user.id }, select: { role: true } });
+    const current = await this.users.get(req.user.id);
     if (current?.role !== Role.ADMIN) throw new ForbiddenException('Admins only');
     req.user = { ...req.user, role: current.role };
     return true;

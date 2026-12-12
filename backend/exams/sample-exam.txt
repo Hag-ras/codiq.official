@@ -1,0 +1,57 @@
+# Codiq exam script. Lines starting with # are ignored.
+Title: Sample: programming basics
+Subject: Programming (demo content, replace with the real exam)
+Minutes: 15
+Violations: 5
+
+# Multiple choice: options A to D in order, then the correct letter
+Q: Which of these stores a value that a program can change later?
+Lesson: 1
+A) A variable
+B) A comment
+C) A keyboard
+D) A monitor
+Answer: A
+Hint: Think about what has a name in your code.
+
+Q: What does a loop do?
+Lesson: 1
+A) Deletes the program
+B) Repeats a block of instructions
+C) Turns off the computer
+D) Draws the screen frame
+Answer: B
+
+Q: Which Python keyword starts a condition?
+Lesson: 2
+A) for
+B) def
+C) if
+D) print
+Answer: C
+
+Q: What is the result of 7 % 3 in Python?
+Lesson: 2
+A) 2
+B) 3
+C) 4
+D) 1
+Answer: D
+Hint: The % sign gives what is left over after dividing.
+
+# Written (comprehension): a model answer, then one "Idea:" line per key idea, wordings separated by |
+Q: Explain what a variable is.
+Lesson: 1
+Model: A variable is a named place in memory that stores a value, and the value can change while the program runs.
+Idea: named | name | label
+Idea: stores a value | holds a value | keeps data | stores data | holds information | saves a value
+Idea: can change | can be changed | can be updated | may vary | can be modified
+Full: 2
+Half: 1
+Hint: Think of a box with a label on it.
+
+Q: Why do programmers use loops? Give the main reason.
+Lesson: 2
+Model: To repeat instructions many times without writing the same code again.
+Idea: repeat | run again and again | do many times | iterate
+Idea: without writing the same code | avoid writing again | avoid duplicate code | less code | shorter code | not copy the code | instead of writing it many times

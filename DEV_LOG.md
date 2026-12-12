@@ -113,3 +113,21 @@ Redis/BullMQ, a real email provider (password-reset mails only log to the consol
 - New `mobile/` folder: Expo SDK 58 + Expo Router app for Android and iOS covering every role on the website (visitor, student, parent, instructor, assistant, admin). See `mobile/README.md`.
 - Backend (backward compatible): `X-Client: mobile` makes auth endpoints also return tokens in the body; refresh/logout accept the refresh token in the body; the support socket accepts `auth.token`; `GOOGLE_CLIENT_ID` can list several client IDs. The website is unchanged.
 - Checked: `tsc --noEmit`, Android bundle export, web preview against the running API (login, student home, sessions, session page, admin overview, analytics, session editor), socket login with a bearer token. Not tested on a device or on iOS.
+
+## 17. Mobile app catches up with the website (2026-12-01)
+Ported what the website gained since the first app build, as native screens (not web pages in a frame):
+- **Sign-up and profile**: sign-up now asks name, email, password and the Terms (the API requires `acceptTerms`); a new **Complete your profile** screen (student/parent, track, mobile, parent's mobile) gates the app, same as the web. "Confirm your email" banner with a resend button. Parent's mobile, email-notification switch and **Your data** (download my data, delete account) in the profile.
+- **Chat rebuilt**: photos and documents (camera, library, files up to 20 MB, shown according to the automatic file check), reactions (long press, double tap = heart), delivered/read ticks and reader avatars, sender names and pictures, presence (online / last seen). One shared socket for the whole signed-in app.
+- **Staff**: inbox with search-to-message-anyone, Open/Resolved/Team tabs, team groups (create, name, picture, members), clear/delete chat (admin), tab badge for waiting chats, in-app banner for new messages, **Chat files** review screen, **Online now** card on the admin overview.
+- **Schedule**: month calendar with the day's classes, plus a private calendar subscription link. **Certificates**: download as PDF from My courses and from a child's report.
+- Backend: `GET /support/files/:id` returns `{ url }` as JSON when the request has `X-Client: mobile` (the redirect is unchanged for the website).
+- Checked: `tsc --noEmit` for app and API, Android bundle export. Not run against a live API or on a device (the API now points at the real Supabase database, so no test accounts were created).
+
+## 18. Mobile app: remaining website features (2026-12-04)
+- **Video**: name-and-mobile watermark (with the app's own full screen, so the mark stays), resume where stopped, quality choice, view counting, YouTube the same way.
+- **Admin / instructor**: session views screen and view counts, user profile screen, edit-session button (instructors manage content of their sessions), reset session, download recording, check for a recording.
+- **Students and parents**: streak, points and level; checkout offers only the payment methods whose keys are set; InstaPay link / wallet number copy.
+- **Admin payments**: search, filters, totals, confirm a pending payment, CSV export through the share sheet.
+- **Certificate check** screen (public). Arabic added for every `t()` string in the app. "School" wording changed to "academy".
+- Mobile now points at https://codiq-api.onrender.com and https://codiq.academy. Rebuild note: delete `android/app/build/generated/assets` before a release build when `.env` changes, or Gradle reuses the old JS bundle.
+- Checked: `tsc --noEmit`, all Arabic keys present, release APK built, new API routes answer on the live server. Not run on a device.

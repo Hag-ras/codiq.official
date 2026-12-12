@@ -3,6 +3,7 @@ import { PartialType } from '@nestjs/mapped-types';
 import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, Min, MinLength } from 'class-validator';
 import { Role, Track } from '@prisma/client';
 import { randomBytes } from 'crypto';
+import { CacheService } from '../common/cache.service';
 import { PrismaService } from '../common/infra.module';
 import { Public, Roles } from '../common/decorators';
 
@@ -23,39 +24,47 @@ const slugify = (s: string) =>
 
 @Controller('packages')
 class PackagesController {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private cache: CacheService) {}
 
   @Public()
   @Get()
   list(@Query('track') track?: Track, @Query('all') all?: string) {
-    return this.prisma.package.findMany({
-      where: { ...(track ? { track } : {}), ...(all ? {} : { isPublished: true }) },
-      include: { _count: { select: { sessions: true, enrollments: true } } },
-      orderBy: [{ track: 'asc' }, { priceOneTime: 'asc' }],
-    });
+    return this.cache.wrap(`pkg:list:${track ?? ''}:${all ? 1 : 0}`, 60, () =>
+      this.prisma.package.findMany({
+        where: { ...(track ? { track } : {}), ...(all ? {} : { isPublished: true }) },
+        include: { _count: { select: { sessions: true, enrollments: true } } },
+        orderBy: [{ track: 'asc' }, { priceOneTime: 'asc' }],
+      }),
+    );
   }
 
   @Public()
   @Get(':idOrSlug')
   async one(@Param('idOrSlug') key: string) {
-    const pkg = await this.prisma.package.findFirst({
-      where: { OR: [{ id: key }, { slug: key }] },
-      include: { sessions: { orderBy: { order: 'asc' }, select: { id: true, order: true, title: true, type: true, startsAt: true, durationMin: true } } },
-    });
+    const pkg = await this.cache.wrap(`pkg:one:${key}`, 60, () =>
+      this.prisma.package.findFirst({
+        where: { OR: [{ id: key }, { slug: key }] },
+        include: { sessions: { orderBy: { order: 'asc' }, select: { id: true, order: true, title: true, type: true, startsAt: true, durationMin: true } } },
+      }),
+    );
     if (!pkg) throw new NotFoundException('Package not found');
     return pkg;
   }
 
   @Roles(Role.ADMIN)
   @Post()
-  create(@Body() dto: CreatePackageDto) {
-    return this.prisma.package.create({ data: { ...dto, slug: slugify(dto.name) } });
+  async create(@Body() dto: CreatePackageDto) {
+    const created = await this.prisma.package.create({ data: { ...dto, slug: slugify(dto.name) } });
+    await this.cache.delPrefix('pkg:');
+    return created;
   }
 
   @Roles(Role.ADMIN)
   @Patch(':id')
-  update(@Param('id') id: string, @Body() dto: UpdatePackageDto) {
-    return this.prisma.package.update({ where: { id }, data: dto });
+  async update(@Param('id') id: string, @Body() dto: UpdatePackageDto) {
+    const updated = await this.prisma.package.update({ where: { id }, data: dto });
+    await this.cache.delPrefix('pkg:');
+    return updated;
   }
 
   /** Permanent delete, only for a course nobody has bought. Otherwise hide it so students keep access. */
@@ -67,6 +76,7 @@ class PackagesController {
     if (pkg._count.enrollments || pkg._count.payments)
       throw new ConflictException(`This course has ${pkg._count.enrollments} student(s) and ${pkg._count.payments} payment(s). Hide it from the shop instead of deleting it`);
     await this.prisma.package.delete({ where: { id } });
+    await this.cache.delPrefix('pkg:');
     return { ok: true };
   }
 }

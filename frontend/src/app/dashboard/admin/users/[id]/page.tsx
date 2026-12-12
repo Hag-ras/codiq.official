@@ -6,6 +6,7 @@ import { api } from '@/lib/api';
 import { egp, fmtDate } from '@/lib/format';
 import { fmtWatch } from '@/lib/watch';
 import { Avatar } from '@/components/avatar';
+import { ExamHistoryTable } from '@/components/exam-history';
 import { Badge, Card, Empty } from '@/components/ui';
 import { TRACK_LABEL } from '@/lib/types';
 import type { Track } from '@/lib/types';
@@ -89,6 +90,7 @@ export default function AdminUserProfilePage({ params }: { params: Promise<{ id:
           <tr key={e.package.name}><td className="font-semibold">{e.package.name}</td><td>{e.billing === 'MONTHLY' ? 'Monthly' : 'One-time'}</td><td>{e.status.toLowerCase()}</td><td>{e.activeUntil ? fmtDate(e.activeUntil) : 'No end date'}</td></tr>
         ))}
       </Table>
+      {u.role === 'STUDENT' && <ExamHistoryTable admin path={`/admin/users/${u.id}/exams`} />}
       <Table title="Assignments" head={['Assignment', 'Submitted', 'Grade']} empty="Nothing submitted.">
         {data.submissions.map((s) => (
           <tr key={s.id}><td><Link href={`/dashboard/sessions/${s.assignment.sessionId}`} className="font-semibold hover:underline">{s.assignment.title}</Link></td><td>{fmtDate(s.submittedAt, true)}</td><td>{s.score === null ? 'Waiting' : `${s.score}/${s.assignment.maxScore}`}</td></tr>

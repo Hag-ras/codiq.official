@@ -2,7 +2,7 @@ import { BadRequestException, Body, ConflictException, Controller, Delete, Get, 
 import { IsEmail, IsEnum, IsOptional, IsString, Matches, MinLength } from 'class-validator';
 import { Role, Track } from '@prisma/client';
 import * as argon2 from 'argon2';
-import { PrismaService, StorageService } from '../common/infra.module';
+import { PrismaService, StorageService, UserStateService } from '../common/infra.module';
 import { avatarSrc } from '../common/avatar';
 import { EG_MOBILE } from '../auth/dto';
 import { AuthUser, CurrentUser, Roles } from '../common/decorators';
@@ -39,7 +39,7 @@ const shape = <T extends { id: string; avatarKey: string | null; avatarUrl: stri
 @Controller('users')
 class UsersController {
   private log = new Logger('Admin');
-  constructor(private prisma: PrismaService, private storage: StorageService) {}
+  constructor(private prisma: PrismaService, private storage: StorageService, private userState: UserStateService) {}
 
   @Get()
   async list(@Query('role') role?: Role, @Query('q') q?: string) {
@@ -73,7 +73,9 @@ class UsersController {
     if (target?.role === Role.ADMIN && dto.role !== Role.ADMIN && (await this.prisma.user.count({ where: { role: Role.ADMIN } })) <= 1)
       throw new BadRequestException('There must always be at least one admin');
     this.log.warn(`${admin.email} changed ${target?.email} (${id}) from ${target?.role} to ${dto.role}`);
-    return shape(await this.prisma.user.update({ where: { id }, data: { role: dto.role, refreshTokenHash: null }, select }));
+    const updated = await this.prisma.user.update({ where: { id }, data: { role: dto.role, refreshTokenHash: null }, select });
+    await this.userState.forget(id);
+    return shape(updated);
   }
 
   /** Edit a user's details. Changing the password (or email) logs them out everywhere. */
@@ -112,6 +114,7 @@ class UsersController {
       this.prisma.user.updateMany({ where: { parentId: id }, data: { parentId: null } }),
       this.prisma.user.delete({ where: { id } }),
     ]);
+    await this.userState.forget(id);
     if (target.avatarKey) await this.storage.remove(target.avatarKey);
     this.log.warn(`${admin.email} DELETED ${target.email} (${id}, ${target.role})`);
     return { ok: true };

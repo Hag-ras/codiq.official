@@ -75,7 +75,6 @@ function ProfileForm({ me }: { me: Profile }) {
   const onSubmit = handleSubmit(async (v) => {
     setMsg(null);
     if (student && !/^01[0125]\d{8}$/.test(v.parentPhone)) return setMsg({ ok: false, text: t("Enter your parent's mobile like 01012345678") });
-    if (student && v.parentPhone === v.phone) return setMsg({ ok: false, text: t("Your parent's mobile must be different from yours") });
     try {
       await api('/account/profile', { method: 'PATCH', json: { name: v.name, phone: v.phone, ...(student ? { parentPhone: v.parentPhone } : {}) } });
       qc.invalidateQueries({ queryKey: ['profile'] });
@@ -89,7 +88,7 @@ function ProfileForm({ me }: { me: Profile }) {
         <Field label={t('Full name')} error={formState.errors.name?.message ? t(formState.errors.name.message) : undefined}><Input autoComplete="name" {...register('name')} /></Field>
         <Field label={t('Email')} hint={t("Your email can't be changed here")}><Input value={me.email} disabled readOnly /></Field>
         <Field label={t('Mobile')} error={formState.errors.phone?.message ? t(formState.errors.phone.message) : undefined} hint={t('Used for Fawry and wallet payments')}><Input inputMode="numeric" placeholder="01012345678" {...register('phone')} /></Field>
-        {student && <Field label={t("Parent's mobile")} hint={t('A parent or guardian we can reach. Must be different from your number.')}><Input inputMode="numeric" placeholder="01012345678" {...register('parentPhone')} /></Field>}
+        {student && <Field label={t("Parent's mobile")} hint={t('A parent or guardian we can reach. It can be the same as your number.')}><Input inputMode="numeric" placeholder="01012345678" {...register('parentPhone')} /></Field>}
         {msg && <p className={msg.ok ? 'text-sm text-[#2f6449]' : 'rounded-lg bg-[#f7e1df] px-3 py-2 text-sm text-danger'}>{msg.text}</p>}
         <Button type="submit" disabled={formState.isSubmitting} className="self-start">{t('Save changes')}</Button>
       </form>

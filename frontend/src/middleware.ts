@@ -13,6 +13,8 @@ const RULES: [string, Role[]][] = [
   ['/dashboard/support', ['STUDENT', 'PARENT', 'INSTRUCTOR']],
   ['/dashboard/inbox', ['ADMIN', 'ASSISTANT']],
   ['/dashboard/billing', ['STUDENT', 'PARENT']],
+  ['/dashboard/exams', ['STUDENT']],
+  ['/exam', ['STUDENT']],
   ['/dashboard/courses', ['STUDENT']],
   ['/dashboard/catalog', ['STUDENT', 'PARENT']],
   ['/checkout', ['STUDENT', 'PARENT']],
@@ -66,4 +68,4 @@ export async function middleware(req: NextRequest) {
   return NextResponse.next();
 }
 
-export const config = { matcher: ['/ar/:path*', '/dashboard/:path*', '/checkout/:path*', '/live/:path*'] };
+export const config = { matcher: ['/ar/:path*', '/dashboard/:path*', '/checkout/:path*', '/live/:path*', '/exam/:path*'] };

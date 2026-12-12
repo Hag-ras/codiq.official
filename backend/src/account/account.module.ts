@@ -4,7 +4,7 @@ import { IsBoolean, IsIn, IsOptional, IsString, Matches, MinLength } from 'class
 import { Role } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { randomBytes } from 'crypto';
-import { activeEnrollment, PrismaService, StorageService } from '../common/infra.module';
+import { activeEnrollment, PrismaService, StorageService, UserStateService } from '../common/infra.module';
 import { avatarSrc } from '../common/avatar';
 import { AuthUser, CurrentUser, Roles } from '../common/decorators';
 import { EG_MOBILE } from '../auth/dto';
@@ -38,7 +38,7 @@ const shape = <T extends { id: string; avatarKey: string | null; avatarUrl: stri
 
 @Controller('account')
 class AccountController {
-  constructor(private prisma: PrismaService, private storage: StorageService) {}
+  constructor(private prisma: PrismaService, private storage: StorageService, private userState: UserStateService) {}
 
   @Get('profile')
   async profile(@CurrentUser() u: AuthUser) {
@@ -51,8 +51,6 @@ class AccountController {
   async update(@CurrentUser() u: AuthUser, @Body() dto: UpdateProfileDto) {
     const cur = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { role: true, phone: true, parentPhone: true } });
     if (dto.parentPhone !== undefined && cur.role !== Role.STUDENT) throw new BadRequestException('Only student accounts have a parent mobile');
-    const phone = dto.phone ?? cur.phone, parentPhone = dto.parentPhone ?? cur.parentPhone;
-    if (cur.role === Role.STUDENT && phone && parentPhone && phone === parentPhone) throw new BadRequestException("Your parent's mobile must be different from yours");
     return shape(await this.prisma.user.update({ where: { id: u.id }, data: dto, select: profileSelect }));
   }
 
@@ -117,6 +115,7 @@ class AccountController {
         },
       }),
     ]);
+    await this.userState.forget(u.id);
     await Promise.all(files.map((k) => this.storage.remove(k)));
     return { ok: true };
   }

@@ -5,11 +5,11 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import type { Request } from 'express';
 import { Role } from '@prisma/client';
 import { AuthUser } from '../common/decorators';
-import { PrismaService } from '../common/infra.module';
+import { UserStateService } from '../common/infra.module';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  constructor(config: ConfigService, private prisma: PrismaService) {
+  constructor(config: ConfigService, private users: UserStateService) {
     super({
       jwtFromRequest: ExtractJwt.fromExtractors([
         (req: Request) => req?.cookies?.access_token ?? null,
@@ -20,8 +20,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
   /** A deleted user's still-valid token stops working immediately. */
   async validate(p: { sub: string; role: Role; email: string }): Promise<AuthUser> {
-    const u = await this.prisma.user.findUnique({ where: { id: p.sub }, select: { id: true, deletedAt: true } });
-    if (!u || u.deletedAt) throw new UnauthorizedException();
+    const u = await this.users.get(p.sub);
+    if (!u || u.deleted) throw new UnauthorizedException();
     return { id: p.sub, role: p.role, email: p.email };
   }
 }

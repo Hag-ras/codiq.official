@@ -78,7 +78,7 @@ export function ChatWidget({ raised = false }: { raised?: boolean }) {
   useEffect(() => { if (open && unread && mode.kind !== 'loading') { setUnread(0); void send('chat:read', {}).catch(() => null); } }, [open, unread, mode.kind]);
 
   return (
-    <div className={`fixed end-6 z-30 flex flex-col items-end gap-3 sm:end-10 ${raised ? 'bottom-24 md:bottom-10' : 'bottom-8 sm:bottom-10'}`}>
+    <div className={`fixed end-8 z-30 flex flex-col items-end gap-3 sm:end-16 ${raised ? 'bottom-36 md:bottom-32' : 'bottom-32 sm:bottom-32'}`}>
       {open && (
         <div role="dialog" aria-label={t('Chat with Codiq')} className="animate-pop flex h-[min(540px,calc(100dvh-110px))] w-[min(380px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-xl">
           <div className="flex items-center justify-between bg-night px-4 py-3 text-day">

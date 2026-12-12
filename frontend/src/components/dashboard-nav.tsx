@@ -11,7 +11,7 @@ import { useT } from './i18n-provider';
 import type { Me, Role } from '@/lib/types';
 
 const NAV: Record<Role, [href: string, label: string][]> = {
-  STUDENT: [['/dashboard', 'Home'], ['/dashboard/courses', 'Courses'], ['/dashboard/sessions', 'Sessions'], ['/dashboard/schedule', 'Schedule'], ['/dashboard/billing', 'Billing'], ['/dashboard/support', 'Support chat'], ['/dashboard/profile', 'Profile']],
+  STUDENT: [['/dashboard', 'Home'], ['/dashboard/courses', 'Courses'], ['/dashboard/catalog', 'Packages'], ['/dashboard/sessions', 'Sessions'], ['/dashboard/exams', 'Exams'], ['/dashboard/schedule', 'Schedule'], ['/dashboard/billing', 'Billing'], ['/dashboard/support', 'Support chat'], ['/dashboard/profile', 'Profile']],
   PARENT: [['/dashboard', 'Children'], ['/dashboard/schedule', 'Schedule'], ['/dashboard/catalog', 'Packages'], ['/dashboard/billing', 'Billing'], ['/dashboard/support', 'Support chat'], ['/dashboard/profile', 'Profile']],
   INSTRUCTOR: [['/dashboard', 'Teaching'], ['/dashboard/sessions', 'My sessions'], ['/dashboard/schedule', 'Schedule'], ['/dashboard/grading', 'Grading'], ['/dashboard/support', 'Support chat'], ['/dashboard/profile', 'Profile']],
   ASSISTANT: [['/dashboard', 'Sessions'], ['/dashboard/schedule', 'Schedule'], ['/dashboard/grading', 'Grading'], ['/dashboard/inbox', 'Support inbox'], ['/dashboard/profile', 'Profile']],
@@ -24,6 +24,7 @@ const NAV: Record<Role, [href: string, label: string][]> = {
     ['/dashboard/admin/payments', 'Payments'],
     ['/dashboard/admin/coupons', 'Coupons'],
     ['/dashboard/admin/assignments', 'Assignments'],
+    ['/dashboard/admin/exams', 'Exams'],
     ['/dashboard/admin/users', 'Users & team'],
     ['/dashboard/inbox', 'Support inbox'],
     ['/dashboard/admin/files', 'Chat files'],
@@ -99,9 +100,9 @@ export function DashboardNav({ me }: { me: Me }) {
         </div>
         <div className="side-full h-full flex-col overflow-y-auto px-4 py-6">
         <div className="mb-8 flex items-center justify-between gap-2 ps-2"><Link href="/"><Logo /></Link>{toggle}</div>
-        <nav className="flex flex-col gap-1">
+        <nav aria-label={t('Main menu')} className="flex flex-col gap-1">
           {items.map(([href, label]) => (
-            <Link key={href} href={href}
+            <Link key={href} href={href} aria-current={active(href) ? 'page' : undefined}
               className={cx('flex min-h-11 items-center rounded-[10px] px-3 text-[15px] font-semibold', active(href) ? 'bg-ink text-paper' : 'text-[#4a4945] hover:bg-black/5')}>
               {t(label)}{badge(href)}
             </Link>
@@ -123,12 +124,12 @@ export function DashboardNav({ me }: { me: Me }) {
       {/* Mobile: top bar + bottom tabs */}
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-line bg-paper px-5 py-3 md:hidden">
         <Link href="/"><Logo size={20} /></Link>
-        <div className="flex items-center gap-3"><Preferences /><button onClick={logout} className="min-h-11 text-sm font-semibold text-muted">{t('Log out')}</button></div>
+        <div className="flex items-center gap-3"><Preferences /><button onClick={logout} className="min-h-11 whitespace-nowrap ps-1 text-sm font-semibold text-muted">{t('Log out')}</button></div>
       </header>
-      <nav className={cx('fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden', items.length > 5 ? 'flex overflow-x-auto' : 'grid')}
+      <nav aria-label={t('Main menu')} className={cx('fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden', items.length > 5 ? 'flex overflow-x-auto' : 'grid')}
         style={items.length > 5 ? undefined : { gridTemplateColumns: `repeat(${items.length}, minmax(0,1fr))` }}>
         {items.map(([href, label]) => (
-          <Link key={href} href={href}
+          <Link key={href} href={href} aria-current={active(href) ? 'page' : undefined}
             className={cx('flex min-h-14 items-center justify-center px-1 text-center text-[13px] font-semibold', items.length > 5 && 'min-w-[96px] shrink-0', active(href) ? 'text-(--accent)' : 'text-muted')}>
             {t(label)}{badge(href) && <span className="ms-1">{badge(href)}</span>}
           </Link>

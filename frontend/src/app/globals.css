@@ -1,10 +1,13 @@
 @import "tailwindcss";
 
+/* "dark:" must follow the site's own light/dark switch (data-theme), not the computer's setting, or a dark-mode PC gets pale text on the light theme */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 @theme {
   --color-ink: #1c1d21;
   --color-paper: #f5f3ee;
-  --color-line: #e4e0d8;
-  --color-muted: #6b6a66;
+  --color-line: #d6d1c7;
+  --color-muted: #55534f;
   --color-clay: #2b62b3;
   --color-clay-light: #7fa8e3;
   --color-kids: #2b62b3;
@@ -49,7 +52,7 @@
   --color-ink: #f1eee7;
   --color-paper: #121317;
   --color-line: #2b2d35;
-  --color-muted: #a3a199;
+  --color-muted: #b8b6ae;
   --color-clay: #4f86d6;
   --color-clay-light: #8db3ea;
   --color-danger: #ff8f86;
@@ -80,6 +83,8 @@
 [data-theme="dark"] .border-\[\#c9c3b8\] { border-color: #3a3c45; }
 [data-theme="dark"] .text-\[\#c9c3b8\] { color: #55575f; }
 [data-theme="dark"] .bg-\[\#3a3b41\] { background-color: #3a3b41; }
+/* Filled blue buttons carry white text; the lighter dark-theme blue is too pale for it (3.7:1), so fill them with a deeper blue (5:1) */
+[data-theme="dark"] .bg-clay { background-color: #3a6fc0; }
 [data-theme="dark"] .shadow-xl { box-shadow: 0 20px 40px -20px rgb(0 0 0 / 0.8); }
 [data-theme="dark"] input::placeholder, [data-theme="dark"] textarea::placeholder { color: #a3a199; }
 
@@ -115,7 +120,7 @@
 .lift:hover { transform: translateY(-4px); box-shadow: 0 18px 34px -22px rgb(0 0 0 / 0.35); border-color: var(--color-ink); }
 
 /* Moving gradient on the hero accent word and a soft glow behind it */
-.text-shine { background: linear-gradient(90deg, var(--color-clay), #5b93e0, var(--color-clay)); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: gradient-pan 5s linear infinite; }
+.text-shine { background: linear-gradient(90deg, var(--color-clay), #4a82d4, var(--color-clay)); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: gradient-pan 5s linear infinite; }
 .blob { position: absolute; border-radius: 9999px; filter: blur(70px); opacity: 0.35; pointer-events: none; animation: drift 14s ease-in-out infinite; }
 [data-theme="dark"] .blob { opacity: 0.22; }
 .term-line { animation: type-line 0.9s steps(28) both; }
@@ -160,3 +165,13 @@ html.theme-fade, html.theme-fade * { transition: background-color 0.3s ease, bor
 :root[data-side="rail"] .side-full { display: none; }
 :root[data-side="rail"] .side-rail { display: flex; }
 :root[data-side="rail"] .side-grid main > div { max-width: 76rem; }
+
+/* ---------- Accessibility ----------
+   One fixed, slightly larger text size and stronger muted/line colours (set above), plus clear focus rings. */
+html { font-size: 106.25%; } /* 17px base: easier to read than 16px, layouts still fit */
+:focus-visible { outline: 3px solid var(--color-clay); outline-offset: 2px; border-radius: 4px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: 0; }
+/* 16px fields on phones: anything smaller makes iOS zoom the page when a field is tapped */
+@media (max-width: 767px) { input, select, textarea { font-size: 16px !important; } }
+.skip-link { position: fixed; inset-inline-start: 12px; top: -64px; z-index: 100; padding: 12px 18px; border-radius: 10px; background: var(--color-ink); color: var(--color-paper); font-weight: 700; transition: top 0.15s; }
+.skip-link:focus { top: 12px; }

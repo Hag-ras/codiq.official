@@ -14,7 +14,9 @@
     "test:access": "ts-node scripts/test-access.ts",
     "test:guard": "ts-node scripts/test-admin-guard.ts",
     "test:flow": "ts-node scripts/test-flow.ts",
-    "test:features": "ts-node scripts/test-features.ts"
+    "test:features": "ts-node scripts/test-features.ts",
+    "test:exams": "ts-node scripts/test-exams.ts",
+    "test:apps-script": "ts-node scripts/test-apps-script.ts"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"

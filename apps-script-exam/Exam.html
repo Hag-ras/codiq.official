@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<style>
+  body { margin: 0; font-family: 'DM Sans', system-ui, sans-serif; background: #f5f3ee; color: #1c1d21; }
+  .wrap { max-width: 680px; margin: 0 auto; padding: 20px 16px 60px; }
+  .logo { font: 700 22px 'JetBrains Mono', monospace; letter-spacing: -.04em; }
+  .logo i { display: inline-block; width: 9px; height: 19px; margin-left: 3px; background: #2b62b3; }
+  header { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; padding: 12px 16px; background: #f5f3ee; border-bottom: 1px solid #ddd8ce; }
+  #timer { font: 700 22px 'JetBrains Mono', monospace; }
+  .card { background: #fff; border: 1px solid #ddd8ce; border-radius: 14px; padding: 18px; margin-bottom: 14px; }
+  button { min-height: 44px; padding: 10px 18px; border: 0; border-radius: 10px; background: #1c1d21; color: #f5f3ee; font: 600 15px inherit; cursor: pointer; }
+  button.quiet { background: #fff; color: #1c1d21; border: 1px solid #ddd8ce; }
+  input[type=text], textarea { box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid #d9d4ca; border-radius: 10px; font: 15px inherit; }
+  label.opt { display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 6px 12px; margin-top: 8px; border: 1px solid #ddd8ce; border-radius: 10px; cursor: pointer; }
+  .hint { background: #f6ecd6; color: #7a5a17; border-radius: 10px; padding: 8px 12px; }
+  .bad { color: #b3403a; }
+  #exam { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  textarea { user-select: text; -webkit-user-select: text; }
+  [hidden] { display: none !important; }
+  @media print { body { display: none !important; } }
+</style>
+</head>
+<body>
+  <div class="wrap" id="intro">
+    <p class="logo">codiq<i></i></p>
+    <div class="card">
+      <h2 id="title"></h2>
+      <p id="meta"></p>
+      <ul id="rules"></ul>
+      <p><label for="name">Full name</label><input type="text" id="name" autocomplete="name" maxlength="80"></p>
+      <p class="bad" id="error" role="alert"></p>
+      <button id="start">Start the exam</button>
+    </div>
+  </div>
+
+  <div id="exam" hidden>
+    <header>
+      <div><b id="examTitle"></b><div id="who"></div></div>
+      <div id="count"></div>
+      <div id="timer" role="timer"></div>
+    </header>
+    <p class="hint" id="unsaved" hidden role="alert" style="margin:0;border-radius:0;text-align:center">Not saved yet: check your internet connection. We keep trying.</p>
+    <div class="wrap" id="away" hidden style="text-align:center">
+      <h2>The questions are hidden</h2>
+      <p>You left the exam. This was recorded, and the timer is still running.</p>
+      <button id="back">Return to the exam</button>
+    </div>
+    <div class="wrap" id="paper">
+      <div id="questions"></div>
+      <button id="submit">Submit exam</button>
+      <div class="card" id="confirm" hidden>
+        <p id="confirmText"></p>
+        <button id="yes">Yes, submit</button> <button class="quiet" id="no">Keep working</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="wrap" id="done" hidden>
+    <p class="logo">codiq<i></i></p>
+    <div class="card"><h2>Exam submitted</h2><p id="reason"></p><p>Your teacher will share your mark.</p></div>
+  </div>
+
+<script>
+(function () {
+  var INFO = <?!= info ?>;
+  var KEY = 'codiq-exam:' + INFO.title;
+  var running = false, leaving = false, token = '', endsAt = 0, pending = {}, events = [], busy = false, again = false, wantSubmit = false, debounce;
+  var $ = function (id) { return document.getElementById(id); };
+  var el = function (tag, text, cls) { var e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+  var store = {
+    get: function () { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } },
+    set: function (v) { try { v ? localStorage.setItem(KEY, v) : localStorage.removeItem(KEY); } catch (e) {} }
+  };
+  function server(name, args, ok, fail) {
+    var run = google.script.run.withSuccessHandler(ok).withFailureHandler(fail);
+    run[name].apply(run, args);
+  }
+
+  $('title').textContent = INFO.title;
+  $('meta').textContent = INFO.subject + '. ' + INFO.questions + ' questions, ' + INFO.marks + ' marks, ' + INFO.minutes + ' minutes.';
+  ['You have one attempt. The timer keeps running even if you refresh or close the page.',
+    'Do not leave full screen, switch tabs or apps, take screenshots, copy, paste or print.',
+    'Every violation is recorded. After ' + INFO.maxViolations + ' violations the exam is submitted automatically.',
+    'Turn off notifications and close other apps before you start.'].forEach(function (r) { $('rules').appendChild(el('li', r)); });
+  if (store.get()) $('start').textContent = 'Continue the exam';
+
+  function fullscreen() {
+    var d = document.documentElement;
+    if (!d.requestFullscreen) return Promise.resolve(false);
+    if (document.fullscreenElement) return Promise.resolve(true);
+    return Promise.race([
+      d.requestFullscreen().then(function () { return true; }, function () { return false; }),
+      new Promise(function (ok) { setTimeout(function () { ok(false); }, 1500); })
+    ]);
+  }
+
+  $('start').onclick = function () {
+    $('start').disabled = true;
+    $('error').textContent = '';
+    var full = fullscreen();
+    var saved = store.get();
+    server('startExam', [$('name').value, saved], function (p) {
+      $('start').disabled = false;
+      if (p.submitted) return finish(p.reason);
+      token = p.token;
+      store.set(token);
+      render(p);
+      running = true;
+      full.then(function (ok) {
+        if (saved) report('RELOADED');
+        if (!ok) report('NO_FULLSCREEN');
+      });
+    }, function (e) { $('start').disabled = false; $('error').textContent = e.message; });
+  };
+
+  function render(p) {
+    $('intro').hidden = true;
+    $('exam').hidden = false;
+    $('examTitle').textContent = INFO.title;
+    $('who').textContent = p.name;
+    endsAt = performance.now() + p.remainingMs;
+    showCount(p.violations);
+    var box = $('questions'), last = '';
+    box.textContent = '';
+    p.questions.forEach(function (q, i) {
+      if (q.type !== last) { last = q.type; box.appendChild(el('h3', q.type === 'mcq' ? 'Multiple choice' : 'Comprehension')); }
+      var card = el('div', '', 'card');
+      var text = el('p', (i + 1) + '. ' + q.text + ' [' + q.marks + ']');
+      text.dir = 'auto';
+      card.appendChild(text);
+      if (q.hint) {
+        var b = el('button', 'Show hint', 'quiet'), h = el('p', q.hint, 'hint');
+        b.type = 'button'; h.hidden = true; h.dir = 'auto';
+        b.onclick = function () { h.hidden = !h.hidden; b.textContent = h.hidden ? 'Show hint' : 'Hide hint'; };
+        card.appendChild(b);
+        card.appendChild(h);
+      }
+      if (q.type === 'mcq') {
+        q.options.forEach(function (o, n) {
+          var l = el('label', '', 'opt'), r = el('input');
+          r.type = 'radio'; r.name = 'q' + q.id; r.checked = p.answers[q.id] === n;
+          r.onchange = function () { answer(q.id, n); };
+          l.appendChild(r); l.appendChild(el('b', 'ABCDEF'.charAt(n))); l.appendChild(el('span', o));
+          card.appendChild(l);
+        });
+      } else {
+        var t = el('textarea');
+        t.rows = 4; t.maxLength = 2000; t.dir = 'auto'; t.spellcheck = false;
+        t.setAttribute('autocomplete', 'off'); t.setAttribute('autocorrect', 'off'); t.setAttribute('aria-label', 'Answer ' + (i + 1));
+        t.value = p.answers[q.id] || '';
+        t.oninput = function () { answer(q.id, t.value); };
+        card.appendChild(t);
+      }
+      box.appendChild(card);
+    });
+    pending = {};
+    $('submit').onclick = function () {
+      var done = {};
+      Array.prototype.forEach.call(box.querySelectorAll('input:checked, textarea'), function (x) { if (x.type === 'radio' || x.value.trim()) done[x.name || x.getAttribute('aria-label')] = 1; });
+      $('confirmText').textContent = 'Submit now? You answered ' + Object.keys(done).length + ' of ' + p.questions.length + '. You cannot come back.';
+      $('confirm').hidden = false; $('submit').hidden = true;
+    };
+    $('no').onclick = function () { $('confirm').hidden = true; $('submit').hidden = false; };
+    $('yes').onclick = function () { wantSubmit = true; sync(); };
+  }
+
+  function answer(id, v) { pending[id] = v; clearTimeout(debounce); debounce = setTimeout(sync, 2000); }
+  function showCount(n) { $('count').textContent = 'Violations: ' + n + ' of ' + INFO.maxViolations; $('count').className = n ? 'bad' : ''; }
+  function apply(s) {
+    showCount(s.violations);
+    endsAt = performance.now() + s.remainingMs;
+    if (s.submitted) finish(s.reason);
+  }
+
+  /* One call at a time: queued violations first, then answers. Whatever fails stays queued. */
+  function sync() {
+    if (!running) return;
+    if (busy) { again = true; return; }
+    busy = true;
+    var next = function (ok) {
+      busy = false;
+      $('unsaved').hidden = ok;
+      if (ok && (again || events.length)) { again = false; sync(); }
+    };
+    if (events.length) {
+      return server('logEvent', [token, events[0]], function (s) { events.shift(); apply(s); next(true); if (running) sync(); }, function () { next(false); });
+    }
+    var sending = {}, submitting = wantSubmit;
+    Object.keys(pending).forEach(function (k) { sending[k] = pending[k]; });
+    server(submitting ? 'submitExam' : 'saveAnswers', [token, sending], function (s) {
+      Object.keys(sending).forEach(function (k) { if (pending[k] === sending[k]) delete pending[k]; });
+      apply(s);
+      next(true);
+      if (running && wantSubmit && !submitting) sync();
+    }, function () { next(false); });
+  }
+
+  function report(kind) { if (running && !leaving) { events.push(kind); sync(); } }
+  function leftExam(kind) {
+    if (!running || leaving) return;
+    $('away').hidden = false; $('paper').hidden = true;
+    report(kind);
+  }
+  function finish(reason) {
+    running = false;
+    store.set('');
+    $('intro').hidden = true; $('exam').hidden = true; $('done').hidden = false;
+    $('questions').textContent = '';
+    $('reason').textContent = reason;
+    if (document.fullscreenElement) document.exitFullscreen();
+  }
+
+  $('back').onclick = function () { window.focus(); fullscreen().then(function () { $('away').hidden = true; $('paper').hidden = false; }); };
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') leftExam('TAB_HIDDEN'); });
+  window.addEventListener('blur', function () { leftExam('FOCUS_LOST'); });
+  window.addEventListener('focus', function () { leaving = false; });
+  document.addEventListener('fullscreenchange', function () { if (!document.fullscreenElement) leftExam('FULLSCREEN_EXIT'); });
+  [['copy', 'COPY'], ['cut', 'CUT'], ['paste', 'PASTE'], ['contextmenu', 'RIGHT_CLICK']].forEach(function (p) {
+    document.addEventListener(p[0], function (e) { if (running) { e.preventDefault(); report(p[1]); } });
+  });
+  ['dragstart', 'drop'].forEach(function (n) { document.addEventListener(n, function (e) { if (running) e.preventDefault(); }); });
+  function keys(e) {
+    if (!running) return;
+    var k = (e.key || '').toLowerCase(), mod = e.ctrlKey || e.metaKey;
+    if (k === 'printscreen' || (e.metaKey && e.shiftKey && ['3', '4', '5', 's', '#', '$', '%'].indexOf(k) >= 0)) {
+      e.preventDefault(); $('away').hidden = false; $('paper').hidden = true; report('SCREENSHOT_KEY');
+    } else if (e.type === 'keydown' && mod && k === 'p') { e.preventDefault(); report('PRINT'); }
+    else if (e.type === 'keydown' && ((mod && (k === 's' || k === 'u')) || k === 'f12')) e.preventDefault();
+  }
+  window.addEventListener('keydown', keys);
+  window.addEventListener('keyup', keys);
+  window.addEventListener('beforeprint', function () { report('PRINT'); });
+  window.addEventListener('beforeunload', function (e) { if (running) { leaving = true; e.preventDefault(); e.returnValue = ''; setTimeout(function () { leaving = false; }, 1000); } });
+  window.addEventListener('pagehide', function () { leaving = true; });
+
+  setInterval(function () {
+    if (!running) return;
+    var ms = Math.max(0, endsAt - performance.now()), s = Math.ceil(ms / 1000);
+    $('timer').textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+    $('timer').className = ms < 300000 ? 'bad' : '';
+    if (ms === 0 && !wantSubmit) { wantSubmit = true; sync(); }
+  }, 1000);
+  setInterval(sync, 30000);
+})();
+</script>
+</body>
+</html>

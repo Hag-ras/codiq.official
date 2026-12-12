@@ -19,8 +19,7 @@ const schema = z
     acceptTerms: z.boolean(),
   })
   .refine((v) => v.accountType === 'PARENT' || !!v.track, { path: ['track'], message: 'Choose a track' })
-  .refine((v) => v.accountType === 'PARENT' || /^01[0125]\d{8}$/.test(v.parentPhone), { path: ['parentPhone'], message: "Enter your parent's mobile like 01012345678" })
-  .refine((v) => v.accountType === 'PARENT' || v.parentPhone !== v.phone, { path: ['parentPhone'], message: "Your parent's mobile must be different from yours" });
+  .refine((v) => v.accountType === 'PARENT' || /^01[0125]\d{8}$/.test(v.parentPhone), { path: ['parentPhone'], message: "Enter your parent's mobile like 01012345678" });
 type Values = z.infer<typeof schema>;
 
 /** Right after sign-up (email or Google): who they are, their track and a mobile number. The dashboard waits for this. */
@@ -92,7 +91,7 @@ export default function CompleteProfilePage() {
           <Input inputMode="numeric" autoComplete="tel" placeholder="01012345678" {...register('phone')} />
         </Field>
         {type === 'STUDENT' && (
-          <Field label={t("Parent's mobile")} error={formState.errors.parentPhone?.message && t(formState.errors.parentPhone.message)} hint={t('A parent or guardian we can reach. Must be different from your number.')}>
+          <Field label={t("Parent's mobile")} error={formState.errors.parentPhone?.message && t(formState.errors.parentPhone.message)} hint={t('A parent or guardian we can reach. It can be the same as your number.')}>
             <Input inputMode="numeric" placeholder="01012345678" {...register('parentPhone')} />
           </Field>
         )}

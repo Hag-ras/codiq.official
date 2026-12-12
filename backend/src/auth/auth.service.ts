@@ -29,7 +29,6 @@ export class AuthService {
     if (await this.prisma.user.findUnique({ where: { email } })) throw new ConflictException('An account with this email already exists');
     const isParent = dto.accountType === 'PARENT';
     // Complete only when everything the profile step asks for came with the sign-up (the mobile app sends it all)
-    if (!isParent && dto.phone && dto.parentPhone && dto.phone === dto.parentPhone) throw new BadRequestException("Your parent's mobile must be different from yours");
     const complete = !!dto.accountType && !!dto.phone && (isParent || (!!dto.track && !!dto.parentPhone));
     const user = await this.prisma.user.create({
       data: {
@@ -190,12 +189,10 @@ export class AuthService {
       const student = user.role === Role.STUDENT;
       if (user.phone && (!student || user.parentPhone)) throw new BadRequestException('Your profile is already complete');
       if (student && !dto.parentPhone) throw new BadRequestException("Enter your parent's mobile number");
-      if (student && dto.phone === dto.parentPhone) throw new BadRequestException("Your parent's mobile must be different from yours");
       return this.issue(await this.prisma.user.update({ where: { id }, data: { phone: dto.phone, ...(student ? { parentPhone: dto.parentPhone } : {}) } }));
     }
     if (!user.termsAcceptedAt && dto.acceptTerms !== true) throw new BadRequestException('Please accept the Terms and Privacy Policy to continue');
     const isParent = dto.accountType === 'PARENT';
-    if (!isParent && dto.phone === dto.parentPhone) throw new BadRequestException("Your parent's mobile must be different from yours");
     const updated = await this.prisma.user.update({
       where: { id },
       data: {

@@ -4,6 +4,7 @@ import {
   ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsEnum, IsInt, IsOptional, IsString, Max, Min, MinLength, ValidateNested,
 } from 'class-validator';
 import { Prisma, Role, SessionType } from '@prisma/client';
+import { CacheService } from '../common/cache.service';
 import { AccessService, activeEnrollment, PrismaService, StorageService } from '../common/infra.module';
 import { AuthUser, CurrentUser, Roles } from '../common/decorators';
 import { NotificationsService } from '../notifications/notifications.module';
@@ -87,7 +88,7 @@ class ResetSessionDto {
 
 @Injectable()
 export class SessionsService {
-  constructor(private prisma: PrismaService, private access: AccessService, private storage: StorageService, private notify: NotificationsService, private certs: CertificatesService) {}
+  constructor(private prisma: PrismaService, private access: AccessService, private storage: StorageService, private notify: NotificationsService, private certs: CertificatesService, private cache: CacheService) {}
 
   private summary(s: any, now = new Date()) {
     const start: Date | null = s.startsAt;
@@ -216,6 +217,7 @@ export class SessionsService {
       include: { assignment: { select: { id: true } } },
     });
     if (created.assignment) void this.notify.assignmentPosted(created.assignment.id).catch(() => null);
+    await this.cache.delPrefix('pkg:');
     return created;
   }
 
@@ -230,7 +232,9 @@ export class SessionsService {
       youtubeId = youtubeUrl.trim() ? parseYoutubeId(youtubeUrl) : null;
       if (youtubeUrl.trim() && !youtubeId) throw new BadRequestException('That does not look like a YouTube link');
     }
-    return this.prisma.session.update({ where: { id }, data: { ...rest, ...(youtubeId !== undefined ? { youtubeId } : {}), startsAt: dto.startsAt ? new Date(dto.startsAt) : undefined } });
+    const updated = await this.prisma.session.update({ where: { id }, data: { ...rest, ...(youtubeId !== undefined ? { youtubeId } : {}), startsAt: dto.startsAt ? new Date(dto.startsAt) : undefined } });
+    await this.cache.delPrefix('pkg:');
+    return updated;
   }
 
   async addMaterial(user: AuthUser, id: string, dto: MaterialDto) {
@@ -383,7 +387,7 @@ export class SessionsService {
 
 @Controller('sessions')
 class SessionsController {
-  constructor(private sessions: SessionsService, private prisma: PrismaService, private access: AccessService) {}
+  constructor(private sessions: SessionsService, private prisma: PrismaService, private access: AccessService, private cache: CacheService) {}
 
   @Get('mine') mine(@CurrentUser() u: AuthUser) { return this.sessions.mine(u); }
 
@@ -464,7 +468,10 @@ class SessionsController {
 
   @Roles(Role.ADMIN)
   @Delete(':id') @HttpCode(204)
-  async remove(@Param('id') id: string) { await this.sessions.removeSession(id); }
+  async remove(@Param('id') id: string) {
+    await this.sessions.removeSession(id);
+    await this.cache.delPrefix('pkg:');
+  }
 }
 
 @Module({ imports: [CertificatesModule], controllers: [SessionsController], providers: [SessionsService], exports: [SessionsService] })

@@ -1,0 +1,14 @@
+{
+  "title": "Sample: programming basics",
+  "subject": "Programming (demo content, replace with the real exam)",
+  "durationMin": 15,
+  "maxViolations": 5,
+  "questions": [
+    { "type": "mcq", "lesson": "1", "text": "Which of these stores a value that a program can change later?", "options": ["A variable", "A comment", "A keyboard", "A monitor"], "answer": "A", "hint": "Think about what has a name in your code." },
+    { "type": "mcq", "lesson": "1", "text": "What does a loop do?", "options": ["Deletes the program", "Repeats a block of instructions", "Turns off the computer", "Draws the screen frame"], "answer": "B" },
+    { "type": "mcq", "lesson": "2", "text": "Which Python keyword starts a condition?", "options": ["for", "def", "if", "print"], "answer": "C" },
+    { "type": "mcq", "lesson": "2", "text": "What is the result of 7 % 3 in Python?", "options": ["2", "3", "4", "1"], "answer": "D", "hint": "The % sign gives what is left over after dividing." },
+    { "type": "written", "lesson": "1", "text": "Explain what a variable is.", "modelAnswer": "A variable is a named place in memory that stores a value, and the value can change while the program runs.", "ideas": [["named", "name", "label"], ["stores a value", "holds a value", "keeps data", "stores data", "holds information", "saves a value"], ["can change", "can be changed", "can be updated", "may vary", "can be modified"]], "full": 2, "half": 1, "hint": "Think of a box with a label on it." },
+    { "type": "written", "lesson": "2", "text": "Why do programmers use loops? Give the main reason.", "modelAnswer": "To repeat instructions many times without writing the same code again.", "ideas": [["repeat", "run again and again", "do many times", "iterate"], ["without writing the same code", "avoid writing again", "avoid duplicate code", "less code", "shorter code", "not copy the code", "instead of writing it many times"]] }
+  ]
+}

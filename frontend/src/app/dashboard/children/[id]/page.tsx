@@ -8,6 +8,7 @@ import { Badge, Card, Empty, PageTitle, Progress } from '@/components/ui';
 import { TRACK_LABEL, type Track } from '@/lib/types';
 import { useT } from '@/components/i18n-provider';
 import { StatsStrip } from '@/components/stats-strip';
+import { ExamHistoryTable } from '@/components/exam-history';
 import { CertificateButton, useCertificates } from '@/components/certificate-button';
 
 type Report = {
@@ -40,6 +41,7 @@ export default function ChildProgressPage({ params }: { params: Promise<{ id: st
       <Link href="/dashboard" className="mb-3 inline-block text-sm font-semibold text-muted hover:text-ink">← {t('Your children')}</Link>
       <PageTitle title={data.child.name} sub={`${t(TRACK_LABEL[data.child.track])} · ${data.child.email}`} />
       <div className="mb-6"><StatsStrip childId={id} /></div>
+      <ExamHistoryTable path={`/parents/children/${id}/exams`} />
       {!data.packages.length ? <Empty>{t('No active package yet.')} <Link href="/dashboard/catalog" className="font-semibold underline">{t('Browse packages')}</Link></Empty> : (
         <div className="flex flex-col gap-8">
           {data.packages.map((p) => (

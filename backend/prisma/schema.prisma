@@ -121,6 +121,8 @@ model User {
   parentRequestsSent     ParentLinkRequest[] @relation("LinkParent")
   parentRequestsReceived ParentLinkRequest[] @relation("LinkStudent")
   certificates           Certificate[]
+  examAssignments        ExamAssignment[]
+  examAttempts           ExamAttempt[]
 }
 
 /// Prices are stored in piasters (1 EGP = 100).
@@ -490,4 +492,112 @@ model WebhookEvent {
   processedAt   DateTime?
 
   @@index([status, nextAttemptAt])
+}
+
+enum ExamQuestionKind {
+  MCQ
+  WRITTEN
+}
+
+/// A timed, protected exam. Students see it only after it is published AND assigned to them.
+model Exam {
+  id              String    @id @default(cuid())
+  title           String
+  subject         String
+  durationMin     Int       @default(60)
+  /// The exam is submitted automatically when a student reaches this many violations
+  maxViolations   Int       @default(5)
+  /// Optional window: no starting before opensAt, and every attempt ends at closesAt at the latest
+  opensAt         DateTime?
+  closesAt        DateTime?
+  publishedAt     DateTime?
+  /// Correct and model answers are shown to students only after an admin releases them
+  answersReleased Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+
+  questions   ExamQuestion[]
+  assignments ExamAssignment[]
+  attempts    ExamAttempt[]
+}
+
+model ExamQuestion {
+  id           String           @id @default(cuid())
+  examId       String
+  exam         Exam             @relation(fields: [examId], references: [id], onDelete: Cascade)
+  order        Int
+  kind         ExamQuestionKind
+  lesson       String?
+  text         String
+  /// MCQ only
+  options      String[]         @default([])
+  correctIndex Int?
+  /// WRITTEN only
+  modelAnswer  String?
+  /// WRITTEN only: grading rules, see src/exams/grading.ts. Never sent to students.
+  rubric       Json?
+  marks        Int              @default(1)
+  /// Optional help the student can reveal during the exam
+  hint         String?
+
+  @@unique([examId, order])
+}
+
+model ExamAssignment {
+  id         String   @id @default(cuid())
+  examId     String
+  exam       Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  studentId  String
+  student    User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  assignedAt DateTime @default(now())
+
+  @@unique([examId, studentId])
+}
+
+/// One per student per exam (the unique key enforces it). An admin can delete it to allow a retake.
+model ExamAttempt {
+  id             String    @id @default(cuid())
+  examId         String
+  exam           Exam      @relation(fields: [examId], references: [id], onDelete: Cascade)
+  studentId      String
+  student        User      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  startedAt      DateTime  @default(now())
+  /// Set by the server at start. Refreshing or changing the device clock does not move it.
+  deadlineAt     DateTime
+  /// Identifies the one browser tab allowed to save answers; opening the exam elsewhere replaces it
+  clientKey      String
+  lastSeenAt     DateTime  @default(now())
+  /// Per-student shuffle: question ids in display order, and for each MCQ the original option indexes in display order
+  layout         Json
+  /// { questionId: original option index (MCQ) | text (WRITTEN) }
+  answers        Json      @default("{}")
+  violationCount Int       @default(0)
+  submittedAt    DateTime?
+  /// STUDENT, TIME or VIOLATIONS
+  submitReason   String?
+  /// { questionId: { score, note, manual? } }
+  results        Json?
+  mcqScore       Float?
+  writtenScore   Float?
+  totalScore     Float?
+  maxScore       Int?
+
+  violations ExamViolation[]
+
+  @@unique([examId, studentId])
+  @@index([submittedAt, deadlineAt])
+}
+
+/// The alerts log: everything the exam page reported or the server noticed.
+model ExamViolation {
+  id        String      @id @default(cuid())
+  attemptId String
+  attempt   ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  at        DateTime    @default(now())
+  kind      String
+  /// False for notes that don't count towards auto-submit (e.g. a gap in the connection)
+  counted   Boolean     @default(true)
+  /// The student's violation count after this event
+  count     Int
+
+  @@index([attemptId, at])
 }

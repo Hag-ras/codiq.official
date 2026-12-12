@@ -46,7 +46,7 @@ export default async function Landing() {
   return (
     <>
       <SiteHeader />
-      <main>
+      <main id="main" tabIndex={-1} className="outline-none">
         <section className="relative mx-auto grid max-w-6xl items-center gap-12 px-5 pt-16 pb-20 md:grid-cols-[1.1fr_1fr] md:pt-24">
           <div data-parallax="90" className="pointer-events-none absolute inset-0 max-md:overflow-hidden" aria-hidden>
             <span className="blob -top-10 start-0 size-72 bg-clay md:-start-20" />

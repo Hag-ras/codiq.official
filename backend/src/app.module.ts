@@ -21,6 +21,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { CertificatesModule } from './certificates/certificates.module';
 import { ScheduleModule } from './schedule/schedule.module';
 import { ViewsModule } from './views/views.module';
+import { ExamsModule } from './exams/exams.module';
 import { AdminAreaGuard } from './common/admin-area.guard';
 
 @Module({
@@ -45,6 +46,7 @@ import { AdminAreaGuard } from './common/admin-area.guard';
     CertificatesModule,
     ScheduleModule,
     ViewsModule,
+    ExamsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

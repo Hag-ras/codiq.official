@@ -722,7 +722,7 @@ class ChatFilesController {
 
   /** Opens a chat file. Until it passes the check, only the sender and admins/assistants can open it. */
   @Get(':id')
-  async open(@CurrentUser() me: AuthUser, @Param('id') id: string, @Res() res: Response) {
+  async open(@CurrentUser() me: AuthUser, @Param('id') id: string, @Res() res: Response, @Headers('x-client') client?: string) {
     const m = await this.prisma.supportChatMessage.findUnique({ where: { id }, include: { thread: { select: { userId: true, isTeam: true, memberIds: true } } } });
     if (!m?.fileKey) throw new NotFoundException();
     const staff = isStaff(me.role);
@@ -731,7 +731,10 @@ class ChatFilesController {
     if (m.fileCheck !== 'SAFE' && m.senderId !== me.id && !staff) throw new NotFoundException();
     res.setHeader('Cache-Control', 'private, max-age=300');
     const inline = /^image\//.test(m.fileType ?? '') || m.fileType === 'application/pdf';
-    return res.redirect(302, inline ? await this.storage.inlineUrl(m.fileKey) : await this.storage.downloadUrl(m.fileKey, m.fileName ?? undefined));
+    const url = inline ? await this.storage.inlineUrl(m.fileKey) : await this.storage.downloadUrl(m.fileKey, m.fileName ?? undefined);
+    // The mobile app cannot follow a redirect with its bearer token safely: it asks for the signed link itself
+    if (client === 'mobile') return res.json({ url });
+    return res.redirect(302, url);
   }
 }
 

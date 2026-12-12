@@ -2,6 +2,7 @@ import { ForbiddenException, Global, Injectable, Logger, Module, NotFoundExcepti
 import { ConfigService } from '@nestjs/config';
 import { PrismaClient, Role } from '@prisma/client';
 import { AuthUser } from './decorators';
+import { CacheService } from './cache.service';
 import { ListObjectsV2Command, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
@@ -151,6 +152,29 @@ export class AccessService {
   }
 }
 
+/**
+ * A user's role and deleted flag, cached briefly so the JWT strategy and the role guards don't each hit the
+ * database on every request. Call forget(id) whenever a user's role changes or the account is deleted.
+ */
+@Injectable()
+export class UserStateService {
+  constructor(private prisma: PrismaService, private cache: CacheService) {}
+
+  get(id: string) {
+    return this.cache.wrap(`user:state:${id}`, 60, async () => {
+      const u = await this.prisma.user.findUnique({ where: { id }, select: { role: true, deletedAt: true } });
+      return u ? { role: u.role, deleted: !!u.deletedAt } : null;
+    });
+  }
+
+  forget(id: string) {
+    return this.cache.del(`user:state:${id}`);
+  }
+}
+
 @Global()
-@Module({ providers: [PrismaService, StorageService, MailService, AccessService], exports: [PrismaService, StorageService, MailService, AccessService] })
+@Module({
+  providers: [PrismaService, CacheService, UserStateService, StorageService, MailService, AccessService],
+  exports: [PrismaService, CacheService, UserStateService, StorageService, MailService, AccessService],
+})
 export class InfraModule {}
