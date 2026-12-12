@@ -13,9 +13,10 @@ function pair(en: string, ar: string, priority: number): MetadataRoute.Sitemap {
 export default function sitemap(): MetadataRoute.Sitemap {
   return [
     ...pair('/', '/ar', 1),
-    { url: `${SITE}/pricing`, changeFrequency: 'weekly', priority: 0.9 },
+    ...pair('/pricing', '/ar/pricing', 0.9),
     ...TRACK_PAGES.flatMap((x) => pair(trackPath(x.slug, 'en'), trackPath(x.slug, 'ar'), 0.8)),
-    { url: `${SITE}/about`, changeFrequency: 'monthly', priority: 0.6 },
+    ...pair('/about', '/ar/about', 0.6),
+    ...pair('/verify', '/ar/verify', 0.4),
     { url: `${SITE}/terms`, changeFrequency: 'yearly', priority: 0.2 },
     { url: `${SITE}/privacy`, changeFrequency: 'yearly', priority: 0.2 },
   ];

@@ -10,14 +10,15 @@ import { TRACK_PAGES, trackPath } from '@/lib/tracks';
 export async function SiteHeader() {
   const t = await getT();
   const signedIn = (await cookies()).has('refresh_token');
+  const p = (await getLang()) === 'ar' ? '/ar' : '';
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-paper/95 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:gap-4 sm:px-5 sm:py-3.5">
-        <Link href="/" aria-label="Codiq home" className="shrink-0"><Logo /></Link>
+        <Link href={p || '/'} aria-label="Codiq home" className="shrink-0"><Logo /></Link>
         <nav className="hidden items-center gap-7 text-[15px] md:flex">
-          <Link href="/#tracks" className="hover:text-clay">{t('Tracks')}</Link>
-          <Link href="/pricing" className="hover:text-clay">{t('Packages')}</Link>
-          <Link href="/#how" className="hover:text-clay">{t('How it works')}</Link>
+          <Link href={`${p}/#tracks`.replace('/ar/#', '/ar#')} className="hover:text-clay">{t('Tracks')}</Link>
+          <Link href={`${p}/pricing`} className="hover:text-clay">{t('Packages')}</Link>
+          <Link href={`${p}/#how`.replace('/ar/#', '/ar#')} className="hover:text-clay">{t('How it works')}</Link>
         </nav>
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-2 max-md:hidden">
@@ -34,9 +35,9 @@ export async function SiteHeader() {
           <MobileNav
             label="Menu"
             items={[
-              { href: '/#tracks', label: t('Tracks') },
-              { href: '/pricing', label: t('Packages') },
-              { href: '/#how', label: t('How it works') },
+              { href: `${p}/#tracks`.replace('/ar/#', '/ar#'), label: t('Tracks') },
+              { href: `${p}/pricing`, label: t('Packages') },
+              { href: `${p}/#how`.replace('/ar/#', '/ar#'), label: t('How it works') },
               ...(signedIn ? [] : [{ href: '/login', label: t('Log in') }]),
             ]}
           >
@@ -52,6 +53,7 @@ export async function SiteHeader() {
 export async function SiteFooter() {
   const t = await getT();
   const lang = await getLang();
+  const p = lang === 'ar' ? '/ar' : '';
   return (
     <>
     <footer className="mt-24 bg-night text-day">
@@ -61,13 +63,13 @@ export async function SiteFooter() {
           <span className="font-mono text-sm text-[#b4b2ac]">{t('Think it. Code it.')}</span>
         </div>
         <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-[#b4b2ac]">
-          <Link href="/pricing" className="hover:text-day">{t('Packages')}</Link>
+          <Link href={`${p}/pricing`} className="hover:text-day">{t('Packages')}</Link>
           {TRACK_PAGES.map((x) => <Link key={x.slug} href={trackPath(x.slug, lang)} className="hover:text-day">{lang === 'ar' ? `مسار ${x.ar.name}` : `${x.en.name} track`}</Link>)}
-          <Link href="/about" className="hover:text-day">{t('About')}</Link>
+          <Link href={`${p}/about`} className="hover:text-day">{lang === 'ar' ? 'عن كوديك' : t('About')}</Link>
           {lang === 'en' && <a href="/ar" hrefLang="ar" lang="ar" className="hover:text-day">العربية</a>}
           <Link href="/login" className="hover:text-day">{t('Log in')}</Link>
-          <Link href="/terms" className="hover:text-day">{t('Terms')}</Link>
-          <Link href="/privacy" className="hover:text-day">{t('Privacy')}</Link>
+          <Link href={`${p}/terms`} className="hover:text-day">{t('Terms')}</Link>
+          <Link href={`${p}/privacy`} className="hover:text-day">{t('Privacy')}</Link>
           {SOCIALS.map((x) => <a key={x.name} href={x.url} target="_blank" rel="me noopener noreferrer" className="hover:text-day">{x.name}</a>)}
           <span>© {new Date().getFullYear()} Codiq</span>
         </div>

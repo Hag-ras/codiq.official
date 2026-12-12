@@ -23,8 +23,8 @@ export default function ArabicHome() {
         <h1 className="text-[clamp(30px,5vw,46px)] leading-snug font-bold">{TITLE}</h1>
         <p className="mt-4 text-lg leading-loose text-[#4a4945]">{ABOUT}</p>
         <p className="mt-3 text-[17px] leading-loose text-[#4a4945]">بنعلّم الطالب إزاي يفهم ويتعلم البرمجة، مش إزاي يحفظ الكود.</p>
-        <div className="mt-6 flex flex-wrap gap-3"><ButtonLink href="/pricing">{t('See packages')}</ButtonLink><ButtonLink href="/signup" variant="secondary">{t('Create an account')}</ButtonLink></div>
-        <h2 className={h2}>{t('Three tracks, one academy')}</h2>
+        <div className="mt-6 flex flex-wrap gap-3"><ButtonLink href="/ar/pricing">{t('See packages')}</ButtonLink><ButtonLink href="/signup" variant="secondary">{t('Create an account')}</ButtonLink></div>
+        <h2 id="tracks" className={`${h2} scroll-mt-20`}>{t('Three tracks, one academy')}</h2>
         <div className="mt-4 flex flex-col gap-4">
           {TRACK_PAGES.map((x) => (
             <div key={x.slug} className="rounded-2xl border border-line bg-white p-5">
@@ -33,7 +33,7 @@ export default function ArabicHome() {
             </div>
           ))}
         </div>
-        <h2 className={h2}>{t('Questions parents and students ask')}</h2>
+        <h2 id="how" className={`${h2} scroll-mt-20`}>{t('Questions parents and students ask')}</h2>
         <div className="mt-4 flex flex-col gap-5">
           {FAQ.map(([q, a]) => <div key={q}><h3 className="text-[17px] font-semibold">{t(q)}</h3><p className="mt-1 leading-loose text-[#4a4945]">{t(a)}</p></div>)}
         </div>

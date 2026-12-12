@@ -2,12 +2,54 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { SiteFooter, SiteHeader } from '@/components/site';
 import { JsonLd } from '@/components/json-ld';
-import { DESCRIPTION, FACTS, pageMeta, SITE, SITE_NAME, SOCIALS } from '@/lib/seo';
+import { DESCRIPTION, FACTS, languages, pageMeta, SITE, SITE_NAME, SOCIALS } from '@/lib/seo';
+import { getLang } from '@/lib/i18n-server';
 
-export const metadata: Metadata = pageMeta('/about', 'About Codiq: coding academy for Egypt and the Middle East', 'Codiq is an online coding and programming academy for Egypt and the Middle East, found at codiq.academy. Live and recorded classes for kids, school and college students.');
+export const metadata: Metadata = pageMeta('/about', 'About Codiq: coding academy for Egypt and the Middle East', 'Codiq is an online coding and programming academy for Egypt and the Middle East, found at codiq.academy. Live and recorded classes for kids, school and college students.', { alternates: { canonical: '/about', languages: languages('/about', '/ar/about') } });
 
 /** The page that says, in plain words, who Codiq is. Search engines and AI assistants use it to tell Codiq apart from similarly named companies. */
-export default function About() {
+const AR = {
+  title: 'عن كوديك',
+  intro: 'كوديك (Codiq) أكاديمية أونلاين لتعليم البرمجة في مصر والشرق الأوسط. حصص لايف ومتسجلة للأطفال من ٨ لـ ١٦ سنة، وطلاب أولى ثانوي على منهج الوزارة، وطلاب الجامعة. كل حصة معاها تسجيل ومواد وتكليف وكويز.',
+  who: 'كوديك (codiq.academy) أكاديمية لتعليم البرمجة في مصر والشرق الأوسط، واسمها مكتوب Codiq. مالهاش علاقة بشركات تانية أسماءها شبه كده زي CodeIQ وCodeKick وCodai.',
+  glance: 'كوديك في سطور',
+  facts: [
+    'كوديك (واسمها كمان Codiq Academy) أكاديمية أونلاين بتعلّم البرمجة للطلاب في مصر والشرق الأوسط.',
+    'شعارنا: Think it. Code it.',
+    'ثلاث مسارات: الأطفال (من ٨ لـ ١٦ سنة)، والمدرسة (منهج البرمجة بتاع وزارة التربية والتعليم، أولى ثانوي)، والجامعة.',
+    'الحصص لايف في فصل كوديك الأونلاين، وكل حصة بتتسجل.',
+    'كل حصة فيها التسجيل ومواد المذاكرة وتكليف وكويز.',
+    'الأسعار بالجنيه المصري. ادفع مرة واحدة أو شهريًا، وفيه تقسيط على باقات مختارة.',
+    'بنعلّم الطالب إزاي يفهم ويتعلم البرمجة، مش إزاي يحفظ الكود.',
+    'الموقع: https://codiq.academy',
+    'حساباتنا الرسمية: إنستجرام @codiq.official وتيك توك @codiqofficial وصفحة Codiq على فيسبوك.',
+  ],
+  find: 'تلاقينا على',
+  pricing: 'شوف الباقات والأسعار',
+};
+
+export default async function About() {
+  const ar = (await getLang()) === 'ar';
+  if (ar) {
+    return (
+      <>
+        <SiteHeader />
+        <main lang="ar" dir="rtl" className="mx-auto max-w-3xl px-5 pt-14">
+          <h1 className="text-[clamp(32px,5vw,48px)] font-bold">{AR.title}</h1>
+          <p className="mt-4 text-lg leading-loose text-[#4a4945]">{AR.intro}</p>
+          <p className="mt-4 text-[17px] leading-loose text-[#4a4945]">{AR.who}</p>
+          <h2 className="mt-10 text-2xl font-bold">{AR.glance}</h2>
+          <ul className="mt-4 flex list-disc flex-col gap-2 ps-5 text-[17px] leading-loose text-[#4a4945]">
+            {AR.facts.map((f) => <li key={f}>{f}</li>)}
+          </ul>
+          <p className="mt-8 text-[17px]">{AR.find} {SOCIALS.map((x, i) => <span key={x.name}>{i ? '، ' : ''}<a href={x.url} rel="me noopener noreferrer" target="_blank" className="font-semibold underline">{x.name}</a></span>)}.</p>
+          <p className="mt-10"><Link href="/ar/pricing" className="font-semibold underline">{AR.pricing}</Link></p>
+        </main>
+        <JsonLd data={{ '@context': 'https://schema.org', '@type': 'AboutPage', url: `${SITE}/ar/about`, inLanguage: 'ar', name: AR.title, about: { '@id': `${SITE}/#org` }, isPartOf: { '@id': `${SITE}/#site` }, description: AR.intro }} />
+        <SiteFooter />
+      </>
+    );
+  }
   return (
     <>
       <SiteHeader />
