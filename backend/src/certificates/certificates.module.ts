@@ -99,14 +99,26 @@ export class CertificatesService {
     centered(`${TRACK_LABEL[cert.package.track]} track · ${cert.package._count.sessions} sessions`, 362, R, 12, MUTED);
 
     const date = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Cairo' }).format(cert.issuedAt);
+    // Three blocks on one baseline: the date, then the two signatures (images in assets/signatures; a missing file just leaves the line empty)
     const baseY = H - 120;
-    doc.lineWidth(0.8).strokeColor(MUTED);
-    doc.moveTo(90, baseY).lineTo(270, baseY).stroke();
-    doc.moveTo(W - 270, baseY).lineTo(W - 90, baseY).stroke();
-    doc.font(B).fontSize(12).fillColor(INK).text(date, 90, baseY + 8, { width: 180, align: 'center' });
-    doc.font(R).fontSize(9).fillColor(MUTED).text('Date', 90, baseY + 26, { width: 180, align: 'center' });
-    doc.font(B).fontSize(12).fillColor(INK).text('The Codiq team', W - 270, baseY + 8, { width: 180, align: 'center' });
-    doc.font(R).fontSize(9).fillColor(MUTED).text('Think it. Code it.', W - 270, baseY + 26, { width: 180, align: 'center' });
+    const sigDir = join(process.cwd(), 'assets', 'signatures');
+    const blocks: { cx: number; top: string; bottom: string; sig?: string }[] = [
+      { cx: 180, top: date, bottom: 'Date' },
+      { cx: W / 2, top: 'Mohamed Hagras', bottom: 'Codiq', sig: 'mohamed-hagras.png' },
+      { cx: W - 180, top: 'Mohamed Mostafa', bottom: 'Codiq', sig: 'mohamed-mostafa.png' },
+    ];
+    for (const b of blocks) {
+      doc.lineWidth(0.8).strokeColor(MUTED).moveTo(b.cx - 90, baseY).lineTo(b.cx + 90, baseY).stroke();
+      const file = b.sig ? join(sigDir, b.sig) : '';
+      if (file && existsSync(file)) {
+        const box: [number, number] = [170, 46];
+        const { width: iw, height: ih } = (doc as unknown as { openImage(f: string): { width: number; height: number } }).openImage(file);
+        const k = Math.min(box[0] / iw, box[1] / ih);
+        doc.image(file, b.cx - (iw * k) / 2, baseY - 4 - ih * k, { width: iw * k });
+      }
+      doc.font(B).fontSize(12).fillColor(INK).text(b.top, b.cx - 90, baseY + 8, { width: 180, align: 'center' });
+      doc.font(R).fontSize(9).fillColor(MUTED).text(b.bottom, b.cx - 90, baseY + 26, { width: 180, align: 'center' });
+    }
 
     const verify = `${this.config.get('FRONTEND_URL', 'http://localhost:3000')}/verify/${cert.serial}`;
     centered(`Certificate no. ${cert.serial}  ·  Verify at ${verify}`, H - 62, R, 8.5, MUTED);
