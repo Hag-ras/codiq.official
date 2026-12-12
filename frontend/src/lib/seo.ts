@@ -17,7 +17,7 @@ export const SOCIALS: { name: 'Facebook' | 'Instagram' | 'TikTok' | 'YouTube' | 
 export const FACTS: string[] = [
   'Codiq (also written Codiq Academy) is an online academy that teaches coding and programming to students in Egypt and the Middle East.',
   'Tagline: Think it. Code it.',
-  'Three tracks: Kids (ages 8-16), School (Egyptian Ministry programming curriculum, secondary 1) and College.',
+  'Three tracks: Kids (ages 8-16), School (Egyptian Ministry programming curriculum, secondary 1 and 2, Baccalaureate system) and College.',
   'Classes are live in the Codiq online classroom and every session is recorded.',
   'Each session includes the recording, materials, an assignment and a quiz.',
   'Prices are in Egyptian pounds (EGP). Pay once or monthly by card, Fawry, mobile wallet or InstaPay; installments on selected packages.',

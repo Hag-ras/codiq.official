@@ -36,24 +36,24 @@ export const TRACK_PAGES: TrackPage[] = [
   {
     slug: 'school', id: 'SCHOOL', color: '#3d7a5a',
     en: {
-      name: 'School', title: 'Secondary 1 programming curriculum in Egypt: online classes',
-      description: 'Online programming classes following the Egyptian Ministry curriculum for secondary 1: explanation, exam practice and past papers, live and recorded.',
-      answer: 'Codiq School is an online track that follows the Egyptian Ministry of Education programming curriculum for secondary 1 students, with exam practice and past papers. Classes are live and every session is recorded.',
+      name: 'School', title: 'Secondary 1 and 2 (Baccalaureate) programming curriculum in Egypt: online classes',
+      description: 'Online programming classes following the Egyptian Ministry curriculum for secondary 1 and secondary 2 (Baccalaureate system): explanation, exam practice and past papers, live and recorded.',
+      answer: 'Codiq School is an online track that follows the Egyptian Ministry of Education programming curriculum for secondary 1 and secondary 2 students in the Baccalaureate system, with exam practice and past papers. Classes are live and every session is recorded.',
       learn: ['The Egyptian Ministry programming curriculum', 'Exam practice', 'Past papers'],
       faq: [
-        ['Which curriculum does Codiq School follow?', 'The Egyptian Ministry of Education programming curriculum for secondary 1.'],
+        ['Which curriculum does Codiq School follow?', 'The Egyptian Ministry of Education programming curriculum for secondary 1 and secondary 2 (Baccalaureate system).'],
         ['Is there exam preparation?', 'Yes. The School track includes exam practice and past papers.'],
         ['Can I revise a lesson before the exam?', 'Yes. Every session is recorded, and comes with materials, an assignment and a quiz.'],
         ['Is Codiq part of the Ministry of Education?', 'No. Codiq is an independent online academy that teaches the Ministry curriculum.'],
       ],
     },
     ar: {
-      name: 'المدرسة', title: 'شرح منهج البرمجة أولى ثانوي أونلاين في مصر',
-      description: 'حصص برمجة أونلاين على منهج الوزارة لأولى ثانوي: شرح وتدريب على الامتحانات ونماذج سنين فاتت، لايف ومتسجلة.',
-      answer: 'مسار كوديك للمدارس بيمشي على منهج البرمجة بتاع وزارة التربية والتعليم المصرية لطلاب أولى ثانوي، مع تدريب على الامتحانات ونماذج سنين فاتت. الحصص لايف وكل حصة بتتسجل.',
+      name: 'المدرسة', title: 'شرح منهج البرمجة أولى وتانية ثانوي (بكالوريا) أونلاين في مصر',
+      description: 'حصص برمجة أونلاين على منهج الوزارة لأولى وتانية ثانوي نظام البكالوريا: شرح وتدريب على الامتحانات ونماذج سنين فاتت، لايف ومتسجلة.',
+      answer: 'مسار كوديك للمدارس بيمشي على منهج البرمجة بتاع وزارة التربية والتعليم المصرية لطلاب أولى وتانية ثانوي نظام البكالوريا، مع تدريب على الامتحانات ونماذج سنين فاتت. الحصص لايف وكل حصة بتتسجل.',
       learn: ['منهج البرمجة بتاع الوزارة', 'تدريب على الامتحانات', 'نماذج سنين فاتت'],
       faq: [
-        ['كوديك ماشي على أنهي منهج؟', 'منهج البرمجة بتاع وزارة التربية والتعليم المصرية لأولى ثانوي.'],
+        ['كوديك ماشي على أنهي منهج؟', 'منهج البرمجة بتاع وزارة التربية والتعليم المصرية لأولى وتانية ثانوي نظام البكالوريا.'],
         ['فيه تحضير للامتحان؟', 'أيوه. مسار المدارس فيه تدريب على الامتحانات ونماذج سنين فاتت.'],
         ['أقدر أراجع الدرس قبل الامتحان؟', 'أيوه. كل حصة متسجلة ومعاها مواد وتكليف وكويز.'],
         ['هل كوديك تابعة لوزارة التربية والتعليم؟', 'لا. كوديك أكاديمية أونلاين مستقلة بتشرح منهج الوزارة.'],

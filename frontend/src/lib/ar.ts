@@ -12,7 +12,7 @@ export const ar: Record<string, string> = {
   'See packages': 'شوف الباقات', 'Create an account': 'أنشئ حساب', 'Three tracks, one academy': 'ثلاث مسارات، أكاديمية واحدة',
   'Codiq Kids': 'كوديك للأطفال', 'Codiq School': 'كوديك للمدارس', 'Codiq College': 'كوديك للجامعة',
   'Kids': 'الأطفال', 'School': 'المدرسة', 'College': 'الجامعة',
-  'Ages 8-16': 'من ٨ لـ ١٦ سنة', 'Egyptian curriculum · Age 15': 'المنهج المصري · ١٥ سنة', 'University students': 'طلاب الجامعة',
+  'Ages 8-16': 'من ٨ لـ ١٦ سنة', 'Egyptian curriculum · Secondary 1-2': 'المنهج المصري · أولى وتانية ثانوي', 'University students': 'طلاب الجامعة',
   'Scratch, Python, games and animations. Short, hands-on classes.': 'سكراتش وبايثون وألعاب ورسوم متحركة. حصص قصيرة وعملية.',
   'The Ministry programming curriculum, exam practice and past papers.': 'منهج البرمجة بتاع الوزارة، وتدريب على الامتحانات ونماذج سنين فاتت.',
   'Web development, data structures and algorithms, real projects.': 'تطوير الويب وهياكل البيانات والخوارزميات ومشاريع حقيقية.',
