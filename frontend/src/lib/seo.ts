@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 export const SITE = 'https://codiq.academy';
 export const SITE_NAME = 'Codiq';
 export const TAGLINE = 'Think it. Code it.';
-export const DESCRIPTION = 'Codiq is an online coding and programming academy for Egypt and the Middle East: live and recorded classes for kids aged 8-15, secondary students on the Egyptian curriculum, and college students. Every session has a recording, materials, an assignment and a quiz.';
+export const DESCRIPTION = 'Codiq is an online coding and programming academy for Egypt and the Middle East: live and recorded classes for kids aged 8-15, Egyptian Baccalaureate students, and college students. Every session has a recording, materials, an assignment and a quiz.';
 
 /** Official profiles: they feed the structured data, llms.txt, the About page and the footer links. */
 export const SOCIALS: { name: 'Facebook' | 'Instagram' | 'TikTok' | 'YouTube' | 'LinkedIn' | 'X'; url: string }[] = [
@@ -34,7 +34,7 @@ export const FAQ: [question: string, answer: string][] = [
   ['How can I pay?', 'You can pay once or monthly. Payment methods include card, Fawry, mobile wallet and InstaPay, and some packages offer installments.'],
   ['Can parents follow their child\'s progress?', 'Yes. A parent creates a parent account and links their child\'s student account. The student confirms the link, and the parent can then see attendance and progress.'],
   ['Do students get a certificate?', 'Yes. Certificates issued by Codiq have a serial number that anyone can check on the Codiq certificate verification page.'],
-  ['Who is Codiq for?', 'Kids aged 8-15 who are starting to code, secondary school students following the Egyptian curriculum, and college students who want practical web development and problem-solving skills.'],
+  ['Who is Codiq for?', 'Kids aged 8-15 who are starting to code, Egyptian Baccalaureate students, and college students who want practical web development and problem-solving skills.'],
   ['What makes Codiq different?', 'Codiq teaches students how to learn and understand programming instead of memorising code. Every session ends with practice (an assignment and a quiz), and recordings let students revisit anything they missed.'],
   ['How do I get started?', 'Create a free account, pick a package for your track, and pay by card, Fawry, mobile wallet or InstaPay. After payment the live sessions and recordings appear in the student dashboard.'],
   ['Where is Codiq and is it online?', 'Codiq is an online coding and programming academy for students in Egypt and the Middle East. All classes happen online, so students can join from home.'],
