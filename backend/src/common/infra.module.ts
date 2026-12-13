@@ -29,8 +29,8 @@ export class StorageService {
       credentials: { accessKeyId: config.getOrThrow('S3_ACCESS_KEY'), secretAccessKey: config.getOrThrow('S3_SECRET_KEY') },
     });
   }
-  uploadUrl(key: string, contentType: string) {
-    return getSignedUrl(this.s3, new PutObjectCommand({ Bucket: this.bucket, Key: key, ContentType: contentType }), { expiresIn: 900 });
+  uploadUrl(key: string, contentType: string, size?: number) {
+    return getSignedUrl(this.s3, new PutObjectCommand({ Bucket: this.bucket, Key: key, ContentType: contentType, ...(size ? { ContentLength: size } : {}) }), { expiresIn: 900 });
   }
   /** Size and type of a stored object, or null if it does not exist. */
   async head(key: string) {

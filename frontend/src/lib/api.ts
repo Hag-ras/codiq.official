@@ -49,7 +49,7 @@ export async function uploadFile(file: File, purpose: UploadPurpose) {
   const contentType = file.type || 'application/octet-stream';
   const { key, url } = await api<{ key: string; url: string }>('/uploads/presign', {
     method: 'POST',
-    json: { purpose, fileName: file.name, contentType },
+    json: { purpose, fileName: file.name, contentType, size: file.size },
   });
   const put = await fetch(url, { method: 'PUT', body: file, headers: { 'Content-Type': contentType } });
   if (!put.ok) throw new ApiError(put.status, 'Upload failed');

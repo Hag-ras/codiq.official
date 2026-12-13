@@ -1,7 +1,8 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Module, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Module, NotFoundException, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { IsArray, IsIn, IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 import { Role, SubmissionStatus } from '@prisma/client';
 import { randomUUID } from 'crypto';
+import type { Request } from 'express';
 import { AccessService, PrismaService, StorageService } from '../common/infra.module';
 import { AuthUser, CurrentUser, Roles } from '../common/decorators';
 import { NotificationsService } from '../notifications/notifications.module';
@@ -25,7 +26,11 @@ class PresignDto {
   @IsIn(PURPOSES) purpose!: (typeof PURPOSES)[number];
   @IsString() fileName!: string;
   @IsString() contentType!: string;
+  /** Bytes. The upload link is signed for exactly this length, so a bigger file is refused by storage. */
+  @IsOptional() @IsInt() @Min(1) size?: number;
 }
+const MB = 1024 * 1024;
+const MAX_BYTES: Record<(typeof PURPOSES)[number], number> = { avatar: 5 * MB, chat: 25 * MB, submission: 50 * MB, receipt: 10 * MB, material: 300 * MB, recording: 8 * 1024 * MB };
 
 @Controller()
 class LearningController {
@@ -33,7 +38,10 @@ class LearningController {
 
   /** Browser uploads go straight to storage with a short-lived signed URL. */
   @Post('uploads/presign') @HttpCode(200)
-  async presign(@CurrentUser() u: AuthUser, @Body() dto: PresignDto) {
+  async presign(@CurrentUser() u: AuthUser, @Body() dto: PresignDto, @Req() req: Request) {
+    // Older mobile builds do not send the size yet; every other client must
+    if (dto.size === undefined && req.headers['x-client'] !== 'mobile') throw new BadRequestException('Missing file size');
+    if (dto.size !== undefined && dto.size > MAX_BYTES[dto.purpose]) throw new BadRequestException(`That file is too large (max ${Math.round(MAX_BYTES[dto.purpose] / MB)} MB)`);
     if ((dto.purpose === 'material' || dto.purpose === 'recording') && !this.access.isStaff(u)) throw new ForbiddenException();
     if (dto.purpose === 'submission' && u.role !== Role.STUDENT) throw new ForbiddenException();
     if (dto.purpose === 'avatar' && !/^image\/(jpeg|png|webp)$/.test(dto.contentType)) throw new BadRequestException('Profile pictures must be JPEG, PNG or WebP');
@@ -41,7 +49,7 @@ class LearningController {
     if (dto.purpose === 'chat' && !CHAT_TYPES.test(dto.contentType)) throw new BadRequestException('You can send images (JPEG, PNG, WebP, GIF), PDF, Word, Excel, PowerPoint or text files');
     const safe = dto.fileName.replace(/[^\w.\-]+/g, '_').slice(-80);
     const key = `${dto.purpose}/${u.id}/${randomUUID()}-${safe}`;
-    return { key, url: await this.storage.uploadUrl(key, dto.contentType) };
+    return { key, url: await this.storage.uploadUrl(key, dto.contentType, dto.size) };
   }
 
   @Get('materials/:id/download')
