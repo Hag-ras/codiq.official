@@ -2,7 +2,7 @@
 import { OnlineDot, seenLabel, usePresenceFor } from '@/components/online-now';
 import { useState } from 'react';
 import Link from 'next/link';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { Badge, Button, Card, Field, Input, PageTitle, Select } from '@/components/ui';
@@ -106,7 +106,13 @@ export default function AdminUsersPage() {
   const qc = useQueryClient();
   const [q, setQ] = useState('');
   const [role, setRole] = useState('');
-  const { data } = useQuery({ queryKey: ['users', role, q], queryFn: () => api<AdminUser[]>(`/users?${new URLSearchParams({ ...(role && { role }), ...(q && { q }) })}`) });
+  const [page, setPage] = useState(1);
+  const { data: res } = useQuery({
+    queryKey: ['users', role, q, page],
+    placeholderData: keepPreviousData,
+    queryFn: () => api<{ items: AdminUser[]; total: number; page: number; pages: number }>(`/users?${new URLSearchParams({ ...(role && { role }), ...(q && { q }), page: String(page), pageSize: '10' })}`),
+  });
+  const data = res?.items;
   const seen = usePresenceFor((data ?? []).map((u) => u.id));
   const [adding, setAdding] = useState(false);
   const [nu, setNu] = useState({ name: '', email: '', password: '', role: 'INSTRUCTOR' as Role });
@@ -157,8 +163,8 @@ export default function AdminUsersPage() {
         </Card>
       )}
       <div className="mb-4 flex flex-wrap gap-3">
-        <Input placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
-        <Select value={role} onChange={(e) => setRole(e.target.value)} className="max-w-[180px]"><option value="">All roles</option>{ROLES.map((r) => <option key={r} value={r}>{ROLE_NAME[r]}</option>)}</Select>
+        <Input placeholder="Search name or email" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className="max-w-xs" />
+        <Select value={role} onChange={(e) => { setRole(e.target.value); setPage(1); }} className="max-w-[180px]"><option value="">All roles</option>{ROLES.map((r) => <option key={r} value={r}>{ROLE_NAME[r]}</option>)}</Select>
       </div>
       <div className="mb-10 overflow-x-auto rounded-xl border border-line bg-white">
         <table className="w-full min-w-[960px] text-left text-[15px]">
@@ -166,10 +172,10 @@ export default function AdminUsersPage() {
           <tbody className="divide-y divide-line">
             {data?.map((u) => (
               <tr key={u.id}>
-                <td className="px-4 py-3">
+                <td className="w-[300px] max-w-[300px] px-4 py-3">
                   <div className="flex items-center gap-3">
                     <Avatar name={u.name} src={u.avatar} size={40} />
-                    <div className="min-w-0"><Link href={`/dashboard/admin/users/${u.id}`} className="block truncate font-semibold hover:underline">{u.name}</Link><div className="truncate text-sm text-muted">{u.email}</div></div>
+                    <div className="min-w-0 flex-1"><Link href={`/dashboard/admin/users/${u.id}`} title={u.name} className="block truncate font-semibold hover:underline">{u.name}</Link><div title={u.email} className="truncate text-sm text-muted">{u.email}</div></div>
                   </div>
                 </td>
                 <td className="px-4 py-3 text-sm">{(() => { const p = seen.get(u.id); return <span className="flex items-center gap-2"><OnlineDot on={!!p?.online} />{p ? `${seenLabel(p)}${p.inChat ? ' · in chat' : ''}` : 'Never'}</span>; })()}</td>
@@ -179,7 +185,7 @@ export default function AdminUsersPage() {
                   <Select value={u.role} className="min-h-9 py-1.5" aria-label={`Role for ${u.name}`} onChange={(e) => askRole(u, e.target.value as Role)}>{ROLES.map((r) => <option key={r} value={r}>{ROLE_NAME[r]}</option>)}</Select>
                 </td>
                 <td className="px-4 py-2">
-                  <div className="flex justify-end gap-2">
+                  <div className="flex justify-end gap-2 whitespace-nowrap">
                     {(u.role === 'STUDENT' || u.role === 'ASSISTANT') && (
                       <Button variant="ghost" className="min-h-9 py-1.5" onClick={() => askRole(u, u.role === 'STUDENT' ? 'ASSISTANT' : 'STUDENT')}>
                         {u.role === 'STUDENT' ? 'Make assistant' : 'Back to student'}
@@ -194,6 +200,16 @@ export default function AdminUsersPage() {
           </tbody>
         </table>
       </div>
+      {res && res.total > 0 && (
+        <div className="-mt-6 mb-10 flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
+          <span>Showing {(res.page - 1) * 10 + 1}–{Math.min(res.page * 10, res.total)} of {res.total}</span>
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" className="min-h-9 py-1.5" disabled={res.page <= 1} onClick={() => setPage(res.page - 1)}>Previous</Button>
+            <span>Page {res.page} of {res.pages}</span>
+            <Button variant="secondary" className="min-h-9 py-1.5" disabled={res.page >= res.pages} onClick={() => setPage(res.page + 1)}>Next</Button>
+          </div>
+        </div>
+      )}
       {confirming && <ConfirmDialog c={confirming} onClose={() => setConfirming(null)} />}
       {editing && <EditUser user={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setNotice({ ok: true, text: 'Saved.' }); refresh(); }} />}
 

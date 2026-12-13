@@ -42,16 +42,19 @@ class UsersController {
   constructor(private prisma: PrismaService, private storage: StorageService, private userState: UserStateService) {}
 
   @Get()
-  async list(@Query('role') role?: Role, @Query('q') q?: string) {
-    return (await this.prisma.user.findMany({
-      where: {
-        ...(role ? { role } : {}),
-        ...(q ? { OR: [{ name: { contains: q, mode: 'insensitive' } }, { email: { contains: q, mode: 'insensitive' } }] } : {}),
-      },
-      select,
-      orderBy: { createdAt: 'desc' },
-      take: 200,
-    })).map(shape);
+  async list(@Query('role') role?: Role, @Query('q') q?: string, @Query('page') pageRaw?: string, @Query('pageSize') sizeRaw?: string) {
+    const where = {
+      ...(role ? { role } : {}),
+      ...(q ? { OR: [{ name: { contains: q, mode: 'insensitive' as const } }, { email: { contains: q, mode: 'insensitive' as const } }] } : {}),
+    };
+    // Without ?page the old behaviour stays (a plain list, used by the session forms to pick a teacher)
+    if (pageRaw === undefined) return (await this.prisma.user.findMany({ where, select, orderBy: { createdAt: 'desc' }, take: 200 })).map(shape);
+    const pageSize = Math.min(Math.max(parseInt(sizeRaw ?? '10', 10) || 10, 1), 100);
+    const total = await this.prisma.user.count({ where });
+    const pages = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(Math.max(parseInt(pageRaw, 10) || 1, 1), pages);
+    const rows = await this.prisma.user.findMany({ where, select, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], skip: (page - 1) * pageSize, take: pageSize });
+    return { items: rows.map(shape), total, page, pages, pageSize };
   }
 
   @Post()
