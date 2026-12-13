@@ -18,6 +18,10 @@ class CreatePackageDto {
   @IsOptional() @IsBoolean() isPublished?: boolean;
 }
 class UpdatePackageDto extends PartialType(CreatePackageDto) {}
+class ListPackagesQueryDto {
+  @IsOptional() @IsEnum(Track) track?: Track;
+  @IsOptional() @IsString() all?: string;
+}
 
 const slugify = (s: string) =>
   s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') + '-' + randomBytes(2).toString('hex');
@@ -28,7 +32,7 @@ class PackagesController {
 
   @Public()
   @Get()
-  list(@Query('track') track?: Track, @Query('all') all?: string) {
+  list(@Query() { track, all }: ListPackagesQueryDto) {
     return this.cache.wrap(`pkg:list:${track ?? ''}:${all ? 1 : 0}`, 60, () =>
       this.prisma.package.findMany({
         where: { ...(track ? { track } : {}), ...(all ? {} : { isPublished: true }) },

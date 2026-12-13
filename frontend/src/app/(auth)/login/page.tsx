@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -10,6 +10,7 @@ import { Button, Field, Input } from '@/components/ui';
 import { PasswordInput } from '@/components/password-input';
 import { GoogleButton, OrDivider } from '@/components/google-button';
 import { useT } from '@/components/i18n-provider';
+import { safeNext } from '@/lib/safe-next';
 
 const schema = z.object({ email: z.string().email('Enter a valid email'), password: z.string().min(1, 'Enter your password') });
 
@@ -24,15 +25,18 @@ const DEMO = [
 function LoginForm() {
   const t = useT();
   const router = useRouter();
-  const next = useSearchParams().get('next') ?? '/dashboard';
+  const next = safeNext(useSearchParams().get('next'));
   const [error, setError] = useState('');
+  // Until the page's JavaScript is ready a submit would be a plain form post and could put the password in the URL
+  const [ready, setReady] = useState(false);
+  useEffect(() => { setReady(true); }, []);
   const { register, handleSubmit, setValue, formState } = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema) });
 
   const onSubmit = handleSubmit(async (v) => {
     setError('');
     try {
       await api('/auth/login', { method: 'POST', json: v });
-      router.replace(next.startsWith('/') ? next : '/dashboard');
+      router.replace(next);
       router.refresh();
     } catch (e) {
       setError((e as Error).message);
@@ -47,12 +51,12 @@ function LoginForm() {
       </p>
       <GoogleButton text="signin_with" next={next} onNeedsProfile={() => router.push(`/signup?google=1&next=${encodeURIComponent(next)}`)} />
       <OrDivider />
-      <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
+      <form method="post" onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
         <Field label={t('Email')} error={formState.errors.email?.message}><Input type="email" autoComplete="email" {...register('email')} /></Field>
         <Field label={t('Password')} error={formState.errors.password?.message}><PasswordInput autoComplete="current-password" {...register('password')} /></Field>
         <Link href="/forgot-password" className="-mt-1 self-end text-sm font-semibold text-muted hover:text-ink">{t('Forgot password?')}</Link>
         {error && <p className="rounded-lg bg-[#f7e1df] px-3 py-2 text-sm text-danger">{error}</p>}
-        <Button type="submit" disabled={formState.isSubmitting}>{formState.isSubmitting ? t('Logging in…') : t('Log in')}</Button>
+        <Button type="submit" disabled={!ready || formState.isSubmitting}>{formState.isSubmitting ? t('Logging in…') : t('Log in')}</Button>
       </form>
       {process.env.NODE_ENV !== 'production' && (
         <div className="mt-6 border-t border-line pt-4">

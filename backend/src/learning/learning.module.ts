@@ -1,5 +1,5 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Module, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
-import { IsArray, IsIn, IsInt, IsOptional, IsString, Min } from 'class-validator';
+import { IsArray, IsIn, IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 import { Role, SubmissionStatus } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { AccessService, PrismaService, StorageService } from '../common/infra.module';
@@ -7,7 +7,7 @@ import { AuthUser, CurrentUser, Roles } from '../common/decorators';
 import { NotificationsService } from '../notifications/notifications.module';
 
 class SubmitDto {
-  @IsOptional() @IsString() text?: string;
+  @IsOptional() @IsString() @MaxLength(20000) text?: string;
   @IsOptional() @IsString() fileKey?: string;
   @IsOptional() @IsString() fileName?: string;
 }
@@ -37,6 +37,7 @@ class LearningController {
     if ((dto.purpose === 'material' || dto.purpose === 'recording') && !this.access.isStaff(u)) throw new ForbiddenException();
     if (dto.purpose === 'submission' && u.role !== Role.STUDENT) throw new ForbiddenException();
     if (dto.purpose === 'avatar' && !/^image\/(jpeg|png|webp)$/.test(dto.contentType)) throw new BadRequestException('Profile pictures must be JPEG, PNG or WebP');
+    if ((dto.purpose === 'submission' || dto.purpose === 'receipt') && !/^(image\/(jpeg|png|webp)|application\/pdf|text\/plain|application\/zip|application\/(msword|vnd\.openxmlformats-officedocument\.[a-z.]+)|application\/octet-stream)$/.test(dto.contentType)) throw new BadRequestException('That file type is not allowed');
     if (dto.purpose === 'chat' && !CHAT_TYPES.test(dto.contentType)) throw new BadRequestException('You can send images (JPEG, PNG, WebP, GIF), PDF, Word, Excel, PowerPoint or text files');
     const safe = dto.fileName.replace(/[^\w.\-]+/g, '_').slice(-80);
     const key = `${dto.purpose}/${u.id}/${randomUUID()}-${safe}`;

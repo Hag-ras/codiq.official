@@ -1,4 +1,4 @@
-import { Equals, IsEmail, IsEnum, IsIn, IsOptional, IsString, Matches, MinLength, ValidateIf } from 'class-validator';
+import { Equals, IsEmail, IsEnum, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateIf } from 'class-validator';
 import { Track } from '@prisma/client';
 
 export const EG_MOBILE = /^01[0125]\d{8}$/;
@@ -6,7 +6,7 @@ export const EG_MOBILE = /^01[0125]\d{8}$/;
 export class RegisterDto {
   @IsString() @MinLength(2) name!: string;
   @IsEmail() email!: string;
-  @IsString() @MinLength(8) password!: string;
+  @IsString() @MinLength(8) @MaxLength(128) password!: string;
   @IsOptional() @Matches(EG_MOBILE, { message: 'Enter an Egyptian mobile number like 01012345678' }) phone?: string;
   @IsOptional() @Matches(EG_MOBILE, { message: "Enter your parent's Egyptian mobile number like 01012345678" }) parentPhone?: string;
   /** Optional: the web asks for it after sign-up (complete-profile). The mobile app may still send it here. */
@@ -20,7 +20,7 @@ export class RegisterDto {
 
 export class LoginDto {
   @IsEmail() email!: string;
-  @IsString() password!: string;
+  @IsString() @MaxLength(128) password!: string;
 }
 
 export class VerifyEmailDto {
@@ -33,7 +33,7 @@ export class ForgotPasswordDto {
 
 export class ResetPasswordDto {
   @IsString() token!: string;
-  @IsString() @MinLength(8) password!: string;
+  @IsString() @MinLength(8) @MaxLength(128) password!: string;
 }
 
 export class GoogleDto {

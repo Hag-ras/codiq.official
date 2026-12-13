@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, UnauthorizedException, BadRequestException, ServiceUnavailableException } from '@nestjs/common';
+import { ConflictException, HttpException, HttpStatus, Injectable, UnauthorizedException, BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { OAuth2Client } from 'google-auth-library';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
@@ -8,6 +8,7 @@ import { createHash, randomBytes } from 'crypto';
 import { MailService, PrismaService } from '../common/infra.module';
 import { asLang, resetPasswordMail, verifyEmailMail, welcomeMail } from '../common/mail-templates';
 import { avatarSrc } from '../common/avatar';
+import { AccountLockoutService } from './account-lockout.service';
 import { CompleteProfileDto, GoogleDto, LoginDto, RegisterDto } from './dto';
 
 /** Bump when the Terms or Privacy Policy change in a way users must accept again. Shown on the legal pages too. */
@@ -21,6 +22,7 @@ export class AuthService {
     private prisma: PrismaService,
     private jwt: JwtService,
     private config: ConfigService,
+    private lockout: AccountLockoutService,
     private mail: MailService,
   ) {}
 
@@ -50,8 +52,14 @@ export class AuthService {
   }
 
   async login(dto: LoginDto) {
-    const user = await this.prisma.user.findUnique({ where: { email: dto.email.toLowerCase() } });
-    if (!user || !(await argon2.verify(user.passwordHash, dto.password))) throw new UnauthorizedException('Wrong email or password');
+    const email = dto.email.trim().toLowerCase();
+    if (this.lockout.locked(email)) throw new HttpException('Too many attempts. Try again in 15 minutes.', HttpStatus.TOO_MANY_REQUESTS);
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    if (!user || !(await argon2.verify(user.passwordHash, dto.password))) {
+      this.lockout.fail(email);
+      throw new UnauthorizedException('Wrong email or password');
+    }
+    this.lockout.clear(email);
     return this.issue(user);
   }
 

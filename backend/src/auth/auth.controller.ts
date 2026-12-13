@@ -30,7 +30,7 @@ export class AuthController {
     return isMobile(req) ? mobileBody(r) : r.user;
   }
 
-  @Public() @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Public() @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('login') @HttpCode(200)
   async login(@Body() dto: LoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const r = await this.auth.login(dto);

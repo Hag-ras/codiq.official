@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Logger, Module, Param, Post, Query, Req } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Logger, Module, Param, Post, Query, Req, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Request } from 'express';
 import { avatarSrc } from '../common/avatar';
@@ -320,7 +320,12 @@ class LiveController {
   @Post('webhook') @HttpCode(200)
   async webhook(@Req() req: Request) {
     const receiver = new WebhookReceiver(...this.creds());
-    const event = await receiver.receive((req.body as Buffer).toString(), req.headers.authorization);
+    let event;
+    try {
+      event = await receiver.receive((req.body as Buffer).toString(), req.headers.authorization);
+    } catch {
+      throw new UnauthorizedException('Bad signature');
+    }
     if (event.event === 'egress_ended' && event.egressInfo) {
       const filename = recordingKey(event.egressInfo);
       if (filename && !isRendition(filename)) {

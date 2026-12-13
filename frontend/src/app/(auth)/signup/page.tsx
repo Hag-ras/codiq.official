@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -9,6 +9,7 @@ import { api } from '@/lib/api';
 import { Button, Field, Input } from '@/components/ui';
 import { PasswordInput } from '@/components/password-input';
 import { GoogleButton, OrDivider } from '@/components/google-button';
+import { safeNext } from '@/lib/safe-next';
 import { useLang, useT } from '@/components/i18n-provider';
 
 // Student/parent, track and mobile are asked on the next step (/complete-profile), for email and Google sign-ups alike
@@ -25,9 +26,12 @@ function SignupForm() {
   const lang = useLang();
   const router = useRouter();
   const params = useSearchParams();
-  const next = params.get('next') ?? '/dashboard';
+  const next = safeNext(params.get('next'));
   const fromGoogle = params.get('google') === '1';
   const [error, setError] = useState('');
+  // Until the page's JavaScript is ready a submit would be a plain form post and could put the password in the URL
+  const [ready, setReady] = useState(false);
+  useEffect(() => { setReady(true); }, []);
   const { register, handleSubmit, watch, formState } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: { acceptTerms: false },
@@ -56,7 +60,7 @@ function SignupForm() {
           {t("We couldn't find a Codiq account for that Google email. Continue with Google below to create one.")}
         </p>
       )}
-      <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
+      <form method="post" onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
         <Field label={t('Full name')} error={formState.errors.name?.message}><Input autoComplete="name" {...register('name')} /></Field>
         <Field label={t('Email')} error={formState.errors.email?.message}><Input type="email" autoComplete="email" {...register('email')} /></Field>
         <Field label={t('Password')} error={formState.errors.password?.message}><PasswordInput autoComplete="new-password" {...register('password')} /></Field>
@@ -71,7 +75,7 @@ function SignupForm() {
           {formState.errors.acceptTerms && <p className="mt-1 text-sm text-danger">{t(formState.errors.acceptTerms.message ?? '')}</p>}
         </div>
         {error && <p className="rounded-lg bg-[#f7e1df] px-3 py-2 text-sm text-danger">{error}</p>}
-        <Button type="submit" disabled={formState.isSubmitting}>{formState.isSubmitting ? t('Creating…') : t('Create account')}</Button>
+        <Button type="submit" disabled={!ready || formState.isSubmitting}>{formState.isSubmitting ? t('Creating…') : t('Create account')}</Button>
       </form>
       <OrDivider />
       <GoogleButton text="signup_with" next={next} extra={{ acceptTerms: accepted, language: lang }} />

@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { safeNext } from '@/lib/safe-next';
 import { api } from '@/lib/api';
 
 declare global {
@@ -73,8 +74,7 @@ export function GoogleButton({
             try {
               const res = await api<GoogleResult>('/auth/google', { method: 'POST', json: { credential, ...latest.current.extra } });
               if (res.needsProfile) return latest.current.onNeedsProfile?.();
-              const n = latest.current.next;
-              router.replace(n.startsWith('/') ? n : '/dashboard');
+              router.replace(safeNext(latest.current.next));
               router.refresh();
             } catch (e) {
               setError((e as Error).message);
