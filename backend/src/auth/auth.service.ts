@@ -148,7 +148,8 @@ export class AuthService {
   async verifyEmail(token: string) {
     const user = await this.prisma.user.findFirst({ where: { emailVerifyHash: sha256(token), emailVerifyExpires: { gt: new Date() } } });
     if (!user) throw new BadRequestException('This confirmation link is invalid or has expired. Log in and ask for a new one.');
-    await this.prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date(), emailVerifyHash: null, emailVerifyExpires: null } });
+    // The link stays valid until it expires, so opening it twice (a mail app preview, a refresh) still says "confirmed".
+    if (!user.emailVerifiedAt) await this.prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date() } });
   }
 
   async resendVerification(id: string) {

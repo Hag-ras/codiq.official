@@ -3,8 +3,9 @@ import { use, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Classroom } from '@/components/live/classroom';
-import { LiveKitRoom, RoomAudioRenderer, useLocalParticipant, useParticipantInfo, useParticipants } from '@livekit/components-react';
+import { Cam, Classroom, Mic } from '@/components/live/classroom';
+import { TOPIC, encode } from '@/components/live/types';
+import { ChatIcon, DisconnectButton, LeaveIcon, LiveKitRoom, RoomAudioRenderer, useDataChannel, useLocalParticipant, useParticipantInfo, useParticipants } from '@livekit/components-react';
 import '@livekit/components-styles';
 import { api } from '@/lib/api';
 import { Logo } from '@/components/ui';
@@ -41,6 +42,7 @@ export default function LivePage({ params }: { params: Promise<{ sessionId: stri
           onDisconnected={() => router.push(`/dashboard/sessions/${sessionId}`)} className="flex min-h-0 flex-1 flex-col">
           <TopBar title={session?.title ?? t('Live class')} sessionId={sessionId} isHost={conn.isHost} monitor={conn.monitor} />
           <Classroom sessionId={sessionId} isHost={conn.isHost} monitor={conn.monitor} materials={session?.materials ?? []} onMaterialAdded={() => qc.invalidateQueries({ queryKey: ['session', sessionId] })} />
+          <Dock isHost={conn.isHost} monitor={conn.monitor} />
           <RoomAudioRenderer />
         </LiveKitRoom>
       ) : (
@@ -61,6 +63,32 @@ function TopBar({ title, sessionId, isHost, monitor }: { title: string; sessionI
   const [recording, setRecording] = useState<'idle' | 'starting' | 'on'>('idle');
   const info = useParticipantInfo({ participant: localParticipant });
   const cohost = (() => { try { return !!JSON.parse(info.metadata ?? '{}').cohost; } catch { return false; } })();
+  // The recording page follows these two choices (see the 'rec' message in the classroom)
+  const [paused, setPaused] = useState(false);
+  const [students, setStudents] = useState(true);
+  const { send: sendData } = useDataChannel(TOPIC);
+  const tell = (p: boolean, st: boolean) => { void sendData(encode({ t: 'rec', paused: p, students: st }), { reliable: true, topic: TOPIC }).catch(() => null); };
+  useEffect(() => {
+    if (!(isHost || cohost)) return;
+    // The recording page joins a few seconds after it starts: tell it again
+    const again = () => tell(paused, students);
+    window.addEventListener('codiq:rebroadcast', again);
+    return () => window.removeEventListener('codiq:rebroadcast', again);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isHost, cohost, paused, students]);
+  const [menu, setMenu] = useState(false);
+  const startRecording = async () => {
+    if (!isMicrophoneEnabled) {
+      if (!confirm(t('Your microphone is off, so the recording would have no sound. Turn it on and start recording?'))) return;
+      if (!(await setMic(true))) return;
+    }
+    setRecording('starting');
+    try {
+      await api(`/live/${sessionId}/recording/start`, { method: 'POST' }); setRecording('on');
+      // The recording page joins a few seconds later: repeat the current state for it
+      for (const ms of [5000, 12000, 25000]) setTimeout(() => window.dispatchEvent(new Event('codiq:rebroadcast')), ms);
+    } catch { setRecording('idle'); }
+  };
   const hands = participants.filter((p) => p.attributes?.hand === 'up');
 
   const toggleHand = async () => {
@@ -82,47 +110,90 @@ function TopBar({ title, sessionId, isHost, monitor }: { title: string; sessionI
           </span>
         )}
         {monitor && <span className="rounded-full bg-white/10 px-3 py-1 text-sm font-semibold">👁 {t('Monitoring quietly')}</span>}
-        {!isHost && !cohost && !monitor && (
-          <button onClick={toggleHand} className="min-h-10 rounded-[10px] bg-white/10 px-4 text-sm font-semibold hover:bg-white/20">
-            {hand ? t('Lower hand') : t('Raise hand')}
-          </button>
-        )}
         {note && <span role="alert" className="max-w-xs text-xs text-[#f08a7a]">{note}</span>}
-        {!monitor && (
-          <>
-            <button aria-pressed={isMicrophoneEnabled} onClick={() => void setMic(!isMicrophoneEnabled)} className={`min-h-10 rounded-[10px] px-4 text-sm font-semibold ${isMicrophoneEnabled ? 'bg-[#3d7a5a] text-white hover:brightness-110' : 'bg-white/10 hover:bg-white/20'}`}>{isMicrophoneEnabled ? t('Mic on') : t('Mic off')}</button>
-            <button aria-pressed={isCameraEnabled} onClick={() => void localParticipant.setCameraEnabled(!isCameraEnabled).catch(() => setNote(t('Allow the camera in your browser, then try again.')))} className={`min-h-10 rounded-[10px] px-4 text-sm font-semibold ${isCameraEnabled ? 'bg-[#3d7a5a] text-white hover:brightness-110' : 'bg-white/10 hover:bg-white/20'}`}>{isCameraEnabled ? t('Camera on') : t('Camera off')}</button>
-          </>
-        )}
         {(isHost || cohost) && recording === 'on' && !participants.some((p) => p.isMicrophoneEnabled) && (
           <button onClick={() => void setMic(true)} className="min-h-10 animate-pulse rounded-[10px] bg-[#b3402a] px-4 text-sm font-bold text-white">{t('No sound is being recorded. Turn mic on')}</button>
         )}
         {(isHost || cohost) && (
           <>
-          <button disabled={recording !== 'idle'} className="min-h-10 rounded-[10px] bg-white/10 px-4 text-sm font-semibold hover:bg-white/20 disabled:opacity-60"
-            onClick={async () => {
-              if (!isMicrophoneEnabled) {
-                if (!confirm(t('Your microphone is off, so the recording would have no sound. Turn it on and start recording?'))) return;
-                if (!(await setMic(true))) return;
-              }
-              setRecording('starting');
-              try {
-                await api(`/live/${sessionId}/recording/start`, { method: 'POST' }); setRecording('on');
-                // The recording page joins a few seconds later: repeat the current state for it
-                for (const ms of [5000, 12000, 25000]) setTimeout(() => window.dispatchEvent(new Event('codiq:rebroadcast')), ms);
-              } catch { setRecording('idle'); }
-            }}>
-            {recording === 'on' ? `● ${t('Recording')}` : recording === 'starting' ? t('Starting…') : t('Record class')}
-          </button>
-          <button className="min-h-10 rounded-[10px] bg-[#b3402a] px-4 text-sm font-semibold text-white hover:brightness-110"
-            onClick={async () => {
-              if (!confirm(t('End the class for everyone? Nobody but a host can come back in.'))) return;
-              await api(`/live/${sessionId}/end`, { method: 'POST' }).catch((e) => alert((e as Error).message));
-            }}>
-            {t('End class')}
-          </button>
+            {/* Everything about recording sits in one menu, so the bar stays short */}
+            <div className="relative">
+              <button aria-expanded={menu} aria-haspopup="menu" onClick={() => setMenu(!menu)}
+                className={`min-h-10 rounded-[10px] px-4 text-sm font-semibold ${recording === 'on' ? 'bg-[#b3402a]/90 text-white hover:brightness-110' : 'bg-white/10 hover:bg-white/20'}`}>
+                {recording === 'on' ? `● ${paused ? t('Paused') : t('Recording')}` : recording === 'starting' ? t('Starting…') : t('Record')} ▾
+              </button>
+              {menu && (
+                <div role="menu" className="absolute end-0 top-12 z-40 w-64 rounded-xl bg-[#1d1f23] p-2 shadow-xl ring-1 ring-white/15">
+                  {recording === 'idle' && <button role="menuitem" className="block w-full rounded-lg px-3 py-2 text-start text-sm font-semibold hover:bg-white/10" onClick={() => { setMenu(false); void startRecording(); }}>{t('Start recording')}</button>}
+                  {recording === 'on' && (
+                    <button role="menuitem" className="block w-full rounded-lg px-3 py-2 text-start text-sm font-semibold hover:bg-white/10" onClick={() => { tell(!paused, students); setPaused(!paused); setMenu(false); }}>
+                      {paused ? `▶ ${t('Resume recording')}` : `⏸ ${t('Pause recording')}`}
+                    </button>
+                  )}
+                  <label className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-white/10">
+                    <input type="checkbox" checked={students} onChange={() => { tell(paused, !students); setStudents(!students); }} className="size-4 accent-[#4f86d6]" />
+                    {t("Include the students' voices")}
+                  </label>
+                  <p className="px-3 pb-1 text-xs text-white/50">{t('Pausing shows a pause screen and records no sound. The time still runs.')}</p>
+                </div>
+              )}
+            </div>
+            <button className="min-h-10 rounded-[10px] bg-[#b3402a] px-4 text-sm font-semibold text-white hover:brightness-110"
+              onClick={async () => {
+                if (!confirm(t('End the class for everyone? Nobody but a host can come back in.'))) return;
+                await api(`/live/${sessionId}/end`, { method: 'POST' }).catch((e) => alert((e as Error).message));
+              }}>
+              {t('End class')}
+            </button>
           </>
         )}
+      </div>
+    </div>
+  );
+}
+
+/** The buttons used most, in one big bar at the bottom where a thumb or a mouse reaches them, on every tab. */
+function Dock({ isHost, monitor }: { isHost: boolean; monitor: boolean }) {
+  const t = useT();
+  const { localParticipant, isMicrophoneEnabled, isCameraEnabled, isScreenShareEnabled } = useLocalParticipant();
+  const info = useParticipantInfo({ participant: localParticipant });
+  const cohost = (() => { try { return !!JSON.parse(info.metadata ?? '{}').cohost; } catch { return false; } })();
+  const [hand, setHand] = useState(false);
+  const [note, setNote] = useState('');
+  const canShare = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
+  const fail = (what: string) => () => setNote(t(`Allow the ${what} in your browser (the lock icon next to the address), then try again.`));
+  const btn = 'flex min-w-16 flex-col items-center justify-center gap-1 rounded-2xl px-3 py-2 text-[12px] font-semibold sm:min-w-20 sm:text-[13px]';
+  const off = 'bg-white/10 text-white hover:bg-white/20';
+  const on = 'bg-[#3d7a5a] text-white hover:brightness-110';
+  return (
+    <div className="border-t border-white/10 bg-[#111214] px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      {note && <p role="alert" className="mb-1 text-center text-xs text-[#f08a7a]">{note}</p>}
+      <div className="mx-auto flex max-w-xl items-center justify-center gap-2 sm:gap-3">
+        {!monitor && (
+          <>
+            <button aria-pressed={isMicrophoneEnabled} className={`${btn} ${isMicrophoneEnabled ? on : off}`} onClick={() => void localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled).then(() => setNote('')).catch(fail('microphone'))}>
+              <Mic off={!isMicrophoneEnabled} big />{isMicrophoneEnabled ? t('Mic on') : t('Mic off')}
+            </button>
+            <button aria-pressed={isCameraEnabled} className={`${btn} ${isCameraEnabled ? on : off}`} onClick={() => void localParticipant.setCameraEnabled(!isCameraEnabled).then(() => setNote('')).catch(fail('camera'))}>
+              <Cam off={!isCameraEnabled} big />{isCameraEnabled ? t('Camera on') : t('Camera off')}
+            </button>
+            {canShare && (
+              <button aria-pressed={isScreenShareEnabled} className={`${btn} ${isScreenShareEnabled ? on : off}`} onClick={() => void localParticipant.setScreenShareEnabled(!isScreenShareEnabled, { audio: true }).catch(() => null)}>
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M12 20v-4M8 20h8M12 12V8m0 0l-3 3m3-3l3 3" /></svg>
+                {isScreenShareEnabled ? t('Stop share') : t('Share')}
+              </button>
+            )}
+            {!isHost && !cohost && (
+              <button aria-pressed={hand} className={`${btn} ${hand ? 'bg-clay text-white' : off}`} onClick={async () => { await localParticipant.setAttributes({ hand: hand ? '' : 'up' }); setHand(!hand); }}>
+                <span className="text-2xl leading-6" aria-hidden>✋</span>{hand ? t('Lower hand') : t('Raise hand')}
+              </button>
+            )}
+          </>
+        )}
+        <button className={`${btn} ${off}`} onClick={() => window.dispatchEvent(new Event('codiq:chat'))}>
+          <ChatIcon style={{ width: 24, height: 24 }} />{t('Chat')}
+        </button>
+        <DisconnectButton className={`${btn} !bg-[#b3402a] !text-white hover:!brightness-110`}><LeaveIcon style={{ width: 24, height: 24 }} />{t('Leave')}</DisconnectButton>
       </div>
     </div>
   );

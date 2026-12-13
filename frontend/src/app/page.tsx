@@ -21,7 +21,7 @@ export const metadata: Metadata = {
 
 const TRACKS: { id: Track; color: string; learn: string }[] = [
   { id: 'KIDS', color: '#2b62b3', learn: 'Scratch, Python, games and animations. Short, hands-on classes.' },
-  { id: 'SCHOOL', color: '#3d7a5a', learn: 'The Ministry programming curriculum, exam practice and past papers.' },
+  { id: 'SCHOOL', color: '#3d7a5a', learn: 'The programming and AI curriculum, following the Ministry syllabus.' },
   { id: 'COLLEGE', color: '#6a4c9c', learn: 'Web development, data structures and algorithms, real projects.' },
 ];
 

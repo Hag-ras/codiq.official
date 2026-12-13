@@ -20,7 +20,9 @@ export type Msg =
   /** A pasted picture, sent in pieces. */
   | { t: 'img'; id: string; i: number; n: number; d: string }
   | { t: 'code'; on: boolean; lang: Lang; code: string }
-  | { t: 'ask'; what: 'mic' | 'cam'; n: string };
+  | { t: 'ask'; what: 'mic' | 'cam'; n: string }
+  /** The host's recording choices, read by the recording page: pause it, and whether the students' voices are in it. */
+  | { t: 'rec'; paused: boolean; students: boolean };
 
 export const NOTE_W = 280;
 export const NOTE_H = 220;

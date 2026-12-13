@@ -6,7 +6,7 @@ import { CHECK_ROW, CHECK_W, COLORS, H, NOTE_H, NOTE_W, W, bounds, hit, uid, typ
 type Tool = 'select' | 'hand' | 'laser' | 'eraser' | Exclude<Kind, 'image'>;
 /** One step that can be undone: what those shapes were, and what they became. */
 type Action = { before: El[]; after: El[] };
-export type Laser = { x: number; y: number; n: string; at: number };
+export type Laser = { x: number; y: number; n: string; at: number; host?: boolean };
 
 const TOOLS: ({ id: Tool; label: string; key: string; d: string } | null)[] = [
   { id: 'select', label: 'Select, move and resize', key: 'v', d: 'M5 3l5.5 17 2.5-7 7-2.5z' },
@@ -165,14 +165,14 @@ type Drag = { id: number; tool: Tool; el: El | null; moving: El[]; resize: boole
  * The owner of the board (the host, or anyone while drawing is allowed) gets the toolbar.
  * The instructor leads the camera: others follow it until they move around themselves.
  */
-export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, pages, images, lead, cam, onCam, onImage, onUpsert, onRemove, onClear, onLaser }: {
+export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, pages, images, lead, cam, onCam, onImage, onUpsert, onDraft, onRemove, onClear, onLaser }: {
   /** The recorded page: the board alone, without any buttons */
   clean?: boolean;
   els: El[]; bg: string | null; bgRatio: number; canDraw: boolean; lasers: Laser[]; boardKey: string;
   /** Pages of the blank board. Left out while slides are shown (they have their own page buttons). */
   pages?: { n: number; total: number; canTurn: boolean; go: (n: number) => void; add: () => void };
   images: Record<string, string>; lead: boolean; cam: number[] | null; onCam: (r: number[]) => void; onImage: (id: string, src: string) => void;
-  onUpsert: (e: El) => void; onRemove: (ids: string[]) => void; onClear: () => void; onLaser: (x: number, y: number) => void;
+  onUpsert: (e: El) => void; /** a shape still being drawn: sent quickly, the finished one follows through onUpsert */ onDraft?: (e: El) => void; onRemove: (ids: string[]) => void; onClear: () => void; onLaser: (x: number, y: number) => void;
 }) {
   const svg = useRef<SVGSVGElement | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
@@ -416,7 +416,7 @@ export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, page
       const next = d.moving.map((s) => (d.resize ? stretch(s, x - d.x, y - d.y) : shift(s, x - d.x, y - d.y)));
       d.el = next[0]; setDraft(next);
       const now = Date.now();
-      if (now - d.lastSend > 90 && next.length < 8) { d.lastSend = now; next.forEach((s) => { if (JSON.stringify(s).length < 12000) onUpsert(s); }); }
+      if (now - d.lastSend > 60 && next.length < 8) { d.lastSend = now; next.forEach((s) => { if (JSON.stringify(s).length < 12000) (onDraft ?? onUpsert)(s); }); }
       return;
     }
     if (!d.el) return;
@@ -449,7 +449,7 @@ export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, page
     }
     d.el = el; setDraft([el]);
     const now = Date.now();
-    if (now - d.lastSend > 90 && JSON.stringify(el).length < 12000) { d.lastSend = now; onUpsert(el); }
+    if (now - d.lastSend > 60 && JSON.stringify(el).length < 12000) { d.lastSend = now; (onDraft ?? onUpsert)(el); }
   };
 
   const up = (e: React.PointerEvent) => {
@@ -597,7 +597,7 @@ export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, page
             {lasers.map((l) => (
               <g key={l.n} transform={`translate(${l.x} ${l.y})`}>
                 <circle r={22} fill="#b3402a" opacity={0.2} /><circle r={9} fill="#b3402a" />
-                <text y={-18} textAnchor="middle" fontSize={24} fontWeight={700} fill="#b3402a">{l.n}</text>
+                {!l.host && <text y={-18} textAnchor="middle" fontSize={24} fontWeight={700} fill="#b3402a">{l.n}</text>}
               </g>
             ))}
             {showTip && (

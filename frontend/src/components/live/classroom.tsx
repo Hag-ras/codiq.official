@@ -2,7 +2,9 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Track } from 'livekit-client';
 import type { Participant } from 'livekit-client';
-import { GridLayout, ParticipantTile, VideoConference, useChat, useDataChannel, useIsMuted, useLocalParticipant, useParticipantInfo, useParticipants, useTracks } from '@livekit/components-react';
+import { RoomEvent } from 'livekit-client';
+import { AudioTrack, CarouselLayout, Chat, ConnectionStateToast, FocusLayout, FocusLayoutContainer, GridLayout, LayoutContextProvider, ParticipantTile, isTrackReference, useChat, useCreateLayoutContext, useDataChannel, useIsMuted, useLocalParticipant, useMaybeTrackRefContext, useParticipantInfo, useParticipants, usePinnedTracks, useTracks } from '@livekit/components-react';
+import type { CSSProperties } from 'react';
 import { api, uploadFile } from '@/lib/api';
 import { cx } from '@/components/ui';
 import { Board, type Laser } from './board';
@@ -21,7 +23,7 @@ function reducer(s: Boards, a: Act): Boards {
   return { ...s, [a.k]: Array.from(map.values()) };
 }
 
-const meta = (metadata?: string): { role?: string; cohost?: boolean } => { try { return JSON.parse(metadata ?? '{}'); } catch { return {}; } };
+const meta = (metadata?: string): { role?: string; cohost?: boolean; avatar?: string | null } => { try { return JSON.parse(metadata ?? '{}'); } catch { return {}; } };
 /** The instructor or an admin. */
 const isTrueHost = (metadata?: string) => { const r = meta(metadata).role; return r === 'INSTRUCTOR' || r === 'ADMIN'; };
 /** Has host controls in the class: a true host or a promoted co-host. */
@@ -54,6 +56,8 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
   const [boards, dispatch] = useReducer(reducer, {} as Boards);
   const [shared, setShared] = useState<{ lang: Lang; code: string } | null>(null);
   const [lasers, setLasers] = useState<Record<string, Laser>>({});
+  /** What the host chose for the recording: pause it, and whether the students' voices are in it. Only the recording page acts on this. */
+  const [rec, setRec] = useState<{ paused: boolean; students: boolean }>({ paused: false, students: true });
   const [busy, setBusy] = useState(false);
   const [people, setPeople] = useState(false);
   // Each person's own screen: slide the faces away to give the shared screen or the board all the room.
@@ -99,6 +103,20 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
   const live = useRef({ view, allow, slides, page, boards, shared, boardPage, cams, images });
   live.current = { view, allow, slides, page, boards, shared, boardPage, cams, images };
 
+  // Drawing from other people arrives in bursts: apply it once per screen frame instead of re-drawing the board for every message.
+  const queued = useRef<Act[]>([]);
+  const flushing = useRef(0);
+  const remote = useCallback((a: Act) => {
+    queued.current.push(a);
+    if (flushing.current) return;
+    flushing.current = requestAnimationFrame(() => {
+      flushing.current = 0;
+      const batch = queued.current; queued.current = [];
+      batch.forEach((x) => dispatch(x));
+    });
+  }, []);
+  useEffect(() => () => { if (flushing.current) cancelAnimationFrame(flushing.current); }, []);
+
   const { send: rawSend } = useDataChannel(TOPIC, (msg) => {
     const m = decode(msg.payload); if (!m) return;
     const from = msg.from;
@@ -135,12 +153,13 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
         if (got.filter(Boolean).length === m.n) { const src = got.join(''); delete pieces.current[m.id]; if (src.startsWith('data:image/')) setImages((all) => ({ ...all, [m.id]: src })); }
         return;
       }
+      case 'rec': if (fromHost) setRec({ paused: m.paused, students: m.students }); return;
       case 'ask': if (fromHost) setAsked({ what: m.what, n: m.n }); return;
       case 'code': if (fromHost) setShared(m.on ? { lang: m.lang, code: m.code } : null); return;
-      case 'add': if (maySketch) dispatch({ t: 'add', k: m.k, e: m.e }); return;
-      case 'del': if (maySketch) dispatch({ t: 'del', k: m.k, ids: m.ids }); return;
-      case 'clear': if (maySketch) dispatch({ t: 'clear', k: m.k }); return;
-      case 'laser': if (maySketch && from) setLasers((l) => ({ ...l, [from.identity]: { x: m.x, y: m.y, n: m.n, at: Date.now() } })); return;
+      case 'add': if (maySketch) remote({ t: 'add', k: m.k, e: m.e }); return;
+      case 'del': if (maySketch) remote({ t: 'del', k: m.k, ids: m.ids }); return;
+      case 'clear': if (maySketch) remote({ t: 'clear', k: m.k }); return;
+      case 'laser': if (maySketch && from) setLasers((l) => ({ ...l, [from.identity]: { x: m.x, y: m.y, n: m.n, at: Date.now(), host: fromHost } })); return;
     }
   });
   const post = useCallback((m: Msg, opts: { destinationIdentities?: string[]; reliable?: boolean } = {}) => {
@@ -185,12 +204,18 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
   const tools: Tools | null = isHost && !monitor ? { trueHost, moderate, ask } : null;
 
   const changeView = (v: View) => { setView(v); if (isHost) post({ t: 'view', v }); };
-  const upsert = (e: El) => { if (!counted.current.has(e.id)) { counted.current.add(e.id); acts.current += 1; } dispatch({ t: 'add', k: key, e: [e] }); post({ t: 'add', k: key, e: [e] }); };
+  // A stroke still being drawn goes out as a quick, unordered message while it is small (a lost one is replaced by the next); the finished stroke always goes reliably.
+  const upsert = (e: El, drawing = false) => {
+    if (!counted.current.has(e.id)) { counted.current.add(e.id); acts.current += 1; }
+    dispatch({ t: 'add', k: key, e: [e] });
+    const m: Msg = { t: 'add', k: key, e: [e] };
+    post(m, drawing && encode(m).length < 1100 ? { reliable: false } : {});
+  };
   const remove = (ids: string[]) => { dispatch({ t: 'del', k: key, ids }); post({ t: 'del', k: key, ids }); };
   const clear = () => { dispatch({ t: 'clear', k: key }); post({ t: 'clear', k: key }); };
   const laser = (x: number, y: number) => {
     const n = (localParticipant.name ?? 'Me').split(' ')[0];
-    setLasers((l) => ({ ...l, me: { x, y, n, at: Date.now() } }));
+    setLasers((l) => ({ ...l, me: { x, y, n, at: Date.now(), host: isHost } }));
     post({ t: 'laser', x, y, n });
   };
   const share = (m: { id: string; name: string } | null) => { setSlides(m); setPage(1); post({ t: 'slides', m, n: 1 }); };
@@ -236,6 +261,12 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
 
   return (
     <div ref={root} className="relative flex min-h-0 flex-1 flex-col bg-night text-white">
+      {recorder && <RecorderAudio paused={rec.paused} students={rec.students} />}
+      {recorder && rec.paused && (
+        <div className="absolute inset-0 z-50 grid place-items-center bg-[#111214]">
+          <p className="font-mono text-3xl font-bold tracking-[-0.02em]">Recording paused</p>
+        </div>
+      )}
       {asked && (
         <div role="alertdialog" className="absolute top-3 left-1/2 z-30 flex w-[min(92vw,460px)] -translate-x-1/2 items-center gap-3 rounded-xl bg-white p-3 text-ink shadow-xl">
           <span className="flex-1 text-[15px]"><b>{asked.n}</b> asks you to {asked.what === 'mic' ? 'unmute your microphone' : 'turn on your camera'}.</span>
@@ -250,7 +281,7 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
         {tab('class', 'Class')}{tab('board', 'Whiteboard')}{tab('code', 'Code')}
         {!isHost && view !== 'class' && <span className="ms-2 hidden text-sm text-white/60 sm:inline">The instructor can switch this view</span>}
         <span className="ms-auto flex items-center gap-2">
-          {view !== 'code' && <button aria-pressed={!faces} onClick={() => setFaces(!faces)} className="min-h-10 rounded-lg bg-white/10 px-3 text-sm font-semibold text-white hover:bg-white/20">{faces ? 'Hide faces' : 'Show faces'}</button>}
+          {view !== 'code' && <button aria-pressed={!faces} onClick={() => setFaces(!faces)} title={faces ? 'Hide faces' : 'Show faces'} aria-label={faces ? 'Hide faces' : 'Show faces'} className={cx('grid size-10 place-items-center rounded-lg', faces ? 'bg-white/10 hover:bg-white/20' : 'bg-white text-ink')}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="12" cy="9" r="4" /><path d="M4 21c0-4 3.5-6 8-6s8 2 8 6" />{!faces && <path d="M4 4l16 16" />}</svg></button>}
           <button onClick={fullScreen} title="Full screen" aria-label="Full screen" className="grid size-10 place-items-center rounded-lg bg-white/10 hover:bg-white/20"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg></button>
         </span>
         {view === 'class' && (
@@ -269,7 +300,7 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
       {(!recorder || view === 'class') && (
         <div className={cx('min-h-0 flex-1', view === 'class' ? 'flex' : 'hidden')}>
           <div className={cx('relative min-h-0 min-w-0 flex-1', !faces && 'codiq-no-faces')}>
-            {recorder ? <RecorderGrid /> : <VideoConference />}
+            {recorder ? <RecorderGrid /> : <Conference />}
             {!recorder && <SlideHandle side="start" open={faces} onClick={() => setFaces(!faces)} />}
           </div>
           {people && <aside className="hidden w-72 shrink-0 overflow-y-auto border-s border-white/10 p-3 sm:block"><People tools={tools} /></aside>}
@@ -308,7 +339,7 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
                 <Board clean={recorder} els={boards[key] ?? []} bg={bg?.src ?? null} bgRatio={bg?.ratio ?? 16 / 9} canDraw={canDraw} lasers={lasersList} boardKey={key}
                   pages={slides || recorder ? undefined : { ...boardPage, canTurn: isHost && !monitor, go: (n) => turn(n), add: () => turn(boardPage.total + 1, boardPage.total + 1) }}
                   images={images} lead={isHost && !monitor} cam={cams[key] ?? null} onCam={aim} onImage={addImage}
-                  onUpsert={upsert} onRemove={remove} onClear={clear} onLaser={laser} />
+                  onUpsert={(e) => upsert(e)} onDraft={(e) => upsert(e, true)} onRemove={remove} onClear={clear} onLaser={laser} />
               </>
             )}
             {view === 'code' && recorder && !shared && <p className="m-auto text-lg text-white/60">Waiting for the instructor&apos;s code…</p>}
@@ -379,7 +410,7 @@ function SlideHandle({ side, open, onClick }: { side: 'start' | 'end'; open: boo
 function RecorderGrid() {
   const tracks = useTracks([{ source: Track.Source.ScreenShare, withPlaceholder: false }, { source: Track.Source.Camera, withPlaceholder: true }], { onlySubscribed: false });
   const sorted = [...tracks].sort((a, b) => Number(b.source === Track.Source.ScreenShare) - Number(a.source === Track.Source.ScreenShare));
-  return <div data-lk-theme="default" className="h-full"><GridLayout tracks={sorted.slice(0, 9)}><ParticipantTile /></GridLayout></div>;
+  return <div data-lk-theme="default" className="h-full"><GridLayout tracks={sorted.slice(0, 9)}><Tile /></GridLayout></div>;
 }
 /** Beside the whiteboard in the recording: the people on camera, small. */
 function RecorderStrip() {
@@ -392,7 +423,7 @@ function RecorderStrip() {
   const shape = shown.length === 1 ? 'aspect-square' : shown.length === 2 ? 'aspect-[4/3]' : 'aspect-video';
   return (
     <aside data-lk-theme="default" className="flex w-80 shrink-0 flex-col gap-2 overflow-hidden">
-      {shown.map((t) => <ParticipantTile key={`${t.participant.identity}-${t.source}`} trackRef={t} className={cx('min-h-0 w-full shrink-0', t.source === Track.Source.ScreenShare ? 'aspect-video' : shape)} />)}
+      {shown.map((t) => <Tile key={`${t.participant.identity}-${t.source}`} trackRef={t} className={cx('min-h-0 w-full shrink-0', t.source === Track.Source.ScreenShare ? 'aspect-video' : shape)} />)}
       {/* whatever height is left carries the brand, so the column never looks unfinished */}
       {shown.length < 3 && (
         <div className="flex min-h-0 flex-1 flex-col justify-center gap-1 overflow-hidden rounded-lg border border-white/10 bg-gradient-to-br from-[#4f86d6]/15 to-[#c96a42]/10 px-5 font-mono">
@@ -405,13 +436,13 @@ function RecorderStrip() {
   );
 }
 
-const Mic = ({ off }: { off: boolean }) => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+export const Mic = ({ off, big }: { off: boolean; big?: boolean }) => (
+  <svg width={big ? 24 : 16} height={big ? 24 : 16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
     <path d="M12 3a3 3 0 013 3v6a3 3 0 01-6 0V6a3 3 0 013-3zM6 11a6 6 0 0012 0M12 17v4" />{off && <path d="M4 4l16 16" />}
   </svg>
 );
-const Cam = ({ off }: { off: boolean }) => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+export const Cam = ({ off, big }: { off: boolean; big?: boolean }) => (
+  <svg width={big ? 24 : 16} height={big ? 24 : 16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
     <path d="M3 7h11v10H3zM14 11l7-4v10l-7-4" />{off && <path d="M4 4l16 16" />}
   </svg>
 );
@@ -480,6 +511,7 @@ function People({ tools }: { tools: Tools | null }) {
 /** Next to the whiteboard and the code editor: a grid of who is on camera, plus people and chat tabs. */
 function Side({ tools, messages, send }: { tools: Tools | null } & ChatProps) {
   const [tab, setTab] = useState<'people' | 'chat'>('people');
+  useEffect(() => { const go = () => setTab('chat'); window.addEventListener('codiq:chat', go); return () => window.removeEventListener('codiq:chat', go); }, []);
   const count = useParticipants().length;
   const tracks = useTracks([{ source: Track.Source.Camera, withPlaceholder: false }, { source: Track.Source.ScreenShare, withPlaceholder: false }], { onlySubscribed: false });
   const sorted = [...tracks].sort((a, b) => Number(b.source === Track.Source.ScreenShare) - Number(a.source === Track.Source.ScreenShare) || Number(isHostRole(b.participant.metadata)) - Number(isHostRole(a.participant.metadata)));
@@ -488,7 +520,7 @@ function Side({ tools, messages, send }: { tools: Tools | null } & ChatProps) {
     <aside data-lk-theme="default" className="flex h-72 shrink-0 gap-3 lg:h-auto lg:w-80 lg:flex-col">
       {sorted.length > 0 && (
         <div className="grid min-h-0 w-1/2 content-start gap-2 overflow-y-auto sm:grid-cols-2 lg:max-h-[40%] lg:w-full">
-          {sorted.slice(0, 6).map((t) => <ParticipantTile key={`${t.participant.identity}-${t.source}`} trackRef={t} className="aspect-video min-h-0" />)}
+          {sorted.slice(0, 6).map((t) => <Tile key={`${t.participant.identity}-${t.source}`} trackRef={t} className="aspect-video min-h-0" />)}
         </div>
       )}
       <div className="flex min-h-0 flex-1 flex-col gap-2">
@@ -497,4 +529,64 @@ function Side({ tools, messages, send }: { tools: Tools | null } & ChatProps) {
       </div>
     </aside>
   );
+}
+
+/** A person's tile; when their camera is off it shows their profile picture instead of the grey silhouette. */
+function Tile(props: React.ComponentProps<typeof ParticipantTile>) {
+  const ctx = useMaybeTrackRefContext();
+  const avatar = meta((props.trackRef ?? ctx)?.participant?.metadata).avatar;
+  const style = avatar ? ({ ...props.style, '--avatar': `url("${avatar.replace(/"/g, '%22')}")` } as CSSProperties) : props.style;
+  return <ParticipantTile {...props} data-avatar={avatar ? '1' : undefined} style={style} />;
+}
+
+/** The class video with its buttons: the same as LiveKit's own, but with profile pictures and the microphone and camera as icons. */
+function Conference() {
+  const layout = useCreateLayoutContext();
+  const [widget, setWidget] = useState<{ showChat?: boolean }>({});
+  const tracks = useTracks([{ source: Track.Source.Camera, withPlaceholder: true }, { source: Track.Source.ScreenShare, withPlaceholder: false }], { updateOnlyOn: [RoomEvent.ActiveSpeakersChanged], onlySubscribed: false });
+  const shares = tracks.filter(isTrackReference).filter((t) => t.publication.source === Track.Source.ScreenShare);
+  const pinned = usePinnedTracks(layout)?.[0];
+  const same = (a: { participant: Participant; source: Track.Source }, b: { participant: Participant; source: Track.Source }) => a.participant.identity === b.participant.identity && a.source === b.source;
+  const others = tracks.filter((t) => !pinned || !same(t, pinned));
+  const autoPinned = useRef<string | null>(null);
+  // A shared screen takes the big spot on its own, and the grid comes back when it stops
+  useEffect(() => {
+    const first = shares.find((t) => t.publication.isSubscribed);
+    if (first && autoPinned.current === null) { layout.pin.dispatch?.({ msg: 'set_pin', trackReference: first }); autoPinned.current = first.publication.trackSid; }
+    else if (autoPinned.current && !shares.some((t) => t.publication.trackSid === autoPinned.current)) { layout.pin.dispatch?.({ msg: 'clear_pin' }); autoPinned.current = null; }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shares.map((t) => `${t.publication.trackSid}_${t.publication.isSubscribed}`).join()]);
+  const box = useRef<HTMLDivElement>(null);
+  // The chat button lives in the bottom dock: it opens the chat here when the class video is on screen
+  useEffect(() => {
+    const open = () => { if (box.current && box.current.offsetParent !== null) setWidget((w) => ({ showChat: !w.showChat })); };
+    window.addEventListener('codiq:chat', open);
+    return () => window.removeEventListener('codiq:chat', open);
+  }, []);
+  return (
+    <div ref={box} className="lk-video-conference" data-lk-theme="default">
+      <LayoutContextProvider value={layout} onWidgetChange={setWidget}>
+        <div className="lk-video-conference-inner">
+          {pinned ? (
+            <div className="lk-focus-layout-wrapper">
+              <FocusLayoutContainer>
+                <CarouselLayout tracks={others}><Tile /></CarouselLayout>
+                {isTrackReference(pinned) || pinned ? <FocusLayout trackRef={pinned} /> : null}
+              </FocusLayoutContainer>
+            </div>
+          ) : (
+            <div className="lk-grid-layout-wrapper"><GridLayout tracks={tracks}><Tile /></GridLayout></div>
+          )}
+        </div>
+        <Chat style={{ display: widget.showChat ? 'grid' : 'none' }} />
+      </LayoutContextProvider>
+      <ConnectionStateToast />
+    </div>
+  );
+}
+
+/** The recording's sound: everyone, or only the hosts, and nothing while the host has paused. */
+function RecorderAudio({ paused, students }: { paused: boolean; students: boolean }) {
+  const tracks = useTracks([Track.Source.Microphone, Track.Source.ScreenShareAudio], { onlySubscribed: true });
+  return <>{!paused && tracks.filter((t) => isTrackReference(t) && (students || isHostRole(t.participant.metadata))).map((t) => (isTrackReference(t) ? <AudioTrack key={`${t.participant.identity}-${t.source}`} trackRef={t} /> : null))}</>;
 }

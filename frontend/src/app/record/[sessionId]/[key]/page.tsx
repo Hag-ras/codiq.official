@@ -1,6 +1,6 @@
 'use client';
 import { use, useEffect, useState } from 'react';
-import { LiveKitRoom, RoomAudioRenderer, useRoomContext } from '@livekit/components-react';
+import { LiveKitRoom, useRoomContext } from '@livekit/components-react';
 import '@livekit/components-styles';
 import { Classroom } from '@/components/live/classroom';
 import { Logo } from '@/components/ui';
@@ -90,7 +90,6 @@ function Stage({ sessionId, recorderKey: key, framed }: { sessionId: string; rec
                 onConnected={() => signal('START_RECORDING')} onDisconnected={() => signal('END_RECORDING')}
                 className="flex min-h-0 flex-1 flex-col">
                 <Classroom sessionId={sessionId} isHost={false} monitor recorderKey={key} materials={[]} onMaterialAdded={() => undefined} />
-                <RoomAudioRenderer />
                 <PlayAudio />
               </LiveKitRoom>
             ) : <div className="m-auto text-white/50">Waiting for the class…</div>}

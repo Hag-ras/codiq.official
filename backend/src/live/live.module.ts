@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Logger, Module, Param, Post, Query, Req } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Request } from 'express';
+import { avatarSrc } from '../common/avatar';
 import { AccessToken, EgressClient, EgressStatus, EncodedFileOutput, EncodingOptions, RoomServiceClient, S3Upload, TrackSource, WebhookReceiver } from 'livekit-server-sdk';
 import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 import { Role } from '@prisma/client';
@@ -100,7 +101,7 @@ class LiveController {
     const s = await this.access.assertSessionAccess(u, sessionId);
     if (s.type !== 'LIVE') throw new BadRequestException('This is a recorded session');
     if (u.role === Role.PARENT) throw new BadRequestException('Parents can follow progress but not join classes');
-    const me = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { name: true } });
+    const me = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { name: true, avatarKey: true, avatarUrl: true } });
     const att = await this.prisma.liveAttendance.findUnique({ where: { sessionId_userId: { sessionId, userId: u.id } }, select: { removedAt: true, cohost: true } });
     if (att?.removedAt && u.role !== Role.ADMIN && u.role !== Role.INSTRUCTOR) throw new ForbiddenException('The host removed you from this class');
     const cohost = !!att?.cohost;
@@ -112,7 +113,7 @@ class LiveController {
     if (ended.endedAt && hostRole && !monitorFlag) await this.prisma.session.update({ where: { id: sessionId }, data: { endedAt: null } }); // a host coming back reopens it
     const isHost = !monitor && (u.role === Role.INSTRUCTOR || u.role === Role.ADMIN);
 
-    const at = new AccessToken(...this.creds(), { identity: u.id, name: me.name, ttl: '4h', metadata: JSON.stringify({ role: u.role, cohost }) });
+    const at = new AccessToken(...this.creds(), { identity: u.id, name: me.name, ttl: '4h', metadata: JSON.stringify({ role: u.role, cohost, avatar: avatarSrc({ id: u.id, avatarKey: me.avatarKey, avatarUrl: me.avatarUrl }) }) });
     at.addGrant(monitor
       ? { room: sessionId, roomJoin: true, canSubscribe: true, canPublish: false, canPublishData: false, hidden: true }
       : { room: sessionId, roomJoin: true, canSubscribe: true, canPublish: true, canPublishData: true, canUpdateOwnMetadata: true, roomAdmin: isHost, roomRecord: isHost });
@@ -226,10 +227,10 @@ class LiveController {
       await rooms.removeParticipant(sessionId, dto.userId).catch(() => null); // already gone is fine
     } else {
       const on = dto.action === 'cohost';
-      const target = await this.prisma.user.findUnique({ where: { id: dto.userId }, select: { role: true } });
+      const target = await this.prisma.user.findUnique({ where: { id: dto.userId }, select: { role: true, avatarKey: true, avatarUrl: true } });
       if (!target || target.role === Role.PARENT) throw new BadRequestException('This person cannot be a co-host');
       await this.prisma.liveAttendance.upsert({ where: key, create: { sessionId, userId: dto.userId, cohost: on }, update: { cohost: on, removedAt: null } });
-      await rooms.updateParticipant(sessionId, dto.userId, { metadata: JSON.stringify({ role: target.role, cohost: on }) }).catch(() => null); // not in the room yet: applies when they join
+      await rooms.updateParticipant(sessionId, dto.userId, { metadata: JSON.stringify({ role: target.role, cohost: on, avatar: avatarSrc({ id: dto.userId, avatarKey: target.avatarKey, avatarUrl: target.avatarUrl }) }) }).catch(() => null); // not in the room yet: applies when they join
     }
     return { ok: true };
   }

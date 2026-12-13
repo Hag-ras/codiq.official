@@ -175,3 +175,10 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
 @media (max-width: 767px) { input, select, textarea { font-size: 16px !important; } }
 .skip-link { position: fixed; inset-inline-start: 12px; top: -64px; z-index: 100; padding: 12px 18px; border-radius: 10px; background: var(--color-ink); color: var(--color-paper); font-weight: 700; transition: top 0.15s; }
 .skip-link:focus { top: 12px; }
+
+/* Live class: a profile picture replaces the grey silhouette when someone's camera is off */
+.lk-participant-tile[data-avatar] .lk-participant-placeholder svg { display: none; }
+.lk-participant-tile[data-avatar] .lk-participant-placeholder::after {
+  content: ''; width: min(52%, 220px); aspect-ratio: 1; border-radius: 9999px;
+  background: var(--avatar) center / cover no-repeat, #3a3b41;
+}

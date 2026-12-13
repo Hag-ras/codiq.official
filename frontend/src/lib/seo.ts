@@ -28,7 +28,7 @@ export const FACTS: string[] = [
 
 /** Real questions people ask before joining. Shown on the home page and marked up as FAQPage. */
 export const FAQ: [question: string, answer: string][] = [
-  ['What does Codiq teach?', 'Codiq teaches programming in three tracks: Kids (ages 8-15) with Scratch, Python, games and animations; School, which follows the Egyptian Ministry programming curriculum with exam practice and past papers; and College, with web development, data structures and algorithms, and real projects.'],
+  ['What does Codiq teach?', 'Codiq teaches programming in three tracks: Kids (ages 8-15) with Scratch, Python, games and animations; School, which follows the Egyptian Ministry programming curriculum with exam practice; and College, with web development, data structures and algorithms, and real projects.'],
   ['Are the classes live or recorded?', 'Both. Classes run live in the Codiq online classroom, with video, a shared whiteboard, slides and a code editor. Every live session is recorded, so students can watch it again any time.'],
   ['What does each session include?', 'Every session comes with the recording, learning materials, an assignment and a quiz, so students practise after each class and get feedback.'],
   ['How can I pay?', 'You can pay once or monthly. Payment methods include card, Fawry, mobile wallet and InstaPay, and some packages offer installments.'],
