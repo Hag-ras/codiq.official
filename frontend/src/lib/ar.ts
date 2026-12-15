@@ -69,7 +69,7 @@ export const ar: Record<string, string> = {
   'Your child needs their own Codiq student account first. Enter the email they signed up with. They will see your request in their dashboard, and you can follow their progress once they accept.':
     'لازم ابنك يكون عنده حساب طالب على كوديك الأول. اكتب البريد اللي سجّل بيه. هيشوف طلبك في لوحته، وتقدر تتابع تقدّمه أول ما يوافق.',
   'Request sent to {name}. They need to accept it from their dashboard.': 'تم إرسال الطلب إلى {name}. لازم يوافق عليه من لوحته.',
-  'waiting for them to accept': 'في انتظار الموافقة', 'declined your request': 'رفض طلبك', 'Cancel': 'إلغاء', 'Dismiss': 'إخفاء',
+  'waiting for them to accept': 'في انتظار الموافقة', 'declined your request': 'رفض طلبك', 'Cancel': 'إلغاء', 'Dismiss': 'إخفاء', 'Saving the recording…': 'جارٍ حفظ التسجيل…', 'Please keep this page open until it finishes. Long classes can take a few minutes.': 'يرجى إبقاء هذه الصفحة مفتوحة حتى ينتهي الحفظ. قد تستغرق الحصص الطويلة بضع دقائق.', 'Pausing leaves that part out of the recording. Your browser will ask once to share this tab: choose Allow.': 'الإيقاف المؤقت يحذف هذا الجزء من التسجيل. سيطلب المتصفح مشاركة هذه التبويبة مرة واحدة: اختر السماح.', 'A recording of this class was not saved yet': 'لم يُحفظ تسجيل هذه الحصة بعد', 'Save recording': 'حفظ التسجيل', 'Delete the unsaved recording from this computer?': 'هل تريد حذف التسجيل غير المحفوظ من هذا الجهاز؟',
   'wants to be linked as your parent. They would see your progress, quiz scores and assignments, and could buy packages for you.': 'عايز يتربط كولي أمرك. هيشوف تقدّمك ودرجات الكويزات والتكليفات، وممكن يشتريلك باقات.',
   'Accept': 'موافق', 'Decline': 'رفض',
 

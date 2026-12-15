@@ -27,7 +27,7 @@ const meta = (metadata?: string): { role?: string; cohost?: boolean; avatar?: st
 /** The instructor or an admin. */
 const isTrueHost = (metadata?: string) => { const r = meta(metadata).role; return r === 'INSTRUCTOR' || r === 'ADMIN'; };
 /** Has host controls in the class: a true host or a promoted co-host. */
-const isHostRole = (metadata?: string) => isTrueHost(metadata) || !!meta(metadata).cohost;
+export const isHostRole = (metadata?: string) => isTrueHost(metadata) || !!meta(metadata).cohost;
 type Material = { id: string; name: string; mimeType: string };
 
 /**
@@ -260,7 +260,7 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
   );
 
   return (
-    <div ref={root} className="relative flex min-h-0 flex-1 flex-col bg-night text-white">
+    <div ref={root} data-record-stage className="relative flex min-h-0 flex-1 flex-col bg-night text-white">
       {recorder && <RecorderAudio paused={rec.paused} students={rec.students} />}
       {recorder && rec.paused && (
         <div className="absolute inset-0 z-50 grid place-items-center bg-[#111214]">

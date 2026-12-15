@@ -4,6 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { use, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, uploadFile } from '@/lib/api';
+import { PendingRecording } from '@/components/pending-recording';
 import { fmtSize } from '@/lib/format';
 import { Badge, Button, Card, Empty, Field, Input, PageTitle, Select, Textarea, cx } from '@/components/ui';
 import { YouTubePlayer } from '@/components/youtube-player';
@@ -160,6 +161,7 @@ function VideoTab({ s, onSaved, canDelete }: TabProps & { canDelete: boolean }) 
   const id = url.trim() ? /^[A-Za-z0-9_-]{11}$/.test(url.trim()) ? url.trim() : /(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/|\/live\/)([A-Za-z0-9_-]{11})/.exec(url)?.[1] : null;
   return (
     <div className="flex max-w-2xl flex-col gap-5">
+      <PendingRecording sessionId={s.id} onSaved={onSaved} />
       {canDelete && s.hasRecording && <DownloadVideo id={s.id} />}
       {canDelete && s.hasRecording && (
         <Card className="flex flex-wrap items-center justify-between gap-3">

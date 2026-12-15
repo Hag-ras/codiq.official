@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { Request } from 'express';
 import { avatarSrc } from '../common/avatar';
 import { AccessToken, EgressClient, EgressStatus, EncodedFileOutput, EncodingOptions, RoomServiceClient, S3Upload, TrackSource, WebhookReceiver } from 'livekit-server-sdk';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { Role } from '@prisma/client';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { AccessService, activeEnrollment, PrismaService, StorageService } from '../common/infra.module';
@@ -19,6 +19,10 @@ class HeartbeatDto {
 }
 
 const MODERATIONS = ['mute', 'camera-off', 'stop-share', 'remove', 'cohost', 'uncohost', 'mute-all'] as const;
+class AttachRecordingDto {
+  @IsString() @MaxLength(300) key!: string;
+}
+
 class ModerateDto {
   @IsIn(MODERATIONS) action!: (typeof MODERATIONS)[number];
   /** The person's user id (their LiveKit identity). Not needed for mute-all. */
@@ -278,6 +282,21 @@ class LiveController {
     const report: string[] = [];
     const attached = await this.attachRecording(sessionId, report);
     return { attached, found: report };
+  }
+
+  /** A recording made in the host's own browser: the file is already in storage, this makes it the class's recording. */
+  @Post(':sessionId/recording/attach') @HttpCode(200)
+  async attachRecording2(@CurrentUser() u: AuthUser, @Param('sessionId') sessionId: string, @Body() dto: AttachRecordingDto) {
+    await this.access.assertSessionAccess(u, sessionId);
+    if (u.role !== Role.INSTRUCTOR && u.role !== Role.ADMIN) {
+      const me = await this.prisma.liveAttendance.findUnique({ where: { sessionId_userId: { sessionId, userId: u.id } }, select: { cohost: true } });
+      if (!me?.cohost) throw new ForbiddenException('Only the host and co-hosts can save a recording');
+    }
+    // Only a file this person uploaded for recordings, and only once it is really there
+    if (!dto.key.startsWith(`recording/${u.id}/`) || dto.key.includes('..')) throw new BadRequestException('Invalid recording file');
+    if (!(await this.storage.head(dto.key))) throw new BadRequestException('The recording file has not arrived yet');
+    await this.prisma.session.update({ where: { id: sessionId }, data: { videoKey: dto.key } });
+    return { ok: true };
   }
 
   /** Records the room to S3. When egress finishes, the webhook below attaches the file as the session recording. */

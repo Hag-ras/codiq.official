@@ -1,13 +1,15 @@
 'use client';
-import { use, useEffect, useState } from 'react';
+import { use, useEffect, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Cam, Classroom, Mic } from '@/components/live/classroom';
-import { TOPIC, encode } from '@/components/live/types';
-import { ChatIcon, DisconnectButton, LeaveIcon, LiveKitRoom, RoomAudioRenderer, useDataChannel, useLocalParticipant, useParticipantInfo, useParticipants } from '@livekit/components-react';
+import { Cam, Classroom, Mic, isHostRole } from '@/components/live/classroom';
+import { ChatIcon, DisconnectButton, LeaveIcon, LiveKitRoom, RoomAudioRenderer, isTrackReference, useLocalParticipant, useParticipantInfo, useParticipants, useTracks } from '@livekit/components-react';
 import '@livekit/components-styles';
+import { Track } from 'livekit-client';
 import { api } from '@/lib/api';
+import { classRecorder } from '@/lib/class-recorder';
+import { PendingRecording } from '@/components/pending-recording';
 import { Logo } from '@/components/ui';
 import type { SessionDetail } from '@/lib/types';
 import { useT } from '@/components/i18n-provider';
@@ -21,6 +23,10 @@ export default function LivePage({ params }: { params: Promise<{ sessionId: stri
   // ?monitor=1 lets admins and assistants watch without being seen or heard.
   const [monitor, setMonitor] = useState<boolean | null>(null);
   useEffect(() => { setMonitor(new URLSearchParams(window.location.search).get('monitor') === '1'); }, []);
+  // When the class ends or the host leaves, a recording in progress is saved before the page moves on
+  const [saving, setSaving] = useState(false);
+  const rec = useSyncExternalStore(classRecorder.subscribe, classRecorder.getSnapshot, classRecorder.getSnapshot);
+  const leave = () => router.push(`/dashboard/sessions/${sessionId}`);
   const { data: conn, error } = useQuery({
     queryKey: ['live-token', sessionId, monitor],
     queryFn: () => api<{ token: string; url: string; isHost: boolean; monitor: boolean }>(`/live/${sessionId}/token${monitor ? '?monitor=1' : ''}`),
@@ -39,14 +45,23 @@ export default function LivePage({ params }: { params: Promise<{ sessionId: stri
     <div className="flex h-dvh flex-col bg-[#111214] text-day" data-lk-theme="default">
       {conn ? (
         <LiveKitRoom serverUrl={conn.url} token={conn.token} connect video={conn.isHost} audio={conn.isHost}
-          onDisconnected={() => router.push(`/dashboard/sessions/${sessionId}`)} className="flex min-h-0 flex-1 flex-col">
+          onDisconnected={async () => { if (!classRecorder.busy) return leave(); setSaving(true); if (classRecorder.active) await classRecorder.finish(); if (!classRecorder.getSnapshot().error) leave(); else setSaving(false); }} className="flex min-h-0 flex-1 flex-col">
           <TopBar title={session?.title ?? t('Live class')} sessionId={sessionId} isHost={conn.isHost} monitor={conn.monitor} />
+          {conn.isHost && <div className="px-4 pt-2"><PendingRecording sessionId={sessionId} onSaved={() => qc.invalidateQueries({ queryKey: ['session', sessionId] })} /></div>}
           <Classroom sessionId={sessionId} isHost={conn.isHost} monitor={conn.monitor} materials={session?.materials ?? []} onMaterialAdded={() => qc.invalidateQueries({ queryKey: ['session', sessionId] })} />
           <Dock isHost={conn.isHost} monitor={conn.monitor} />
           <RoomAudioRenderer />
         </LiveKitRoom>
       ) : (
         <div className="grid flex-1 place-items-center text-[#b4b2ac]">{t('Connecting to the classroom…')}</div>
+      )}
+      {saving && (
+        <div role="alert" className="fixed inset-0 z-50 grid place-items-center bg-[#111214]/95 p-6 text-center">
+          <div className="max-w-md">
+            <p className="text-lg font-semibold">{t('Saving the recording…')}</p>
+            <p className="mt-2 text-[#b4b2ac]">{t('Please keep this page open until it finishes. Long classes can take a few minutes.')}</p>
+          </div>
+        </div>
       )}
     </div>
   );
@@ -60,36 +75,34 @@ function TopBar({ title, sessionId, isHost, monitor }: { title: string; sessionI
   const setMic = async (on: boolean) => { try { await localParticipant.setMicrophoneEnabled(on); setNote(''); return true; } catch { setNote(t('Allow the microphone in your browser (the lock icon next to the address), then try again.')); return false; } };
   const participants = useParticipants();
   const [hand, setHand] = useState(false);
-  const [recording, setRecording] = useState<'idle' | 'starting' | 'on'>('idle');
   const info = useParticipantInfo({ participant: localParticipant });
   const cohost = (() => { try { return !!JSON.parse(info.metadata ?? '{}').cohost; } catch { return false; } })();
-  // The recording page follows these two choices (see the 'rec' message in the classroom)
-  const [paused, setPaused] = useState(false);
-  const [students, setStudents] = useState(true);
-  const { send: sendData } = useDataChannel(TOPIC);
-  const tell = (p: boolean, st: boolean) => { void sendData(encode({ t: 'rec', paused: p, students: st }), { reliable: true, topic: TOPIC }).catch(() => null); };
+  // The class is recorded in this browser (see lib/class-recorder.ts); these are its state and the two choices in the menu
+  const rec = useSyncExternalStore(classRecorder.subscribe, classRecorder.getSnapshot, classRecorder.getSnapshot);
+  const recording = rec.state === 'starting' ? 'starting' : rec.state === 'idle' || rec.state === 'saving' ? 'idle' : 'on';
+  const paused = rec.state === 'paused';
+  const students = rec.students;
+  const voices = useTracks([Track.Source.Microphone, Track.Source.ScreenShareAudio]);
   useEffect(() => {
-    if (!(isHost || cohost)) return;
-    // The recording page joins a few seconds after it starts: tell it again
-    const again = () => tell(paused, students);
-    window.addEventListener('codiq:rebroadcast', again);
-    return () => window.removeEventListener('codiq:rebroadcast', again);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isHost, cohost, paused, students]);
+    classRecorder.setSources(voices.flatMap((v) => {
+      const track = isTrackReference(v) ? v.publication.track?.mediaStreamTrack : undefined;
+      return track ? [{ id: `${v.participant.identity}-${v.source}`, track, host: isHostRole(v.participant.metadata) }] : [];
+    }));
+  }, [voices]);
+  useEffect(() => {
+    // Closing the tab mid-class would cut the recording: ask first
+    const warn = (e: BeforeUnloadEvent) => { if (classRecorder.busy) { e.preventDefault(); e.returnValue = ''; } };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, []);
   const [menu, setMenu] = useState(false);
-  const [recError, setRecError] = useState('');
+  const recError = rec.error;
   const startRecording = async () => {
     if (!isMicrophoneEnabled) {
       if (!confirm(t('Your microphone is off, so the recording would have no sound. Turn it on and start recording?'))) return;
       if (!(await setMic(true))) return;
     }
-    setRecording('starting');
-    setRecError('');
-    try {
-      await api(`/live/${sessionId}/recording/start`, { method: 'POST' }); setRecording('on');
-      // The recording page joins a few seconds later: repeat the current state for it
-      for (const ms of [5000, 12000, 25000]) setTimeout(() => window.dispatchEvent(new Event('codiq:rebroadcast')), ms);
-    } catch (e) { setRecording('idle'); setRecError((e as Error).message); }
+    await classRecorder.start(sessionId, document.querySelector('[data-record-stage]'));
   };
   const hands = participants.filter((p) => p.attributes?.hand === 'up');
 
@@ -112,7 +125,7 @@ function TopBar({ title, sessionId, isHost, monitor }: { title: string; sessionI
           </span>
         )}
         {monitor && <span className="rounded-full bg-white/10 px-3 py-1 text-sm font-semibold">👁 {t('Monitoring quietly')}</span>}
-        {recError && <button onClick={() => setRecError('')} title={t('Dismiss')} className="max-w-[360px] rounded-[10px] bg-[#b3402a] px-3 py-1.5 text-start text-sm font-semibold text-white">{recError}</button>}
+        {recError && <button onClick={() => classRecorder.dismissError()} title={t('Dismiss')} className="max-w-[360px] rounded-[10px] bg-[#b3402a] px-3 py-1.5 text-start text-sm font-semibold text-white">{recError}</button>}
         {note && <span role="alert" className="max-w-xs text-xs text-[#f08a7a]">{note}</span>}
         {(isHost || cohost) && recording === 'on' && !participants.some((p) => p.isMicrophoneEnabled) && (
           <button onClick={() => void setMic(true)} className="min-h-10 animate-pulse rounded-[10px] bg-[#b3402a] px-4 text-sm font-bold text-white">{t('No sound is being recorded. Turn mic on')}</button>
@@ -129,15 +142,15 @@ function TopBar({ title, sessionId, isHost, monitor }: { title: string; sessionI
                 <div role="menu" className="absolute end-0 top-12 z-40 w-64 rounded-xl bg-[#1d1f23] p-2 shadow-xl ring-1 ring-white/15">
                   {recording === 'idle' && <button role="menuitem" className="block w-full rounded-lg px-3 py-2 text-start text-sm font-semibold hover:bg-white/10" onClick={() => { setMenu(false); void startRecording(); }}>{t('Start recording')}</button>}
                   {recording === 'on' && (
-                    <button role="menuitem" className="block w-full rounded-lg px-3 py-2 text-start text-sm font-semibold hover:bg-white/10" onClick={() => { tell(!paused, students); setPaused(!paused); setMenu(false); }}>
+                    <button role="menuitem" className="block w-full rounded-lg px-3 py-2 text-start text-sm font-semibold hover:bg-white/10" onClick={() => { if (paused) classRecorder.resume(); else classRecorder.pause(); setMenu(false); }}>
                       {paused ? `▶ ${t('Resume recording')}` : `⏸ ${t('Pause recording')}`}
                     </button>
                   )}
                   <label className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-white/10">
-                    <input type="checkbox" checked={students} onChange={() => { tell(paused, !students); setStudents(!students); }} className="size-4 accent-[#4f86d6]" />
+                    <input type="checkbox" checked={students} onChange={() => classRecorder.setStudents(!students)} className="size-4 accent-[#4f86d6]" />
                     {t("Include the students' voices")}
                   </label>
-                  <p className="px-3 pb-1 text-xs text-white/50">{t('Pausing shows a pause screen and records no sound. The time still runs.')}</p>
+                  <p className="px-3 pb-1 text-xs text-white/50">{t('Pausing leaves that part out of the recording. Your browser will ask once to share this tab: choose Allow.')}</p>
                 </div>
               )}
             </div>
