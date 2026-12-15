@@ -115,6 +115,7 @@ model User {
   submissions            Submission[]
   quizAttempts           QuizAttempt[]
   progress               SessionProgress[]
+  ratings                SessionRating[]
   liveAttendance         LiveAttendance[]
   taught                 Session[]           @relation("Instructor")
   supportThreads         SupportThread[]
@@ -169,6 +170,7 @@ model Session {
   quiz       Quiz?
   progress   SessionProgress[]
   attendance LiveAttendance[]
+  ratings    SessionRating[]
 
   @@unique([packageId, order])
 }
@@ -600,4 +602,34 @@ model ExamViolation {
   count     Int
 
   @@index([attemptId, at])
+}
+
+/// A student's one-to-five-star rating of a class, with an optional comment. One per student per session.
+model SessionRating {
+  id        String   @id @default(cuid())
+  sessionId String
+  session   Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stars     Int
+  comment   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@unique([sessionId, userId])
+  @@index([createdAt])
+}
+
+/// First-party, cookie-free site traffic. `visitId` is random per browser tab session; no IP, no user id, no cookies.
+model SiteEvent {
+  id        String   @id @default(cuid())
+  visitId   String
+  /// view | signup
+  type      String
+  path      String
+  referrer  String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([visitId])
 }

@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { egp, fmtDate } from '@/lib/format';
@@ -9,7 +10,7 @@ import { BarChart, Delta, HBars } from '@/components/charts';
 import { TRACK_LABEL } from '@/lib/types';
 import type { CourseAnalytics, PayStatus, RevenueAnalytics, StudentAnalytics, StudentPaymentDetail, StudentPayments } from '@/lib/types';
 
-const TABS = [['revenue', 'Revenue'], ['students', 'Students'], ['courses', 'Courses'], ['payers', 'Student payments']] as const;
+const TABS = [['revenue', 'Revenue'], ['students', 'Students'], ['courses', 'Courses'], ['payers', 'Student payments'], ['traffic', 'Website traffic'], ['feedback', 'Class feedback']] as const;
 type Tab = (typeof TABS)[number][0];
 const RANGES = [['30d', 'Last 30 days'], ['90d', 'Last 90 days'], ['12m', 'Last 12 months']] as const;
 const METHOD: Record<string, string> = { CARD: 'Card', WALLET: 'Wallet', INSTALLMENTS: 'Installments', FAWRY: 'Fawry', INSTAPAY: 'InstaPay' };
@@ -19,6 +20,62 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: React
   return <Card><div className="text-[13px] font-semibold text-muted">{label}</div><div className="mt-1 font-mono text-[26px] font-bold tracking-[-0.03em]">{value}</div>{sub && <div className="mt-0.5">{sub}</div>}</Card>;
 }
 const Loading = () => <div className="h-56 animate-pulse rounded-(--radius-card) bg-black/5" />;
+
+const pctText = (n: number | null) => (n === null ? '-' : `${n}%`);
+
+/** Quantitative: how much the public site is used. */
+function Traffic({ range }: { range: string }) {
+  const { data, isLoading } = useQuery({ queryKey: ['an-traffic', range], queryFn: () => api<{ pageViews: number; visits: number; pagesPerVisit: number | null; bounceRate: number | null; signups: number; conversionRate: number | null; topPages: { label: string; value: number }[]; topReferrers: { label: string; value: number }[]; series: { label: string; value: number }[] }>(`/admin/analytics/traffic?range=${range}`) });
+  if (isLoading || !data) return <Loading />;
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+        <Stat label="Page views (PV)" value={data.pageViews.toLocaleString('en-US')} />
+        <Stat label="Visits" value={data.visits.toLocaleString('en-US')} sub={<span className="text-sm text-muted">{data.pagesPerVisit ?? '-'} pages per visit</span>} />
+        <Stat label="Bounce rate" value={pctText(data.bounceRate)} sub={<span className="text-sm text-muted">left after one page</span>} />
+        <Stat label="Sign-ups" value={String(data.signups)} />
+        <Stat label="Conversion (CVR)" value={pctText(data.conversionRate)} sub={<span className="text-sm text-muted">visits that signed up</span>} />
+      </div>
+      <Card>
+        <h2 className="mb-4 text-[15px] font-semibold">Page views per day</h2>
+        <BarChart data={data.series} format={(n) => `${n} views`} />
+      </Card>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card><h2 className="mb-4 text-[15px] font-semibold">Top pages</h2>{data.topPages.length ? <HBars rows={data.topPages} format={(n) => String(n)} /> : <Empty>No visits recorded yet.</Empty>}</Card>
+        <Card><h2 className="mb-4 text-[15px] font-semibold">Where visitors come from</h2>{data.topReferrers.length ? <HBars rows={data.topReferrers} format={(n) => String(n)} /> : <Empty>No outside referrers yet.</Empty>}</Card>
+      </div>
+      <p className="text-sm text-muted">Counted without cookies, IP addresses or accounts. Visitors who send Do Not Track are not counted. Only public pages are included.</p>
+    </div>
+  );
+}
+
+/** Qualitative: what students say about each class. */
+function Feedback({ range }: { range: string }) {
+  const { data, isLoading } = useQuery({ queryKey: ['an-ratings', range], queryFn: () => api<{ count: number; average: number | null; distribution: { stars: number; count: number }[]; sessions: { id: string; title: string; course: string; count: number; average: number }[]; comments: { stars: number; comment: string; at: string; session: string; student: string }[] }>(`/admin/analytics/ratings?range=${range}`) });
+  if (isLoading || !data) return <Loading />;
+  if (!data.count) return <Empty>No class ratings yet. Students are asked to rate a class once its recording is available.</Empty>;
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+        <Stat label="Average rating" value={`${data.average} / 5`} />
+        <Stat label="Ratings" value={String(data.count)} />
+        <Stat label="Comments" value={String(data.comments.length)} />
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card><h2 className="mb-4 text-[15px] font-semibold">Stars given</h2><HBars rows={data.distribution.map((d) => ({ label: `${d.stars} ★`, value: d.count }))} format={(n) => String(n)} /></Card>
+        <Card>
+          <h2 className="mb-1 text-[15px] font-semibold">Lowest-rated classes</h2>
+          <p className="mb-3 text-sm text-muted">Start here: these are the classes students found hardest.</p>
+          <ul className="flex flex-col gap-2 text-[15px]">{data.sessions.slice(0, 6).map((s) => <li key={s.id} className="flex items-center justify-between gap-3"><Link href={`/dashboard/sessions/${s.id}`} className="min-w-0 truncate hover:underline" title={`${s.title} · ${s.course}`}>{s.title}</Link><span className="shrink-0 font-mono text-sm">{s.average} ★ <span className="text-muted">({s.count})</span></span></li>)}</ul>
+        </Card>
+      </div>
+      <Card>
+        <h2 className="mb-4 text-[15px] font-semibold">What students wrote</h2>
+        {data.comments.length ? <ul className="flex flex-col divide-y divide-line">{data.comments.map((c, i) => <li key={i} className="py-3 first:pt-0 last:pb-0"><div className="flex flex-wrap items-center gap-2 text-sm text-muted"><span className="text-[#f5b301]">{'★'.repeat(c.stars)}</span><span className="font-semibold text-ink">{c.student}</span><span>·</span><span className="truncate">{c.session}</span><span>·</span><span>{fmtDate(c.at)}</span></div><p className="mt-1 text-[15px] whitespace-pre-line">{c.comment}</p></li>)}</ul> : <Empty>Nobody has written a comment yet.</Empty>}
+      </Card>
+    </div>
+  );
+}
 
 function Revenue({ range }: { range: string }) {
   const { data, isLoading } = useQuery({ queryKey: ['an-revenue', range], queryFn: () => api<RevenueAnalytics>(`/admin/analytics/revenue?range=${range}`) });
@@ -199,7 +256,7 @@ export default function AnalyticsPage() {
   return (
     <>
       <PageTitle title="Analytics" sub="Revenue, students, courses and what each student has paid."
-        action={(tab === 'revenue' || tab === 'students') && <Select value={range} onChange={(e) => setRange(e.target.value)} className="max-w-[190px]" aria-label="Time range">{RANGES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>} />
+        action={(tab === 'revenue' || tab === 'students' || tab === 'traffic' || tab === 'feedback') && <Select value={range} onChange={(e) => setRange(e.target.value)} className="max-w-[190px]" aria-label="Time range">{RANGES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>} />
       <div role="tablist" aria-label="Analytics sections" className="mb-5 flex gap-1 overflow-x-auto border-b border-line">
         {TABS.map(([id, label]) => (
           <button key={id} role="tab" aria-selected={tab === id} onClick={() => choose(id)}
@@ -210,6 +267,8 @@ export default function AnalyticsPage() {
       {tab === 'students' && <Students range={range} />}
       {tab === 'courses' && <Courses />}
       {tab === 'payers' && <Payers />}
+      {tab === 'traffic' && <Traffic range={range} />}
+      {tab === 'feedback' && <Feedback range={range} />}
     </>
   );
 }

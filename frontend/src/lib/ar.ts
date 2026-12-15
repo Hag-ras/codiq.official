@@ -1,5 +1,10 @@
 /** Arabic (Egyptian-friendly Modern Standard) translations. The key is the English text used in the code. */
 export const ar: Record<string, string> = {
+  // Class rating
+  'How was this class?': 'إيه رأيك في الحصة دي؟', 'Your rating for this class': 'تقييمك للحصة دي', 'Rating': 'التقييم',
+  'Not helpful': 'مش مفيدة', 'Could be better': 'ممكن تبقى أحسن', 'Okay': 'كويسة', 'Good': 'حلوة', 'Great': 'ممتازة',
+  'What worked, and what was confusing? (optional)': 'إيه اللي كان واضح وإيه اللي كان مش مفهوم؟ (اختياري)',
+  'Send rating': 'ابعت التقييم', 'Update rating': 'عدّل التقييم', 'Thank you!': 'شكرًا ليك!',
   // Header, footer, preferences
   'Our courses': 'كورساتنا', 'Main menu': 'القائمة الرئيسية',
   'Tracks': 'المسارات', 'Packages': 'الباقات', 'How it works': 'إزاي بنشتغل', 'Dashboard': 'لوحة التحكم',

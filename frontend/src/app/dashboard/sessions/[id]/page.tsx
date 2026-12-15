@@ -9,6 +9,7 @@ import type { SessionDetail } from '@/lib/types';
 import { YouTubePlayer } from '@/components/youtube-player';
 import { VideoPlayer, type Quality } from '@/components/video-player';
 import { useT } from '@/components/i18n-provider';
+import { ClassRating } from '@/components/class-rating';
 
 type Tab = 'video' | 'materials' | 'assignment' | 'quiz';
 
@@ -60,6 +61,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
       </div>
 
       {tab === 'video' && <VideoTab s={s} ready={!!me} watermark={watermark} isStudent={isStudent} canMonitor={me?.role === 'ADMIN'} />}
+      {tab === 'video' && isStudent && s.hasRecording && !s.isLiveNow && <ClassRating sessionId={s.id} />}
       {tab === 'materials' && (s.materials.length ? (
         <ul className="overflow-hidden rounded-(--radius-card) border border-line bg-white">
           {s.materials.map((m) => (

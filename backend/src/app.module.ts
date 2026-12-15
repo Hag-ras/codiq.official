@@ -9,6 +9,7 @@ import { UsersModule } from './users/users.module';
 import { PackagesModule } from './packages/packages.module';
 import { SessionsModule } from './sessions/sessions.module';
 import { LearningModule } from './learning/learning.module';
+import { InsightsModule } from './insights/insights.module';
 import { PaymentsModule } from './payments/payments.module';
 import { LiveModule } from './live/live.module';
 import { ParentsModule } from './parents/parents.module';
@@ -34,6 +35,7 @@ import { AdminAreaGuard } from './common/admin-area.guard';
     PackagesModule,
     SessionsModule,
     LearningModule,
+    InsightsModule,
     PaymentsModule,
     LiveModule,
     ParentsModule,

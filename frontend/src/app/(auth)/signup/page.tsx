@@ -10,6 +10,7 @@ import { Button, Field, Input } from '@/components/ui';
 import { PasswordInput } from '@/components/password-input';
 import { GoogleButton, OrDivider } from '@/components/google-button';
 import { safeNext } from '@/lib/safe-next';
+import { trackSignup } from '@/components/site-tracker';
 import { useLang, useT } from '@/components/i18n-provider';
 
 // Student/parent, track and mobile are asked on the next step (/complete-profile), for email and Google sign-ups alike
@@ -42,6 +43,7 @@ function SignupForm() {
     setError('');
     try {
       await api('/auth/register', { method: 'POST', json: { ...v, language: lang } });
+      trackSignup();
       router.replace(next);
       router.refresh();
     } catch (e) {
