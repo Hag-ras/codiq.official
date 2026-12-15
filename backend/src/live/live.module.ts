@@ -295,8 +295,18 @@ class LiveController {
     // Only a file this person uploaded for recordings, and only once it is really there
     if (!dto.key.startsWith(`recording/${u.id}/`) || dto.key.includes('..')) throw new BadRequestException('Invalid recording file');
     if (!(await this.storage.head(dto.key))) throw new BadRequestException('The recording file has not arrived yet');
-    await this.prisma.session.update({ where: { id: sessionId }, data: { videoKey: dto.key } });
-    return { ok: true };
+    // Each recording is a part of the class ("Part 1", "Part 2"…). An older single recording becomes Part 1.
+    const label = await this.prisma.$transaction(async (tx) => {
+      const s = await tx.session.findUniqueOrThrow({ where: { id: sessionId }, select: { videoKey: true } });
+      let parts = await tx.sessionRecording.count({ where: { sessionId } });
+      if (!parts && s.videoKey && s.videoKey !== dto.key) { await tx.sessionRecording.create({ data: { sessionId, key: s.videoKey, label: 'Part 1', position: 0 } }); parts = 1; }
+      if (await tx.sessionRecording.findFirst({ where: { sessionId, key: dto.key } })) return null; // a retry of the same upload
+      const name = `Part ${parts + 1}`;
+      await tx.sessionRecording.create({ data: { sessionId, key: dto.key, label: name, position: parts } });
+      if (!parts) await tx.session.update({ where: { id: sessionId }, data: { videoKey: dto.key } });
+      return name;
+    });
+    return { ok: true, label };
   }
 
   /** Records the room to S3. When egress finishes, the webhook below attaches the file as the session recording. */

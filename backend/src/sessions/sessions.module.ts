@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Injectable, Module, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsEnum, IsInt, IsOptional, IsString, Max, Min, MinLength, ValidateNested,
+  ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsEnum, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength, ValidateNested,
 } from 'class-validator';
 import { Prisma, Role, SessionType } from '@prisma/client';
 import { CacheService } from '../common/cache.service';
@@ -24,6 +24,10 @@ export function parseYoutubeId(input: string): string | null {
   } catch {
     return null;
   }
+}
+
+class RenamePartDto {
+  @IsString() @MinLength(1) @MaxLength(60) label!: string;
 }
 
 class MaterialDto {
@@ -285,12 +289,35 @@ export class SessionsService {
     await this.prisma.quiz.deleteMany({ where: { sessionId: id } });
   }
 
-  async recordingUrl(user: AuthUser, id: string) {
+  async recordingUrl(user: AuthUser, id: string, partId?: string) {
     await this.access.assertSessionAccess(user, id);
-    const s = await this.prisma.session.findUniqueOrThrow({ where: { id }, select: { videoKey: true, youtubeId: true } });
+    const s = await this.prisma.session.findUniqueOrThrow({ where: { id }, select: { videoKey: true, youtubeId: true, recordings: { orderBy: { position: 'asc' }, select: { id: true, label: true, key: true } } } });
     if (s.youtubeId) return { youtubeId: s.youtubeId };
+    // A class recorded in parts: the player gets the list and plays the one asked for (the first by default)
+    if (s.recordings.length) {
+      const part = s.recordings.find((r) => r.id === partId) ?? s.recordings[0];
+      return { url: await this.storage.videoUrl(part.key), qualities: await this.qualities(part.key), parts: s.recordings.map((r) => ({ id: r.id, label: r.label })), partId: part.id };
+    }
     if (!s.videoKey) throw new NotFoundException('No recording yet');
     return { url: await this.storage.videoUrl(s.videoKey), qualities: await this.qualities(s.videoKey) };
+  }
+
+  /** Renames a part of a class recording. */
+  async renamePart(user: AuthUser, id: string, partId: string, label: string) {
+    await this.access.assertSessionAccess(user, id);
+    const r = await this.prisma.sessionRecording.updateMany({ where: { id: partId, sessionId: id }, data: { label: label.trim() } });
+    if (!r.count) throw new NotFoundException('Part not found');
+  }
+
+  /** Removes one part: its file goes, and the session's first-part pointer moves on if it was that one. */
+  async deletePart(user: AuthUser, id: string, partId: string) {
+    await this.access.assertSessionAccess(user, id);
+    const part = await this.prisma.sessionRecording.findFirst({ where: { id: partId, sessionId: id } });
+    if (!part) throw new NotFoundException('Part not found');
+    await this.storage.remove(part.key);
+    await this.prisma.sessionRecording.delete({ where: { id: partId } });
+    const first = await this.prisma.sessionRecording.findFirst({ where: { sessionId: id }, orderBy: { position: 'asc' }, select: { key: true } });
+    await this.prisma.session.update({ where: { id }, data: { videoKey: first?.key ?? null } });
   }
 
   /** The video files of a session as save-to-disk links, one per size. Only the admin route calls this. */
@@ -298,6 +325,11 @@ export class SessionsService {
     const s = await this.prisma.session.findUnique({ where: { id }, select: { videoKey: true, title: true } });
     if (!s) throw new NotFoundException('Session not found');
     if (!s.videoKey) return { files: [] };
+    const parts = await this.prisma.sessionRecording.findMany({ where: { sessionId: id }, orderBy: { position: 'asc' } });
+    if (parts.length) {
+      const base = s.title.replace(/[^A-Za-z0-9 _-]+/g, '').trim().replace(/\s+/g, '-') || `session-${id}`;
+      return { files: await Promise.all(parts.map(async (p) => ({ label: p.label, url: await this.storage.downloadUrl(p.key, `${base}-${p.label.replace(/[^A-Za-z0-9 _-]+/g, '').trim().replace(/\s+/g, '-') || 'part'}${/\.[A-Za-z0-9]{2,5}$/.exec(p.key)?.[0] ?? '.mp4'}`) }))) };
+    }
     const m = /^(recording\/.+?)(?:\.\d{3,4}p)?\.mp4$/.exec(s.videoKey);
     const sizes: [string, string][] = m ? [['720p', `${m[1]}.mp4`], ['480p', `${m[1]}.480p.mp4`], ['360p', `${m[1]}.360p.mp4`]] : [];
     const found = (await Promise.all(sizes.map(async (f) => ((await this.storage.head(f[1])) ? f : null)))).filter((f) => !!f);
@@ -327,6 +359,7 @@ export class SessionsService {
     const others = await this.prisma.session.findMany({ where: { id: { not: id }, videoKey: { not: null } }, select: { videoKey: true } });
     const keep = new Set(others.map((o) => base(o.videoKey!)));
     const keys = new Set(await this.storage.list(`recording/${id}/`));
+    for (const p of await this.prisma.sessionRecording.findMany({ where: { sessionId: id }, select: { key: true } })) keys.add(p.key);
     if (videoKey?.startsWith('recording/')) {
       keys.add(videoKey);
       if (videoKey.endsWith('.mp4')) for (const h of [1080, 720, 480, 360]) { keys.add(`${base(videoKey)}.mp4`); keys.add(`${base(videoKey)}.${h}p.mp4`); }
@@ -344,6 +377,7 @@ export class SessionsService {
   async deleteRecording(id: string) {
     const s = await this.find(id);
     await this.deleteVideoFiles(id, s.videoKey); // first: if storage refuses, the session still points at its video
+    await this.prisma.sessionRecording.deleteMany({ where: { sessionId: id } });
     await this.prisma.session.update({ where: { id }, data: { videoKey: null, youtubeId: null } });
     await this.prisma.sessionProgress.updateMany({ where: { sessionId: id }, data: { positionSeconds: 0 } });
   }
@@ -365,7 +399,9 @@ export class SessionsService {
   /** Deletes the session with everything in it, including its videos. */
   async removeSession(id: string) {
     const s = await this.find(id);
+    const parts = await this.prisma.sessionRecording.findMany({ where: { sessionId: id }, select: { key: true } }); // the rows go with the session, their files must go too
     await this.prisma.session.delete({ where: { id } });
+    await Promise.all(parts.map((p) => this.storage.remove(p.key).catch(() => null)));
     await this.deleteVideoFiles(id, s.videoKey).catch(() => null); // the session is gone either way
   }
 
@@ -403,7 +439,15 @@ class SessionsController {
 
   @Get(':id') detail(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.sessions.detail(u, id); }
 
-  @Get(':id/recording') recording(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.sessions.recordingUrl(u, id); }
+  @Get(':id/recording') recording(@CurrentUser() u: AuthUser, @Param('id') id: string, @Query('part') part?: string) { return this.sessions.recordingUrl(u, id, part); }
+
+  @Roles(Role.ADMIN, Role.INSTRUCTOR)
+  @Patch(':id/recording/parts/:partId') @HttpCode(204)
+  renamePart(@CurrentUser() u: AuthUser, @Param('id') id: string, @Param('partId') partId: string, @Body() dto: RenamePartDto) { return this.sessions.renamePart(u, id, partId, dto.label); }
+
+  @Roles(Role.ADMIN, Role.INSTRUCTOR)
+  @Delete(':id/recording/parts/:partId') @HttpCode(204)
+  removePart(@CurrentUser() u: AuthUser, @Param('id') id: string, @Param('partId') partId: string) { return this.sessions.deletePart(u, id, partId); }
 
   @Roles(Role.STUDENT)
   @Post(':id/progress') @HttpCode(200)

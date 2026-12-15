@@ -162,6 +162,7 @@ function VideoTab({ s, onSaved, canDelete }: TabProps & { canDelete: boolean }) 
   return (
     <div className="flex max-w-2xl flex-col gap-5">
       <PendingRecording sessionId={s.id} onSaved={onSaved} />
+      {s.hasRecording && <PartsCard s={s} onSaved={onSaved} />}
       {canDelete && s.hasRecording && <DownloadVideo id={s.id} />}
       {canDelete && s.hasRecording && (
         <Card className="flex flex-wrap items-center justify-between gap-3">
@@ -329,5 +330,27 @@ function QuizTab({ s, onSaved }: TabProps) {
       </div>
       <p className="text-sm text-muted">Saving replaces the questions. Past attempts are kept, but their answers match the old question order.</p>
     </div>
+  );
+}
+
+/** The parts a class was recorded in: rename ("Part 1" → "Lecture"), or remove one. Hidden while the class has a single recording. */
+function PartsCard({ s, onSaved }: { s: SessionDetail; onSaved: () => void }) {
+  const { data } = useQuery({ queryKey: ['recording-parts', s.id], queryFn: () => api<{ parts?: { id: string; label: string }[] }>(`/sessions/${s.id}/recording`), staleTime: 0 });
+  const { error, ok, busy, run } = useSave(onSaved);
+  const [names, setNames] = useState<Record<string, string>>({});
+  if (!data?.parts?.length) return null;
+  return (
+    <Card className="flex flex-col gap-3">
+      <h2 className="font-semibold">Parts of this class</h2>
+      {data.parts.map((p) => (
+        <div key={p.id} className="flex flex-wrap items-center gap-2">
+          <Input className="min-w-0 flex-1" maxLength={60} value={names[p.id] ?? p.label} onChange={(e) => setNames({ ...names, [p.id]: e.target.value })} />
+          <Button variant="secondary" disabled={busy || !(names[p.id] ?? p.label).trim() || (names[p.id] ?? p.label) === p.label}
+            onClick={() => run(() => api(`/sessions/${s.id}/recording/parts/${p.id}`, { method: 'PATCH', json: { label: (names[p.id] ?? p.label).trim() } }), 'Part renamed')}>Rename</Button>
+          <Button variant="danger" disabled={busy} onClick={() => { if (!confirm(`Delete "${p.label}"? Students will no longer be able to watch it.`)) return; void run(() => api(`/sessions/${s.id}/recording/parts/${p.id}`, { method: 'DELETE' }), 'Part deleted'); }}>Delete</Button>
+        </div>
+      ))}
+      <Notice error={error} ok={ok} />
+    </Card>
   );
 }

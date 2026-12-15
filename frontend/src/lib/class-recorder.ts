@@ -7,8 +7,9 @@ import { api, uploadFile } from '@/lib/api';
  * "Include the students' voices" choice still works. The video is saved in pieces on this computer while it
  * records (a crash loses almost nothing), then uploaded and attached to the session when the class ends.
  */
-export type RecState = 'idle' | 'starting' | 'on' | 'paused' | 'saving';
-export type RecSnapshot = { state: RecState; students: boolean; error: string; sessionId: string };
+export type RecState = 'idle' | 'starting' | 'on' | 'paused';
+/** uploading: parts still on their way to the server; saved: the label of the part that arrived last ("Part 2") */
+export type RecSnapshot = { state: RecState; students: boolean; error: string; sessionId: string; uploading: number; saved: string };
 type Src = { id: string; track: MediaStreamTrack; host: boolean };
 
 // ---- pieces kept on this computer until the upload has worked ----
@@ -20,43 +21,51 @@ const open = () => (dbp ??= new Promise<IDBDatabase>((res, rej) => {
   r.onerror = () => { dbp = null; rej(r.error); };
 }));
 const done = <T,>(r: IDBRequest<T>) => new Promise<T>((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-async function keep(sessionId: string, blob: Blob, mime: string) {
-  try { (await open()).transaction('chunks', 'readwrite').objectStore('chunks').add({ sessionId, blob, mime }); } catch { /* storage full or blocked: the recording still goes on in memory */ }
+async function keep(sessionId: string, take: string, blob: Blob, mime: string) {
+  try { (await open()).transaction('chunks', 'readwrite').objectStore('chunks').add({ sessionId, take, blob, mime }); } catch { /* storage full or blocked: the recording still goes on in memory */ }
 }
 async function stored(sessionId: string) {
-  try { return await done((await open()).transaction('chunks').objectStore('chunks').index('sessionId').getAll(sessionId)) as { blob: Blob; mime: string }[]; } catch { return []; }
+  try { return await done((await open()).transaction('chunks').objectStore('chunks').index('sessionId').getAll(sessionId)) as { take: string; blob: Blob; mime: string }[]; } catch { return []; }
 }
-async function forget(sessionId: string) {
+async function forget(sessionId: string, take?: string) {
   try {
     const store = (await open()).transaction('chunks', 'readwrite').objectStore('chunks');
-    for (const k of await done(store.index('sessionId').getAllKeys(sessionId))) store.delete(k);
+    await new Promise<void>((res, rej) => {
+      const req = store.index('sessionId').openCursor(sessionId);
+      req.onsuccess = () => { const c = req.result; if (!c) return res(); if (!take || c.value.take === take) c.delete(); c.continue(); };
+      req.onerror = () => rej(req.error);
+    });
   } catch { /* nothing to clean */ }
 }
-/** Size in bytes of an earlier recording of this class that never reached the server, or 0. */
+/** Size in bytes of earlier recordings of this class that never reached the server, or 0. */
 export async function pendingRecording(sessionId: string) {
   return (await stored(sessionId)).reduce((n, c) => n + c.blob.size, 0);
 }
-export const discardPending = forget;
+export const discardPending = (sessionId: string) => forget(sessionId);
 
 async function upload(sessionId: string, blob: Blob, mime: string) {
   const base = mime.split(';')[0] || 'video/webm';
   const file = new File([blob], `class-${sessionId.slice(0, 8)}.${base.includes('mp4') ? 'mp4' : 'webm'}`, { type: base });
   const r = await uploadFile(file, 'recording');
-  await api(`/live/${sessionId}/recording/attach`, { method: 'POST', json: { key: r.key } });
+  return (await api<{ label: string | null }>(`/live/${sessionId}/recording/attach`, { method: 'POST', json: { key: r.key } })).label;
 }
 
-/** Uploads what an earlier, interrupted recording left on this computer. */
+/** Uploads what earlier, interrupted recordings left on this computer, one part after the other. */
 export async function savePending(sessionId: string) {
   const rows = await stored(sessionId);
-  if (!rows.length) return;
-  await upload(sessionId, new Blob(rows.map((r) => r.blob), { type: rows[0].mime }), rows[0].mime);
-  await forget(sessionId);
+  for (const take of [...new Set(rows.map((r) => r.take))].sort()) {
+    const mine = rows.filter((r) => r.take === take);
+    await upload(sessionId, new Blob(mine.map((r) => r.blob), { type: mine[0].mime }), mine[0].mime);
+    await forget(sessionId, take);
+  }
 }
 
 const TYPES = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
 
 class ClassRecorder {
-  private snap: RecSnapshot = { state: 'idle', students: true, error: '', sessionId: '' };
+  private snap: RecSnapshot = { state: 'idle', students: true, error: '', sessionId: '', uploading: 0, saved: '' };
+  private take = '';
+  private queue: Promise<unknown> = Promise.resolve();
   private listeners = new Set<() => void>();
   private rec?: MediaRecorder;
   private display?: MediaStream;
@@ -71,7 +80,7 @@ class ClassRecorder {
   getSnapshot = () => this.snap;
   private set(p: Partial<RecSnapshot>) { this.snap = { ...this.snap, ...p }; this.listeners.forEach((l) => l()); }
   get active() { return this.snap.state === 'on' || this.snap.state === 'paused' || this.snap.state === 'starting'; }
-  get busy() { return this.active || this.snap.state === 'saving'; }
+  get busy() { return this.active || this.snap.uploading > 0; }
 
   /** Tells the recorder which voices exist right now (called whenever the class's audio tracks change). */
   setSources(list: Src[]) { this.list = list; this.sync(); }
@@ -100,7 +109,7 @@ class ClassRecorder {
     this.set({ state: 'starting', error: '', sessionId });
     try {
       if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getDisplayMedia) throw new Error('This browser cannot record the class. Use Chrome or Edge on a computer.');
-      await forget(sessionId);
+      this.take = String(Date.now());
       // "Share this tab": the host presses Allow once. Cropping to the classroom leaves the top bar and the dock out of the video.
       const display = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 20 }, audio: false, preferCurrentTab: true, selfBrowserSurface: 'include', surfaceSwitching: 'exclude' } as DisplayMediaStreamOptions);
       const video = display.getVideoTracks()[0];
@@ -115,11 +124,12 @@ class ClassRecorder {
       this.sync();
       this.mime = TYPES.find((t) => MediaRecorder.isTypeSupported(t)) ?? '';
       this.chunks = [];
+      const take = this.take;
       const rec = new MediaRecorder(new MediaStream([video, ...this.dest.stream.getAudioTracks()]), { ...(this.mime ? { mimeType: this.mime } : {}), videoBitsPerSecond: 1_500_000, audioBitsPerSecond: 96_000 });
       this.mime = rec.mimeType || this.mime;
-      rec.ondataavailable = (e) => { if (e.data.size) { this.chunks.push(e.data); void keep(sessionId, e.data, this.mime); } };
+      rec.ondataavailable = (e) => { if (e.data.size) { this.chunks.push(e.data); void keep(sessionId, take, e.data, this.mime); } };
       // "Stop sharing" in the browser's own bar ends the recording and saves it
-      video.onended = () => { if (this.active) void this.finish(); };
+      video.onended = () => { if (this.active) void this.stop(); };
       rec.start(5000);
       this.rec = rec;
       this.set({ state: 'on' });
@@ -142,32 +152,30 @@ class ClassRecorder {
     this.display = undefined; this.ctx = undefined; this.dest = undefined; this.rec = undefined;
   }
 
-  /** Stops, uploads and attaches the recording. Resolves true when it is safely on the server (or there was nothing to save). */
-  async finish(): Promise<boolean> {
+  /** Ends this part: it is queued for upload in the background and a new part can start right away. */
+  async stop() {
     const rec = this.rec;
-    if (!rec || !this.active) return !this.snap.error;
-    const sessionId = this.snap.sessionId;
-    this.set({ state: 'saving', error: '' });
+    if (!rec || !this.active) return;
+    const { sessionId } = this.snap;
+    const take = this.take, mime = this.mime;
     await new Promise<void>((res) => { rec.onstop = () => res(); if (rec.state !== 'inactive') rec.stop(); else res(); });
+    const chunks = this.chunks;
+    this.chunks = [];
     this.cleanup();
-    return this.send(sessionId);
+    this.set({ state: 'idle', uploading: this.snap.uploading + 1 });
+    this.queue = this.queue.then(async () => {
+      try {
+        const label = await upload(sessionId, new Blob(chunks, { type: mime }), mime);
+        await forget(sessionId, take);
+        this.set({ saved: label ?? this.snap.saved });
+      } catch (e) {
+        this.set({ error: `A part could not be uploaded (${(e as Error).message}). It is saved on this computer: open this class again and press Save recording.` });
+      } finally { this.set({ uploading: this.snap.uploading - 1 }); }
+    });
   }
 
-  /** Uploads the pieces recorded so far (also the "try again" after a failed upload). */
-  async send(sessionId: string): Promise<boolean> {
-    this.set({ state: 'saving', error: '', sessionId });
-    try {
-      if (this.chunks.length) await upload(sessionId, new Blob(this.chunks, { type: this.mime }), this.mime);
-      else await savePending(sessionId);
-      this.chunks = [];
-      await forget(sessionId);
-      this.set({ state: 'idle' });
-      return true;
-    } catch (e) {
-      this.set({ state: 'idle', error: `The recording could not be uploaded (${(e as Error).message}). It is saved on this computer: open this class again and press Save recording.` });
-      return false;
-    }
-  }
+  /** Ends the part in progress and waits until everything is on the server (when the class ends or the host leaves). */
+  async finish() { await this.stop(); await this.queue; }
 }
 
 export const classRecorder = new ClassRecorder();

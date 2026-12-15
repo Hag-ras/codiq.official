@@ -10,8 +10,8 @@ export function PendingRecording({ sessionId, onSaved }: { sessionId: string; on
   const [bytes, setBytes] = useState(0);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  useEffect(() => { void pendingRecording(sessionId).then(setBytes); }, [sessionId, rec.state]);
-  if (!bytes || rec.state !== 'idle') return null;
+  useEffect(() => { void pendingRecording(sessionId).then(setBytes); }, [sessionId, rec.state, rec.uploading]);
+  if (!bytes || rec.state !== 'idle' || rec.uploading > 0) return null;
   return (
     <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl bg-[#b3402a]/15 px-4 py-3 text-sm text-inherit ring-1 ring-[#b3402a]/40">
       <span className="min-w-0 flex-1">{t('A recording of this class was not saved yet')} ({Math.round(bytes / 1048576)} MB).</span>

@@ -1,7 +1,7 @@
 'use client';
 import { use, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, openSignedUrl, uploadFile } from '@/lib/api';
 import { fmtDate, fmtSize } from '@/lib/format';
 import { Badge, Button, ButtonLink, Card, Empty, Textarea, cx } from '@/components/ui';
@@ -81,7 +81,8 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
 function VideoTab({ s, ready, watermark, isStudent, canMonitor }: { s: SessionDetail; ready: boolean; watermark?: string; isStudent: boolean; canMonitor: boolean }) {
   const t = useT();
   // The links expire after a few minutes. They are only replaced when the player asks, so playback is never reloaded for nothing.
-  const { data, refetch } = useQuery({ queryKey: ['recording', s.id], gcTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false, queryFn: () => api<{ url?: string; youtubeId?: string; qualities?: Quality[] }>(`/sessions/${s.id}/recording`), enabled: s.hasRecording, staleTime: Infinity });
+  const [partId, setPartId] = useState('');
+  const { data, refetch } = useQuery({ queryKey: ['recording', s.id, partId], gcTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false, placeholderData: keepPreviousData, queryFn: () => api<{ url?: string; youtubeId?: string; qualities?: Quality[]; parts?: { id: string; label: string }[]; partId?: string }>(`/sessions/${s.id}/recording${partId ? `?part=${partId}` : ''}`), enabled: s.hasRecording, staleTime: Infinity });
   const lastSent = useRef(0);
   const counted = useRef('');
   /** Pressing play counts as a view, once per visit to the page (the server also merges visits close together) */
@@ -129,10 +130,18 @@ function VideoTab({ s, ready, watermark, isStudent, canMonitor }: { s: SessionDe
 
   return (
     <div className={data?.url ? undefined : 'overflow-hidden rounded-[22px] bg-night'}>
+      {data?.parts && data.parts.length > 1 && (
+        <div role="tablist" aria-label={t('Parts of this class')} className="mb-3 flex flex-wrap gap-2">
+          {data.parts.map((p) => (
+            <button key={p.id} role="tab" aria-selected={p.id === data.partId} onClick={() => setPartId(p.id)}
+              className={`min-h-10 rounded-full px-4 text-sm font-semibold ${p.id === data.partId ? 'bg-night text-white' : 'bg-paper text-ink hover:bg-line'}`}>{p.label}</button>
+          ))}
+        </div>
+      )}
       {ready && data?.youtubeId ? (
         <YouTubePlayer videoId={data.youtubeId} watermark={watermark} startAt={isStudent ? s.resumeAt : 0} onPlay={countView} onProgress={(t, done, ended) => { api(`/sessions/${s.id}/progress`, { method: 'POST', json: { watchedSeconds: t, positionSeconds: ended ? 0 : t, completed: done } }).catch(() => null); }} />
       ) : ready && data?.url ? (
-        <VideoPlayer key={s.id} watermark={watermark} onExpired={() => void refetch()} src={data.url} qualities={data.qualities} title={s.title} startAt={isStudent ? s.resumeAt : 0}
+        <VideoPlayer key={`${s.id}-${data.partId ?? ''}`} watermark={watermark} onExpired={() => void refetch()} src={data.url} qualities={data.qualities} title={s.title} startAt={isStudent ? s.resumeAt : 0}
           onPlay={countView} onTime={(v) => report(v)} onPause={(v) => report(v)} onEnded={(v) => report(v, true)} />
       ) : (
         <div className="aspect-video w-full animate-pulse" />

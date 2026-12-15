@@ -171,8 +171,22 @@ model Session {
   progress   SessionProgress[]
   attendance LiveAttendance[]
   ratings    SessionRating[]
+  recordings SessionRecording[]
 
   @@unique([packageId, order])
+}
+
+/// One recorded part of a class ("Part 1", "Part 2"…). Session.videoKey stays the first part, so older code keeps working.
+model SessionRecording {
+  id        String   @id @default(cuid())
+  sessionId String
+  session   Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  key       String
+  label     String
+  position  Int
+  createdAt DateTime @default(now())
+
+  @@index([sessionId, position])
 }
 
 model Material {
