@@ -77,17 +77,19 @@ function TopBar({ title, sessionId, isHost, monitor }: { title: string; sessionI
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isHost, cohost, paused, students]);
   const [menu, setMenu] = useState(false);
+  const [recError, setRecError] = useState('');
   const startRecording = async () => {
     if (!isMicrophoneEnabled) {
       if (!confirm(t('Your microphone is off, so the recording would have no sound. Turn it on and start recording?'))) return;
       if (!(await setMic(true))) return;
     }
     setRecording('starting');
+    setRecError('');
     try {
       await api(`/live/${sessionId}/recording/start`, { method: 'POST' }); setRecording('on');
       // The recording page joins a few seconds later: repeat the current state for it
       for (const ms of [5000, 12000, 25000]) setTimeout(() => window.dispatchEvent(new Event('codiq:rebroadcast')), ms);
-    } catch { setRecording('idle'); }
+    } catch (e) { setRecording('idle'); setRecError((e as Error).message); }
   };
   const hands = participants.filter((p) => p.attributes?.hand === 'up');
 
@@ -110,6 +112,7 @@ function TopBar({ title, sessionId, isHost, monitor }: { title: string; sessionI
           </span>
         )}
         {monitor && <span className="rounded-full bg-white/10 px-3 py-1 text-sm font-semibold">👁 {t('Monitoring quietly')}</span>}
+        {recError && <button onClick={() => setRecError('')} title={t('Dismiss')} className="max-w-[360px] rounded-[10px] bg-[#b3402a] px-3 py-1.5 text-start text-sm font-semibold text-white">{recError}</button>}
         {note && <span role="alert" className="max-w-xs text-xs text-[#f08a7a]">{note}</span>}
         {(isHost || cohost) && recording === 'on' && !participants.some((p) => p.isMicrophoneEnabled) && (
           <button onClick={() => void setMic(true)} className="min-h-10 animate-pulse rounded-[10px] bg-[#b3402a] px-4 text-sm font-bold text-white">{t('No sound is being recorded. Turn mic on')}</button>

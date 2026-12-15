@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Logger, Module, Param, Post, Query, Req, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Logger, Module, Param, Post, Query, Req, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Request } from 'express';
 import { avatarSrc } from '../common/avatar';
@@ -308,7 +308,16 @@ class LiveController {
     const base = (this.config.get<string>('FRONTEND_URL') ?? '').replace(/\/$/, '');
     const customBaseUrl = `${base}/record/${sessionId}/${this.recorderKey(sessionId)}`;
     const record = (height: number, filepath: string) => egress.startRoomCompositeEgress(sessionId, { file: file(filepath) }, { customBaseUrl, encodingOptions: encoding(height) });
-    const info = await record(FULL_QUALITY, `recording/${sessionId}/${stamp}.mp4`);
+    let info;
+    try {
+      info = await record(FULL_QUALITY, `recording/${sessionId}/${stamp}.mp4`);
+    } catch (e) {
+      const msg = (e as Error).message ?? '';
+      this.log.error(`Recording could not start for ${sessionId}: ${msg}`);
+      // LiveKit refuses when the plan's recording minutes are used up; say so instead of a blank failure
+      if (/egress minutes|too many requests/i.test(msg)) throw new ServiceUnavailableException('Recording is unavailable: the recording minutes on our LiveKit plan are used up. The class can continue, but it will not be recorded.');
+      throw new ServiceUnavailableException('Recording could not start. Please try again, or tell the admin.');
+    }
     // Smaller copies for the player's quality menu: 480p unless RECORD_QUALITIES says otherwise ("480,360", or "" for none).
     // Each copy is its own LiveKit recording and is billed as one; if the plan refuses a copy, the class is still recorded.
     const extras = (this.config.get<string>('RECORD_QUALITIES') ?? '480').split(',').map(Number).filter((h) => h in BITRATE && h !== FULL_QUALITY);
