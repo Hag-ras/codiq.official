@@ -63,6 +63,7 @@ export default async function Landing() {
             <div className="flex flex-wrap gap-3">
               <span data-magnetic className="inline-block"><ButtonLink href="/pricing">{t('See packages')}</ButtonLink></span>
               <span data-magnetic className="inline-block"><ButtonLink href="/signup" variant="secondary">{t('Create an account')}</ButtonLink></span>
+              <span data-magnetic className="inline-block"><ButtonLink href={lang === 'ar' ? '/ar/level-quiz' : '/level-quiz'} variant="secondary">{t('Free level quiz')}</ButtonLink></span>
             </div>
           </div>
           <div dir="ltr" data-tilt className="relative rounded-2xl bg-night p-6 font-mono text-[14px] leading-8 text-day shadow-[0_30px_60px_-30px_rgba(0,0,0,.5)] md:text-[15px]">

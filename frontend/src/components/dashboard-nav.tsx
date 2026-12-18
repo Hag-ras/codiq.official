@@ -23,6 +23,7 @@ const NAV: Record<Role, [href: string, label: string][]> = {
     ['/dashboard/schedule', 'Schedule'],
     ['/dashboard/admin/payments', 'Payments'],
     ['/dashboard/admin/coupons', 'Coupons'],
+    ['/dashboard/admin/leads', 'Leads'],
     ['/dashboard/admin/assignments', 'Assignments'],
     ['/dashboard/admin/exams', 'Exams'],
     ['/dashboard/admin/users', 'Users & team'],
