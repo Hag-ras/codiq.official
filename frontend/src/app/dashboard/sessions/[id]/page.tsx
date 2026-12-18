@@ -27,7 +27,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
   if (!s) return <div className="h-60 animate-pulse rounded-xl bg-black/5" />;
 
   const tabs: [Tab, string][] = [
-    ['video', s.type === 'LIVE' && !s.hasRecording ? t('Live class') : t('Recording')],
+    ['video', s.type === 'LIVE' && (!s.hasRecording || s.isLiveNow) ? t('Live class') : t('Recording')],
     ['materials', `${t('Materials')} (${s.materials.length})`],
     ...(s.assignment ? [['assignment', t('Assignment')] as [Tab, string]] : []),
     ...(s.quiz ? [['quiz', t('Quiz')] as [Tab, string]] : []),
@@ -130,6 +130,15 @@ function VideoTab({ s, ready, watermark, isStudent, canMonitor }: { s: SessionDe
 
   return (
     <div className={data?.url ? undefined : 'overflow-hidden rounded-[22px] bg-night'}>
+      {/* A class that is still running can already have a saved part (the host stopped one, or left without ending): keep the way back in */}
+      {s.isLiveNow && (
+        <div className="mb-3 flex flex-wrap items-center gap-3 rounded-[14px] bg-paper p-4">
+          <Badge tone="live">● {t('Live now')}</Badge>
+          <span className="min-w-0 flex-1 text-[15px] text-[#4a4945]">{t('The class is still running.')}</span>
+          <ButtonLink href={`/live/${s.id}`} variant="accent">{t('Join class')}</ButtonLink>
+          {canMonitor && <ButtonLink href={`/live/${s.id}?monitor=1`} variant="secondary">{t('Monitor quietly')}</ButtonLink>}
+        </div>
+      )}
       {data?.parts && data.parts.length > 1 && (
         <div role="tablist" aria-label={t('Parts of this class')} className="mb-3 flex flex-wrap gap-2">
           {data.parts.map((p) => (
