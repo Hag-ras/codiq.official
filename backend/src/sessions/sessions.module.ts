@@ -26,6 +26,9 @@ export function parseYoutubeId(input: string): string | null {
   }
 }
 
+/** A recording's file and its smaller copies (480p, 360p), which sit next to it under the same name */
+const withSizes = (key: string) => (key.endsWith('.mp4') ? [key, ...[480, 360].map((h) => `${key.replace(/(\.\d{3,4}p)?\.mp4$/, '')}.${h}p.mp4`)] : [key]);
+
 class RenamePartDto {
   @IsString() @MinLength(1) @MaxLength(60) label!: string;
 }
@@ -314,7 +317,7 @@ export class SessionsService {
     await this.access.assertSessionAccess(user, id);
     const part = await this.prisma.sessionRecording.findFirst({ where: { id: partId, sessionId: id } });
     if (!part) throw new NotFoundException('Part not found');
-    await this.storage.remove(part.key);
+    await Promise.all(withSizes(part.key).map((k) => this.storage.remove(k).catch(() => null)));
     await this.prisma.sessionRecording.delete({ where: { id: partId } });
     const first = await this.prisma.sessionRecording.findFirst({ where: { sessionId: id }, orderBy: { position: 'asc' }, select: { key: true } });
     await this.prisma.session.update({ where: { id }, data: { videoKey: first?.key ?? null } });
@@ -359,7 +362,7 @@ export class SessionsService {
     const others = await this.prisma.session.findMany({ where: { id: { not: id }, videoKey: { not: null } }, select: { videoKey: true } });
     const keep = new Set(others.map((o) => base(o.videoKey!)));
     const keys = new Set(await this.storage.list(`recording/${id}/`));
-    for (const p of await this.prisma.sessionRecording.findMany({ where: { sessionId: id }, select: { key: true } })) keys.add(p.key);
+    for (const p of await this.prisma.sessionRecording.findMany({ where: { sessionId: id }, select: { key: true } })) withSizes(p.key).forEach((k) => keys.add(k));
     if (videoKey?.startsWith('recording/')) {
       keys.add(videoKey);
       if (videoKey.endsWith('.mp4')) for (const h of [1080, 720, 480, 360]) { keys.add(`${base(videoKey)}.mp4`); keys.add(`${base(videoKey)}.${h}p.mp4`); }
@@ -401,7 +404,7 @@ export class SessionsService {
     const s = await this.find(id);
     const parts = await this.prisma.sessionRecording.findMany({ where: { sessionId: id }, select: { key: true } }); // the rows go with the session, their files must go too
     await this.prisma.session.delete({ where: { id } });
-    await Promise.all(parts.map((p) => this.storage.remove(p.key).catch(() => null)));
+    await Promise.all(parts.flatMap((p) => withSizes(p.key)).map((k) => this.storage.remove(k).catch(() => null)));
     await this.deleteVideoFiles(id, s.videoKey).catch(() => null); // the session is gone either way
   }
 

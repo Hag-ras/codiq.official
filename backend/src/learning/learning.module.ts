@@ -28,6 +28,9 @@ class PresignDto {
   @IsString() contentType!: string;
   /** Bytes. The upload link is signed for exactly this length, so a bigger file is refused by storage. */
   @IsOptional() @IsInt() @Min(1) size?: number;
+  /** A smaller copy of a recording already uploaded: its key is the full file's key with ".480p" before the extension */
+  @IsOptional() @IsIn([480, 360]) rendition?: number;
+  @IsOptional() @IsString() @MaxLength(300) baseKey?: string;
 }
 const MB = 1024 * 1024;
 const MAX_BYTES: Record<(typeof PURPOSES)[number], number> = { avatar: 5 * MB, chat: 25 * MB, submission: 50 * MB, receipt: 10 * MB, material: 300 * MB, recording: 8 * 1024 * MB };
@@ -48,7 +51,13 @@ class LearningController {
     if ((dto.purpose === 'submission' || dto.purpose === 'receipt') && !/^(image\/(jpeg|png|webp)|application\/pdf|text\/plain|application\/zip|application\/(msword|vnd\.openxmlformats-officedocument\.[a-z.]+)|application\/octet-stream)$/.test(dto.contentType)) throw new BadRequestException('That file type is not allowed');
     if (dto.purpose === 'chat' && !CHAT_TYPES.test(dto.contentType)) throw new BadRequestException('You can send images (JPEG, PNG, WebP, GIF), PDF, Word, Excel, PowerPoint or text files');
     const safe = dto.fileName.replace(/[^\w.\-]+/g, '_').slice(-80);
-    const key = `${dto.purpose}/${u.id}/${randomUUID()}-${safe}`;
+    let key = `${dto.purpose}/${u.id}/${randomUUID()}-${safe}`;
+    if (dto.rendition) {
+      // The player finds the smaller sizes of a recording by name, so they must sit next to the full file
+      const b = dto.baseKey ?? '';
+      if (dto.purpose !== 'recording' || !b.startsWith(`recording/${u.id}/`) || b.includes('..') || !/\.mp4$/.test(b) || /\.\d{3,4}p\.mp4$/.test(b) || !/^video\/mp4/.test(dto.contentType)) throw new BadRequestException('Invalid recording copy');
+      key = `${b.replace(/\.mp4$/, '')}.${dto.rendition}p.mp4`;
+    }
     return { key, url: await this.storage.uploadUrl(key, dto.contentType, dto.size) };
   }
 

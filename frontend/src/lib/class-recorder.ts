@@ -21,11 +21,12 @@ const open = () => (dbp ??= new Promise<IDBDatabase>((res, rej) => {
   r.onerror = () => { dbp = null; rej(r.error); };
 }));
 const done = <T,>(r: IDBRequest<T>) => new Promise<T>((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-async function keep(sessionId: string, take: string, blob: Blob, mime: string) {
-  try { (await open()).transaction('chunks', 'readwrite').objectStore('chunks').add({ sessionId, take, blob, mime }); } catch { /* storage full or blocked: the recording still goes on in memory */ }
+type Size = 'main' | 'small';
+async function keep(sessionId: string, take: string, size: Size, blob: Blob, mime: string) {
+  try { (await open()).transaction('chunks', 'readwrite').objectStore('chunks').add({ sessionId, take, size, blob, mime }); } catch { /* storage full or blocked: the recording still goes on in memory */ }
 }
 async function stored(sessionId: string) {
-  try { return await done((await open()).transaction('chunks').objectStore('chunks').index('sessionId').getAll(sessionId)) as { take: string; blob: Blob; mime: string }[]; } catch { return []; }
+  try { return await done((await open()).transaction('chunks').objectStore('chunks').index('sessionId').getAll(sessionId)) as { take: string; size?: Size; blob: Blob; mime: string }[]; } catch { return []; }
 }
 async function forget(sessionId: string, take?: string) {
   try {
@@ -43,11 +44,22 @@ export async function pendingRecording(sessionId: string) {
 }
 export const discardPending = (sessionId: string) => forget(sessionId);
 
-async function upload(sessionId: string, blob: Blob, mime: string) {
-  const base = mime.split(';')[0] || 'video/webm';
-  const file = new File([blob], `class-${sessionId.slice(0, 8)}.${base.includes('mp4') ? 'mp4' : 'webm'}`, { type: base });
-  const r = await uploadFile(file, 'recording');
-  return (await api<{ label: string | null }>(`/live/${sessionId}/recording/attach`, { method: 'POST', json: { key: r.key } })).label;
+async function putFile(file: File, extra: { rendition?: number; baseKey?: string }) {
+  const { key, url } = await api<{ key: string; url: string }>('/uploads/presign', { method: 'POST', json: { purpose: 'recording', fileName: file.name, contentType: file.type, size: file.size, ...extra } });
+  const put = await fetch(url, { method: 'PUT', body: file, headers: { 'Content-Type': file.type } });
+  if (!put.ok) throw new Error('Upload failed');
+  return key;
+}
+
+/** Uploads the full recording, then its smaller copy next to it (the player lists both), then makes it the class's next part. */
+async function upload(sessionId: string, main: Blob, small: Blob | null, mime: string) {
+  const type = mime.split(';')[0] || 'video/webm';
+  const mp4 = type.includes('mp4');
+  const name = `class-${sessionId.slice(0, 8)}`;
+  const key = await putFile(new File([main], `${name}.${mp4 ? 'mp4' : 'webm'}`, { type }), {});
+  // The smaller copy is a bonus: if it fails the class is still saved at the main size
+  if (small && mp4) await putFile(new File([small], `${name}.480p.mp4`, { type }), { rendition: 480, baseKey: key }).catch(() => null);
+  return (await api<{ label: string | null }>(`/live/${sessionId}/recording/attach`, { method: 'POST', json: { key } })).label;
 }
 
 /** Uploads what earlier, interrupted recordings left on this computer, one part after the other. */
@@ -55,7 +67,8 @@ export async function savePending(sessionId: string) {
   const rows = await stored(sessionId);
   for (const take of [...new Set(rows.map((r) => r.take))].sort()) {
     const mine = rows.filter((r) => r.take === take);
-    await upload(sessionId, new Blob(mine.map((r) => r.blob), { type: mine[0].mime }), mine[0].mime);
+    const mainRows = mine.filter((r) => (r.size ?? 'main') === 'main'), smallRows = mine.filter((r) => r.size === 'small');
+    await upload(sessionId, new Blob(mainRows.map((r) => r.blob), { type: mine[0].mime }), smallRows.length ? new Blob(smallRows.map((r) => r.blob), { type: mine[0].mime }) : null, mine[0].mime);
     await forget(sessionId, take);
   }
 }
@@ -67,13 +80,14 @@ class ClassRecorder {
   private take = '';
   private queue: Promise<unknown> = Promise.resolve();
   private listeners = new Set<() => void>();
-  private rec?: MediaRecorder;
+  private recs: { rec: MediaRecorder; size: Size; chunks: Blob[] }[] = [];
+  private pump?: number;
+  private source?: HTMLVideoElement;
   private display?: MediaStream;
   private ctx?: AudioContext;
   private dest?: MediaStreamAudioDestinationNode;
   private nodes = new Map<string, { track: MediaStreamTrack; src: MediaStreamAudioSourceNode; gain: GainNode; host: boolean }>();
   private list: Src[] = [];
-  private chunks: Blob[] = [];
   private mime = '';
 
   subscribe = (l: () => void) => { this.listeners.add(l); return () => { this.listeners.delete(l); }; };
@@ -123,15 +137,47 @@ class ClassRecorder {
       this.dest = this.ctx.createMediaStreamDestination();
       this.sync();
       this.mime = TYPES.find((t) => MediaRecorder.isTypeSupported(t)) ?? '';
-      this.chunks = [];
+      const audio = this.dest.stream.getAudioTracks();
+      // Full recording at 720p at most, plus a 480p copy for slow connections (only where the player can list sizes: MP4)
+      const targets: { size: Size; track: MediaStreamTrack; bps: number }[] = [];
+      if (this.mime.includes('mp4')) {
+        const src = document.createElement('video');
+        src.muted = true; src.playsInline = true; src.srcObject = new MediaStream([video]);
+        await src.play().catch(() => null);
+        if (!src.videoWidth) await new Promise<void>((res) => { src.onloadedmetadata = () => res(); setTimeout(res, 2000); });
+        this.source = src;
+        const W = src.videoWidth || 1280, H = src.videoHeight || 720;
+        const canvases: { c: HTMLCanvasElement }[] = [];
+        const scaled = (h: number) => {
+          const c = document.createElement('canvas');
+          c.height = Math.round(h / 2) * 2; c.width = Math.round((W * h) / H / 2) * 2;
+          canvases.push({ c });
+          return c.captureStream(15).getVideoTracks()[0];
+        };
+        targets.push(H > 720 ? { size: 'main', track: scaled(720), bps: 1_200_000 } : { size: 'main', track: video, bps: 1_200_000 });
+        if (H > 520) targets.push({ size: 'small', track: scaled(480), bps: 600_000 });
+        if (canvases.length) this.pump = window.setInterval(() => {
+          const vw = src.videoWidth, vh = src.videoHeight;
+          if (!vw) return;
+          for (const { c } of canvases) {
+            const g = c.getContext('2d'); if (!g) continue;
+            const k = Math.min(c.width / vw, c.height / vh), dw = vw * k, dh = vh * k;
+            g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
+            g.drawImage(src, (c.width - dw) / 2, (c.height - dh) / 2, dw, dh);
+          }
+        }, 1000 / 15);
+      } else targets.push({ size: 'main', track: video, bps: 1_500_000 });
       const take = this.take;
-      const rec = new MediaRecorder(new MediaStream([video, ...this.dest.stream.getAudioTracks()]), { ...(this.mime ? { mimeType: this.mime } : {}), videoBitsPerSecond: 1_500_000, audioBitsPerSecond: 96_000 });
-      this.mime = rec.mimeType || this.mime;
-      rec.ondataavailable = (e) => { if (e.data.size) { this.chunks.push(e.data); void keep(sessionId, take, e.data, this.mime); } };
+      this.recs = targets.map((t) => {
+        const rec = new MediaRecorder(new MediaStream([t.track, ...audio]), { ...(this.mime ? { mimeType: this.mime } : {}), videoBitsPerSecond: t.bps, audioBitsPerSecond: 96_000 });
+        this.mime = rec.mimeType || this.mime;
+        const item = { rec, size: t.size, chunks: [] as Blob[] };
+        rec.ondataavailable = (e) => { if (e.data.size) { item.chunks.push(e.data); void keep(sessionId, take, item.size, e.data, this.mime); } };
+        return item;
+      });
       // "Stop sharing" in the browser's own bar ends the recording and saves it
       video.onended = () => { if (this.active) void this.stop(); };
-      rec.start(5000);
-      this.rec = rec;
+      this.recs.forEach((r) => r.rec.start(5000));
       this.set({ state: 'on' });
     } catch (e) {
       this.cleanup();
@@ -141,31 +187,33 @@ class ClassRecorder {
   }
 
   dismissError() { this.set({ error: '' }); }
-  pause() { if (this.rec?.state === 'recording') { this.rec.pause(); this.set({ state: 'paused' }); } }
-  resume() { if (this.rec?.state === 'paused') { this.rec.resume(); this.set({ state: 'on' }); } }
+  pause() { if (this.recs.length && this.recs.every((r) => r.rec.state === 'recording')) { this.recs.forEach((r) => r.rec.pause()); this.set({ state: 'paused' }); } }
+  resume() { if (this.recs.length && this.recs.every((r) => r.rec.state === 'paused')) { this.recs.forEach((r) => r.rec.resume()); this.set({ state: 'on' }); } }
 
   private cleanup() {
     this.display?.getTracks().forEach((t) => t.stop());
     for (const n of this.nodes.values()) { n.src.disconnect(); n.gain.disconnect(); }
     this.nodes.clear();
     void this.ctx?.close().catch(() => null);
-    this.display = undefined; this.ctx = undefined; this.dest = undefined; this.rec = undefined;
+    if (this.pump) clearInterval(this.pump);
+    if (this.source) this.source.srcObject = null;
+    this.pump = undefined; this.source = undefined;
+    this.display = undefined; this.ctx = undefined; this.dest = undefined; this.recs = [];
   }
 
   /** Ends this part: it is queued for upload in the background and a new part can start right away. */
   async stop() {
-    const rec = this.rec;
-    if (!rec || !this.active) return;
+    const recs = this.recs;
+    if (!recs.length || !this.active) return;
     const { sessionId } = this.snap;
     const take = this.take, mime = this.mime;
-    await new Promise<void>((res) => { rec.onstop = () => res(); if (rec.state !== 'inactive') rec.stop(); else res(); });
-    const chunks = this.chunks;
-    this.chunks = [];
+    await Promise.all(recs.map(({ rec }) => new Promise<void>((res) => { rec.onstop = () => res(); if (rec.state !== 'inactive') rec.stop(); else res(); })));
     this.cleanup();
     this.set({ state: 'idle', uploading: this.snap.uploading + 1 });
+    const blobOf = (size: Size) => { const r = recs.find((x) => x.size === size); return r ? new Blob(r.chunks, { type: mime }) : null; };
     this.queue = this.queue.then(async () => {
       try {
-        const label = await upload(sessionId, new Blob(chunks, { type: mime }), mime);
+        const label = await upload(sessionId, blobOf('main')!, blobOf('small'), mime);
         await forget(sessionId, take);
         this.set({ saved: label ?? this.snap.saved });
       } catch (e) {
