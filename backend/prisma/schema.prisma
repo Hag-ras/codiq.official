@@ -647,3 +647,24 @@ model SiteEvent {
   @@index([createdAt])
   @@index([visitId])
 }
+
+/// A visitor who finished the level quiz and/or asked for a free first class. No account needed.
+model Lead {
+  id        String   @id @default(cuid())
+  /// level_quiz | free_class
+  kind      String
+  name      String
+  phone     String
+  email     String?
+  track     Track?
+  /// student | parent
+  whoFor    String?
+  score     Int?
+  /// starting | building | ready
+  level     String?
+  note      String?
+  lang      String   @default("en")
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}

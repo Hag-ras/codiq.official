@@ -16,6 +16,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ...pair('/pricing', '/ar/pricing', 0.9),
     ...TRACK_PAGES.flatMap((x) => pair(trackPath(x.slug, 'en'), trackPath(x.slug, 'ar'), 0.8)),
     ...pair('/about', '/ar/about', 0.6),
+    ...pair('/level-quiz', '/ar/level-quiz', 0.7),
     ...pair('/verify', '/ar/verify', 0.4),
     { url: `${SITE}/terms`, changeFrequency: 'yearly', priority: 0.2 },
     { url: `${SITE}/privacy`, changeFrequency: 'yearly', priority: 0.2 },

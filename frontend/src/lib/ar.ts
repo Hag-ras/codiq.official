@@ -15,7 +15,7 @@ export const ar: Record<string, string> = {
   // Landing
   'Live and recorded programming classes for kids aged 8-15, Egyptian Baccalaureate students, and college students. Every session comes with materials, an assignment and a quiz.':
     'حصص برمجة لايف ومسجّلة للأطفال من ٨ لـ ١٥ سنة، وطلاب البكالوريا المصرية، وطلاب الجامعة. كل حصة معاها مواد وتكليف وكويز.',
-  'See packages': 'شوف الباقات', 'Create an account': 'أنشئ حساب', 'Three tracks, one academy': 'ثلاث مسارات، أكاديمية واحدة',
+  'Free level quiz': 'اختبار مستوى مجاني', 'See packages': 'شوف الباقات', 'Create an account': 'أنشئ حساب', 'Three tracks, one academy': 'ثلاث مسارات، أكاديمية واحدة',
   'Codiq Kids': 'كوديك للأطفال', 'Codiq School': 'كوديك للمدارس', 'Codiq College': 'كوديك للجامعة',
   'Kids': 'الأطفال', 'School': 'المدرسة', 'College': 'الجامعة',
   'Ages 8-15': 'من ٨ لـ ١٥ سنة', 'Egyptian Baccalaureate students': 'طلاب البكالوريا المصرية', 'University students': 'طلاب الجامعة',

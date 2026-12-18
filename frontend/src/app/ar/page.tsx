@@ -23,7 +23,7 @@ export default function ArabicHome() {
         <h1 className="text-[clamp(30px,5vw,46px)] leading-snug font-bold">{TITLE}</h1>
         <p className="mt-4 text-lg leading-loose text-[#4a4945]">{ABOUT}</p>
         <p className="mt-3 text-[17px] leading-loose text-[#4a4945]">بنعلّم الطالب إزاي يفهم ويتعلم البرمجة، مش إزاي يحفظ الكود.</p>
-        <div className="mt-6 flex flex-wrap gap-3"><ButtonLink href="/ar/pricing">{t('See packages')}</ButtonLink><ButtonLink href="/signup" variant="secondary">{t('Create an account')}</ButtonLink></div>
+        <div className="mt-6 flex flex-wrap gap-3"><ButtonLink href="/ar/pricing">{t('See packages')}</ButtonLink><ButtonLink href="/signup" variant="secondary">{t('Create an account')}</ButtonLink><ButtonLink href="/ar/level-quiz" variant="secondary">{t('Free level quiz')}</ButtonLink></div>
         <h2 id="tracks" className={`${h2} scroll-mt-20`}>{t('Three tracks, one academy')}</h2>
         <div className="mt-4 flex flex-col gap-4">
           {TRACK_PAGES.map((x) => (
