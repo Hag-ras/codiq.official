@@ -78,7 +78,7 @@ export default function ReportPage({ params }: { params: Promise<{ id: string }>
             </thead>
             <tbody className="divide-y divide-line">
               {sorted.map((p, i) => (
-                <tr key={p.userId} className={p.present ? '' : 'bg-[#faf8f4] text-muted'}>
+                <tr key={p.userId} className={p.present ? '' : 'bg-black/10 text-muted'}>
                   <td className="px-4 py-3 font-mono text-muted">{i + 1}</td>
                   <td className="px-4 py-3"><span className="font-semibold text-ink">{p.name}</span>{p.role !== 'STUDENT' && <span className="ms-2"><Badge>{p.role.toLowerCase()}</Badge></span>}{!p.present && <span className="ms-2"><Badge tone="bad">absent</Badge></span>}</td>
                   <td className="px-4 py-3 font-mono">{clock(p.firstJoinAt)}</td>
