@@ -41,7 +41,7 @@ export function GoogleButton({
   next = '/dashboard', extra, onNeedsProfile, text = 'continue_with',
 }: {
   next?: string;
-  extra?: { accountType?: 'STUDENT' | 'PARENT'; track?: string; acceptTerms?: boolean; language?: string };
+  extra?: { accountType?: 'STUDENT' | 'PARENT'; track?: string; acceptTerms?: boolean; language?: string; remember?: boolean };
   onNeedsProfile?: () => void;
   text?: 'signin_with' | 'signup_with' | 'continue_with';
 }) {

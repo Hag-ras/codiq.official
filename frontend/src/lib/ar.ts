@@ -35,7 +35,7 @@ export const ar: Record<string, string> = {
   'installments available': 'التقسيط متاح', 'Enroll': 'اشترك',
 
   // Auth
-  'New to Codiq?': 'جديد على كوديك؟', 'Email': 'البريد الإلكتروني', 'Password': 'كلمة المرور', 'Forgot password?': 'نسيت كلمة المرور؟',
+  'New to Codiq?': 'جديد على كوديك؟', 'Email': 'البريد الإلكتروني', 'Password': 'كلمة المرور', 'Remember me': 'تذكرني', 'Forgot password?': 'نسيت كلمة المرور؟',
   'Logging in…': 'جاري الدخول…', 'Already have one?': 'عندك حساب؟',
   "We couldn't find a Codiq account for that Google email. Choose student or parent below, then continue with Google.": 'مالقيناش حساب كوديك بإيميل جوجل ده. اختار طالب أو ولي أمر تحت وبعدين كمّل بجوجل.',
   "I'm a student": 'أنا طالب', "I'm a parent": 'أنا ولي أمر', 'Full name': 'الاسم بالكامل', 'Mobile (optional)': 'الموبايل (اختياري)',

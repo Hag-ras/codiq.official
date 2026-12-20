@@ -1,4 +1,4 @@
-import { Equals, IsEmail, IsEnum, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateIf } from 'class-validator';
+import { Equals, IsBoolean, IsEmail, IsEnum, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateIf } from 'class-validator';
 import { Track } from '@prisma/client';
 
 export const EG_MOBILE = /^01[0125]\d{8}$/;
@@ -21,6 +21,8 @@ export class RegisterDto {
 export class LoginDto {
   @IsEmail() email!: string;
   @IsString() @MaxLength(128) password!: string;
+  /** "Remember me": 30 days when true (default), otherwise until the browser closes (1 day at most) */
+  @IsOptional() @IsBoolean() remember?: boolean;
 }
 
 export class VerifyEmailDto {
@@ -45,6 +47,7 @@ export class GoogleDto {
   /** Needed only when the account is created */
   @IsOptional() acceptTerms?: boolean;
   @IsOptional() @IsIn(['en', 'ar']) language?: 'en' | 'ar';
+  @IsOptional() @IsBoolean() remember?: boolean;
 }
 
 /** The step right after sign-up: who they are, their track and a mobile number. */

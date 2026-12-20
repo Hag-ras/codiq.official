@@ -7,9 +7,10 @@ import { AuthUser, CurrentUser, Public } from '../common/decorators';
 
 const base = (): CookieOptions => ({ httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/' });
 
-function setAuthCookies(res: Response, t: { accessToken: string; refreshToken: string }) {
+function setAuthCookies(res: Response, t: { accessToken: string; refreshToken: string; remember?: boolean }) {
   res.cookie('access_token', t.accessToken, { ...base(), maxAge: 15 * 60_000 });
-  res.cookie('refresh_token', t.refreshToken, { ...base(), maxAge: 30 * 86_400_000 });
+  // Not remembered: a session cookie, gone when the browser closes
+  res.cookie('refresh_token', t.refreshToken, { ...base(), ...(t.remember === false ? {} : { maxAge: 30 * 86_400_000 }) });
 }
 
 /** The mobile app has no cookie jar it can rely on: it sends `X-Client: mobile` and keeps the tokens itself. */

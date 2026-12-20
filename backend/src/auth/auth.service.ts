@@ -60,7 +60,7 @@ export class AuthService {
       throw new UnauthorizedException('Wrong email or password');
     }
     this.lockout.clear(email);
-    return this.issue(user);
+    return this.issue(user, dto.remember ?? true);
   }
 
   /**
@@ -84,7 +84,7 @@ export class AuthService {
     if (user) {
       // Google verified this email, so it is safe to link an existing email/password account
       if (!user.googleId) user = await this.prisma.user.update({ where: { id: user.id }, data: { googleId: payload.sub, avatarUrl: payload.picture, ...(user.emailVerifiedAt ? {} : { emailVerifiedAt: new Date() }) } });
-      return { needsProfile: false as const, ...(await this.issue(user)) };
+      return { needsProfile: false as const, ...(await this.issue(user, dto.remember ?? true)) };
     }
     // New Google account: create it now; student/parent, track, mobile and (if not ticked yet) the Terms are asked next
     const isParent = dto.accountType === 'PARENT';
@@ -106,21 +106,22 @@ export class AuthService {
       },
     });
     void this.mail.sendTemplate(user.email, welcomeMail(user.name, `${this.config.get('FRONTEND_URL')}/dashboard`, asLang(user.language)));
-    return { needsProfile: false as const, ...(await this.issue(user)) };
+    return { needsProfile: false as const, ...(await this.issue(user, dto.remember ?? true)) };
   }
 
   /** Rotating refresh tokens: each use invalidates the previous one. */
   async refresh(token?: string) {
     if (!token) throw new UnauthorizedException();
-    let sub: string;
+    let sub: string, remember = true;
     try {
-      sub = (await this.jwt.verifyAsync(token, { secret: this.config.getOrThrow('JWT_REFRESH_SECRET') })).sub;
+      const p = await this.jwt.verifyAsync(token, { secret: this.config.getOrThrow('JWT_REFRESH_SECRET') });
+      sub = p.sub; remember = !p.s;
     } catch {
       throw new UnauthorizedException();
     }
     const user = await this.prisma.user.findUnique({ where: { id: sub } });
     if (!user?.refreshTokenHash || !(await argon2.verify(user.refreshTokenHash, token))) throw new UnauthorizedException();
-    return this.issue(user);
+    return this.issue(user, remember);
   }
 
   async logout(token?: string) {
@@ -217,16 +218,16 @@ export class AuthService {
     return this.issue(updated);
   }
 
-  private async issue(user: User) {
+  private async issue(user: User, remember = true) {
     const accessToken = await this.jwt.signAsync(
       { sub: user.id, role: user.role, email: user.email },
       { secret: this.config.getOrThrow('JWT_ACCESS_SECRET'), expiresIn: '15m' },
     );
     const refreshToken = await this.jwt.signAsync(
-      { sub: user.id, n: randomBytes(8).toString('hex') },
-      { secret: this.config.getOrThrow('JWT_REFRESH_SECRET'), expiresIn: '30d' },
+      { sub: user.id, n: randomBytes(8).toString('hex'), ...(remember ? {} : { s: 1 }) },
+      { secret: this.config.getOrThrow('JWT_REFRESH_SECRET'), expiresIn: remember ? '30d' : '1d' },
     );
     await this.prisma.user.update({ where: { id: user.id }, data: { refreshTokenHash: await argon2.hash(refreshToken) } });
-    return { accessToken, refreshToken, user: { id: user.id, name: user.name, email: user.email, role: user.role, track: user.track } };
+    return { accessToken, refreshToken, remember, user: { id: user.id, name: user.name, email: user.email, role: user.role, track: user.track } };
   }
 }
