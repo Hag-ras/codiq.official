@@ -29,6 +29,8 @@ export default function CatalogPage() {
         <div className="grid gap-4 md:grid-cols-2">
           {list.map((p) => (
             <Card key={p.id} className="flex flex-col gap-3" >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {p.thumbnail && <img src={p.thumbnail} alt="" loading="lazy" className="aspect-video w-full rounded-xl object-cover" />}
               <div data-track={p.track} className="flex items-start justify-between gap-2">
                 <div><Badge tone="accent">{t(TRACK_LABEL[p.track])}</Badge><h2 className="mt-2 font-mono text-xl font-bold tracking-[-0.02em]">{p.name}</h2></div>
                 {p.enrolled && <Badge tone="good">{t('Enrolled')}</Badge>}

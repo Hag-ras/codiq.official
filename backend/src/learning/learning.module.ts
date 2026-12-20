@@ -19,7 +19,7 @@ class GradeDto {
 class AttemptDto {
   @IsArray() @IsInt({ each: true }) answers!: number[];
 }
-const PURPOSES = ['material', 'recording', 'submission', 'receipt', 'avatar', 'chat'] as const;
+const PURPOSES = ['material', 'recording', 'submission', 'receipt', 'avatar', 'chat', 'thumbnail'] as const;
 /** Files people can send in the chat. Images and PDFs are checked automatically; other documents go to an admin. */
 export const CHAT_TYPES = /^(image\/(jpeg|png|webp|gif)|application\/pdf|text\/plain|application\/msword|application\/vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|spreadsheetml\.sheet|presentationml\.presentation)|application\/vnd\.ms-(excel|powerpoint))$/;
 class PresignDto {
@@ -33,7 +33,7 @@ class PresignDto {
   @IsOptional() @IsString() @MaxLength(300) baseKey?: string;
 }
 const MB = 1024 * 1024;
-const MAX_BYTES: Record<(typeof PURPOSES)[number], number> = { avatar: 5 * MB, chat: 25 * MB, submission: 50 * MB, receipt: 10 * MB, material: 300 * MB, recording: 8 * 1024 * MB };
+const MAX_BYTES: Record<(typeof PURPOSES)[number], number> = { avatar: 5 * MB, thumbnail: 5 * MB, chat: 25 * MB, submission: 50 * MB, receipt: 10 * MB, material: 300 * MB, recording: 8 * 1024 * MB };
 
 @Controller()
 class LearningController {
@@ -47,6 +47,7 @@ class LearningController {
     if (dto.size !== undefined && dto.size > MAX_BYTES[dto.purpose]) throw new BadRequestException(`That file is too large (max ${Math.round(MAX_BYTES[dto.purpose] / MB)} MB)`);
     if ((dto.purpose === 'material' || dto.purpose === 'recording') && !this.access.isStaff(u)) throw new ForbiddenException();
     if (dto.purpose === 'submission' && u.role !== Role.STUDENT) throw new ForbiddenException();
+    if (dto.purpose === 'thumbnail' && (!this.access.isStaff(u) || !/^image\/(jpeg|png|webp)$/.test(dto.contentType))) throw new BadRequestException('Course pictures must be JPEG, PNG or WebP, uploaded by staff');
     if (dto.purpose === 'avatar' && !/^image\/(jpeg|png|webp)$/.test(dto.contentType)) throw new BadRequestException('Profile pictures must be JPEG, PNG or WebP');
     if ((dto.purpose === 'submission' || dto.purpose === 'receipt') && !/^(image\/(jpeg|png|webp)|application\/pdf|text\/plain|application\/zip|application\/(msword|vnd\.openxmlformats-officedocument\.[a-z.]+)|application\/octet-stream)$/.test(dto.contentType)) throw new BadRequestException('That file type is not allowed');
     if (dto.purpose === 'chat' && !CHAT_TYPES.test(dto.contentType)) throw new BadRequestException('You can send images (JPEG, PNG, WebP, GIF), PDF, Word, Excel, PowerPoint or text files');

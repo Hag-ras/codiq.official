@@ -137,6 +137,8 @@ model Package {
   priceMonthly        Int?
   installmentsAllowed Boolean      @default(false)
   isPublished         Boolean      @default(true)
+  /** Cover picture shown on the shop and course cards */
+  thumbnailKey        String?
   createdAt           DateTime     @default(now())
   sessions            Session[]
   enrollments         Enrollment[]

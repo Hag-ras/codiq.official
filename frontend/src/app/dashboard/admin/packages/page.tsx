@@ -40,6 +40,8 @@ export default function AdminCoursesPage() {
                 onSubmit={async (v) => { await api(`/packages/${p.id}`, { method: 'PATCH', json: courseBody(v) }); setEditing(null); setNotice({ ok: true, text: 'Saved.' }); refresh(); }} />
             ) : (
               <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {p.thumbnail && <img src={p.thumbnail} alt="" loading="lazy" className="aspect-video w-full rounded-xl object-cover" />}
                 <div className="flex items-start justify-between gap-3">
                   <div><div className="text-sm text-muted">{TRACK_LABEL[p.track]}</div><h2 className="text-lg font-bold"><Link href={`/dashboard/admin/packages/${p.id}`} className="after:absolute after:inset-0 hover:underline">{p.name}</Link></h2></div>
                   {p.isPublished ? <Badge tone="good">Published</Badge> : <Badge>Hidden</Badge>}

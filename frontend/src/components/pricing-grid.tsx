@@ -38,7 +38,9 @@ export function PricingGrid({ packages, initialTrack }: { packages: Package[]; i
         {list.map((p) => {
           const price = billing === 'ONE_TIME' ? p.priceOneTime : p.priceMonthly!;
           return (
-            <div key={p.id} className="lift flex flex-col gap-4 rounded-2xl border border-line bg-white p-6">
+            <div key={p.id} className="lift flex flex-col gap-4 overflow-hidden rounded-2xl border border-line bg-white p-6">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {p.thumbnail && <img src={p.thumbnail} alt="" loading="lazy" className="-mx-6 -mt-6 aspect-video max-w-none object-cover" style={{ width: 'calc(100% + 3rem)' }} />}
               <span className="flex items-center gap-2 text-sm font-semibold" style={{ color: COLORS[p.track] }}>
                 <i className="size-2.5 rounded-[3px]" style={{ background: COLORS[p.track] }} />
                 {t(TRACK_LABEL[p.track])}

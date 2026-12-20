@@ -1,10 +1,11 @@
-import { Body, ConflictException, Controller, Delete, Get, HttpCode, Module, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, Module, NotFoundException, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { PartialType } from '@nestjs/mapped-types';
-import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, Min, MinLength } from 'class-validator';
+import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, MaxLength, Min, MinLength } from 'class-validator';
 import { Role, Track } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { CacheService } from '../common/cache.service';
-import { PrismaService } from '../common/infra.module';
+import { PrismaService, StorageService } from '../common/infra.module';
 import { Public, Roles } from '../common/decorators';
 
 class CreatePackageDto {
@@ -16,6 +17,8 @@ class CreatePackageDto {
   @IsOptional() @IsInt() @Min(0) priceMonthly?: number;
   @IsOptional() @IsBoolean() installmentsAllowed?: boolean;
   @IsOptional() @IsBoolean() isPublished?: boolean;
+  /** Storage key from a "thumbnail" upload; null removes the picture */
+  @IsOptional() @IsString() @MaxLength(300) thumbnailKey?: string | null;
 }
 class UpdatePackageDto extends PartialType(CreatePackageDto) {}
 class ListPackagesQueryDto {
@@ -23,12 +26,22 @@ class ListPackagesQueryDto {
   @IsOptional() @IsString() all?: string;
 }
 
+/** The public address of a course's picture (the version changes when the picture does, so caches refresh) */
+export const withThumb = <T extends { id: string; thumbnailKey: string | null }>(p: T) => {
+  const { thumbnailKey, ...rest } = p;
+  return { ...rest, thumbnail: thumbnailKey ? `/api/packages/${p.id}/thumbnail?v=${encodeURIComponent(thumbnailKey.slice(-16))}` : null };
+};
+
 const slugify = (s: string) =>
   s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') + '-' + randomBytes(2).toString('hex');
 
 @Controller('packages')
 class PackagesController {
-  constructor(private prisma: PrismaService, private cache: CacheService) {}
+  constructor(private prisma: PrismaService, private cache: CacheService, private storage: StorageService) {}
+
+  private checkKey(key?: string | null) {
+    if (key && (!key.startsWith('thumbnail/') || key.includes('..'))) throw new BadRequestException('Invalid picture');
+  }
 
   @Public()
   @Get()
@@ -38,7 +51,7 @@ class PackagesController {
         where: { ...(track ? { track } : {}), ...(all ? {} : { isPublished: true }) },
         include: { _count: { select: { sessions: true, enrollments: true } } },
         orderBy: [{ track: 'asc' }, { priceOneTime: 'asc' }],
-      }),
+      }).then((l) => l.map(withThumb)),
     );
   }
 
@@ -52,34 +65,49 @@ class PackagesController {
       }),
     );
     if (!pkg) throw new NotFoundException('Package not found');
-    return pkg;
+    return withThumb(pkg);
+  }
+
+  /** The picture itself: a short redirect to a signed storage link. Public, like the shop. */
+  @Public()
+  @Get(':id/thumbnail')
+  async thumbnail(@Param('id') id: string, @Res() res: Response) {
+    const p = await this.prisma.package.findUnique({ where: { id }, select: { thumbnailKey: true, isPublished: true } });
+    if (!p?.thumbnailKey || !p.isPublished) throw new NotFoundException();
+    res.setHeader('Cache-Control', 'public, max-age=600');
+    return res.redirect(302, await this.storage.downloadUrl(p.thumbnailKey));
   }
 
   @Roles(Role.ADMIN)
   @Post()
   async create(@Body() dto: CreatePackageDto) {
+    this.checkKey(dto.thumbnailKey);
     const created = await this.prisma.package.create({ data: { ...dto, slug: slugify(dto.name) } });
     await this.cache.delPrefix('pkg:');
-    return created;
+    return withThumb(created);
   }
 
   @Roles(Role.ADMIN)
   @Patch(':id')
   async update(@Param('id') id: string, @Body() dto: UpdatePackageDto) {
+    this.checkKey(dto.thumbnailKey);
+    const before = dto.thumbnailKey === undefined ? null : await this.prisma.package.findUnique({ where: { id }, select: { thumbnailKey: true } });
     const updated = await this.prisma.package.update({ where: { id }, data: dto });
     await this.cache.delPrefix('pkg:');
-    return updated;
+    if (before?.thumbnailKey && before.thumbnailKey !== dto.thumbnailKey) await this.storage.remove(before.thumbnailKey).catch(() => null);
+    return withThumb(updated);
   }
 
   /** Permanent delete, only for a course nobody has bought. Otherwise hide it so students keep access. */
   @Roles(Role.ADMIN)
   @Delete(':id') @HttpCode(200)
   async remove(@Param('id') id: string) {
-    const pkg = await this.prisma.package.findUnique({ where: { id }, select: { id: true, _count: { select: { enrollments: true, payments: true } } } });
+    const pkg = await this.prisma.package.findUnique({ where: { id }, select: { id: true, thumbnailKey: true, _count: { select: { enrollments: true, payments: true } } } });
     if (!pkg) throw new NotFoundException('Package not found');
     if (pkg._count.enrollments || pkg._count.payments)
       throw new ConflictException(`This course has ${pkg._count.enrollments} student(s) and ${pkg._count.payments} payment(s). Hide it from the shop instead of deleting it`);
     await this.prisma.package.delete({ where: { id } });
+    if (pkg.thumbnailKey) await this.storage.remove(pkg.thumbnailKey).catch(() => null);
     await this.cache.delPrefix('pkg:');
     return { ok: true };
   }

@@ -5,6 +5,7 @@ import { Role } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { randomBytes } from 'crypto';
 import { activeEnrollment, PrismaService, StorageService, UserStateService } from '../common/infra.module';
+import { withThumb } from '../packages/packages.module';
 import { avatarSrc } from '../common/avatar';
 import { AuthUser, CurrentUser, Roles } from '../common/decorators';
 import { EG_MOBILE } from '../auth/dto';
@@ -194,7 +195,7 @@ class AccountController {
       }),
     ]);
     const owned = new Set(mine.map((m) => m.packageId));
-    return packages.map((p) => ({ ...p, enrolled: owned.has(p.id) }));
+    return packages.map((p) => ({ ...withThumb(p), enrolled: owned.has(p.id) }));
   }
 }
 

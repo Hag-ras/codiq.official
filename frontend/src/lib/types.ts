@@ -20,6 +20,7 @@ export interface Me {
 export interface Package {
   id: string; slug: string; name: string; track: Track; description: string;
   priceOneTime: number; priceMonthly: number | null; installmentsAllowed: boolean; isPublished: boolean;
+  thumbnail?: string | null;
   _count?: { sessions: number; enrollments: number };
   sessions?: { id: string; order: number; title: string; type: 'LIVE' | 'RECORDED'; startsAt: string | null; durationMin: number }[];
 }
