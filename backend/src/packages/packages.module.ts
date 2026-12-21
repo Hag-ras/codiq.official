@@ -68,12 +68,13 @@ class PackagesController {
     return withThumb(pkg);
   }
 
-  /** The picture itself: a short redirect to a signed storage link. Public, like the shop. */
+  /** The picture itself: a short redirect to a signed storage link. Public, like the shop;
+   *  hidden courses too, because an <img> tag sends no login and the admin page needs to show them. */
   @Public()
   @Get(':id/thumbnail')
   async thumbnail(@Param('id') id: string, @Res() res: Response) {
-    const p = await this.prisma.package.findUnique({ where: { id }, select: { thumbnailKey: true, isPublished: true } });
-    if (!p?.thumbnailKey || !p.isPublished) throw new NotFoundException();
+    const p = await this.prisma.package.findUnique({ where: { id }, select: { thumbnailKey: true } });
+    if (!p?.thumbnailKey) throw new NotFoundException();
     res.setHeader('Cache-Control', 'public, max-age=600');
     return res.redirect(302, await this.storage.downloadUrl(p.thumbnailKey));
   }
