@@ -12,7 +12,7 @@ type Detail = Package & { sessions: NonNullable<Package['sessions']> };
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const p = await publicApi<Detail>(`/packages/${slug}`).catch(() => null);
-  return p ? { title: `${p.name} | Codiq`, description: p.description, alternates: { canonical: `/packages/${p.slug}` } } : {};
+  return p ? { title: p.name, description: p.description, alternates: { canonical: `/packages/${p.slug}` } } : {};
 }
 
 const Lock = () => (
