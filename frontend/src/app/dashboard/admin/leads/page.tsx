@@ -8,7 +8,10 @@ import { Badge, Button, Card, Empty, Field, Input, PageTitle, Select } from '@/c
 
 type Lead = { id: string; kind: string; name: string; phone: string; email: string | null; track: string | null; whoFor: string | null; score: number | null; level: string | null; lang: string; createdAt: string };
 
+type Signup = { id: string; name: string; email: string; phone: string | null; role: string; track: string | null; grade: string | null; language: string | null; createdAt: string };
+
 export default function LeadsPage() {
+  const { data: signups } = useQuery({ queryKey: ['leads', 'signups'], queryFn: () => api<Signup[]>('/admin/leads/signups') });
   const { data, isLoading } = useQuery({ queryKey: ['leads'], queryFn: () => api<Lead[]>('/admin/leads') });
   const [sender, setSender] = useState('');
   const [template, setTemplate] = useState<TemplateId>('first');
@@ -24,7 +27,7 @@ export default function LeadsPage() {
   };
   return (
     <>
-      <PageTitle title="Leads" sub="People who took the level quiz and asked for a free first class." action={<Button variant="secondary" onClick={csv} disabled={!data?.length}>Export CSV</Button>} />
+      <PageTitle title="Leads" sub="People who booked a free first class from the level quiz, and people who signed up but have not enrolled yet." action={<Button variant="secondary" onClick={csv} disabled={!data?.length}>Export CSV</Button>} />
       <Card className="mb-6 grid gap-4 sm:grid-cols-2">
         <Field label="Your name in the message" hint="Saved in this browser.">
           <Input value={sender} onChange={(e) => saveSender(e.target.value)} placeholder="e.g. Ahmed" />
@@ -35,7 +38,7 @@ export default function LeadsPage() {
           </Select>
         </Field>
       </Card>
-      {isLoading ? <p className="text-muted">Loading…</p> : !data?.length ? <Empty>No leads yet. Share the level quiz link to start collecting them.</Empty> : (
+      {isLoading ? <p className="text-muted">Loading…</p> : !data?.length ? <Empty>No free-class requests yet. A request is saved only when someone finishes the level quiz and presses “Book a free first class”. Quiz answers alone are not saved. Sign-ups without a package are listed below.</Empty> : (
         <Card className="overflow-x-auto !p-0">
           <table className="w-full min-w-[800px] text-left text-[15px]">
             <thead className="border-b border-line text-sm text-muted"><tr>{['Name', 'Mobile', 'Track', 'Who', 'Level', 'Date', ''].map((h, i) => <th key={i} className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
@@ -49,6 +52,28 @@ export default function LeadsPage() {
                   <td className="px-4 py-3">{l.level ? <Badge tone={l.level === 'ready' ? 'good' : l.level === 'building' ? 'accent' : 'neutral'}>{l.level} · {l.score}/4</Badge> : ''}</td>
                   <td className="px-4 py-3 text-muted">{fmtDate(l.createdAt)}</td>
                   <td className="px-4 py-3"><a href={waLink(l, template, sender)} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center rounded-lg bg-ink px-3 text-sm font-semibold text-paper">WhatsApp</a></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
+
+      <h2 className="mt-10 mb-1 font-mono text-lg font-bold">Signed up, not enrolled yet ({signups?.length ?? 0})</h2>
+      <p className="mb-3 text-sm text-muted">Accounts created in the last 90 days with no package. The WhatsApp button uses the message chosen above (“First reply” becomes the welcome message for sign-ups).</p>
+      {!signups ? <p className="text-muted">Loading…</p> : !signups.length ? <Empty>Everyone who signed up recently has enrolled.</Empty> : (
+        <Card className="overflow-x-auto !p-0">
+          <table className="w-full min-w-[700px] text-left text-[15px]">
+            <thead className="border-b border-line text-sm text-muted"><tr>{['Name', 'Mobile', 'Type', 'Track', 'Joined', ''].map((h, i) => <th key={i} className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
+            <tbody>
+              {signups.map((u) => (
+                <tr key={u.id} className="border-b border-line last:border-0">
+                  <td className="px-4 py-3 font-semibold">{u.name}<div className="text-sm font-normal text-muted">{u.email}</div></td>
+                  <td className="px-4 py-3" dir="ltr">{u.phone ?? ''}</td>
+                  <td className="px-4 py-3">{u.role === 'PARENT' ? 'Parent' : 'Student'}</td>
+                  <td className="px-4 py-3">{u.track ?? ''}</td>
+                  <td className="px-4 py-3 text-muted">{fmtDate(u.createdAt)}</td>
+                  <td className="px-4 py-3">{u.phone && <a href={waLink({ name: u.name, phone: u.phone, track: u.track, whoFor: u.role === 'PARENT' ? 'parent' : 'student', level: null, lang: u.language === 'ar' ? 'ar' : 'en' }, template === 'first' ? 'welcome' : template, sender)} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center rounded-lg bg-ink px-3 text-sm font-semibold text-paper">WhatsApp</a>}</td>
                 </tr>
               ))}
             </tbody>

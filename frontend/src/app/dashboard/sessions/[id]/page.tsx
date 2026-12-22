@@ -28,14 +28,20 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
 
   const tabs: [Tab, string][] = [
     ['video', s.type === 'LIVE' && (!s.hasRecording || s.isLiveNow) ? t('Live class') : t('Recording')],
-    ['materials', `${t('Materials')} (${s.materials.length})`],
+    ...(s.trial ? [] : [['materials', `${t('Materials')} (${s.materials.length})`] as [Tab, string]]),
     ...(s.assignment ? [['assignment', t('Assignment')] as [Tab, string]] : []),
     ...(s.quiz ? [['quiz', t('Quiz')] as [Tab, string]] : []),
   ];
 
   return (
     <>
-      <Link href="/dashboard/sessions" className="text-sm font-semibold text-muted hover:text-ink">← {s.package.name}</Link>
+      <Link href={s.trial ? `/packages/${s.package.id}` : '/dashboard/sessions'} className="text-sm font-semibold text-muted hover:text-ink">← {s.package.name}</Link>
+      {s.trial && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-3">
+          <p className="text-[15px]"><Badge tone="accent">{t('Free trial')}</Badge> <span className="ms-2">{t('This is the first session, free to try. The other sessions are locked until you enrol.')}{s.lockedCount ? ` (${s.lockedCount} ${t('locked')})` : ''}</span></p>
+          <ButtonLink href={`/checkout/${s.package.id}`}>{t('Enrol to unlock everything')}</ButtonLink>
+        </div>
+      )}
       <h1 className="mt-2 font-mono text-[26px] font-bold tracking-[-0.03em]">{s.order}. {s.title}</h1>
       <p className="mt-1 text-[15px] text-muted">
         {s.type === 'LIVE' ? `${t('Live')} · ${fmtDate(s.startsAt, true)}` : t('Recorded')} · {s.durationMin} {t('min')}{s.instructor ? ` · ${s.instructor.name}` : ''}

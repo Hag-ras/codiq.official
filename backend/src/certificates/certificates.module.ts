@@ -28,8 +28,10 @@ export class CertificatesService {
 
   /** A package is finished when every session is done: lessons watched/completed, live classes attended for 10+ minutes. */
   async progressIn(userId: string, packageId: string) {
+    // Only the shared sessions and the student's own group count towards the certificate
+    const enr = await this.prisma.enrollment.findUnique({ where: { userId_packageId: { userId, packageId } }, select: { groupId: true } });
     const sessions = await this.prisma.session.findMany({
-      where: { packageId },
+      where: { packageId, OR: [{ groupId: null }, ...(enr?.groupId ? [{ groupId: enr.groupId }] : [])] },
       select: { id: true, progress: { where: { userId }, select: { completed: true } }, attendance: { where: { userId }, select: { attendedSeconds: true } } },
     });
     const done = sessions.filter((s) => s.progress[0]?.completed || (s.attendance[0]?.attendedSeconds ?? 0) >= LIVE_MIN_SECONDS).length;

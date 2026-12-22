@@ -1,11 +1,13 @@
 export type Role = 'STUDENT' | 'PARENT' | 'INSTRUCTOR' | 'ASSISTANT' | 'ADMIN';
 export type Track = 'KIDS' | 'SCHOOL' | 'COLLEGE';
+export type Grade = 'SEC_1' | 'SEC_2';
+export const GRADE_LABEL: Record<Grade, string> = { SEC_1: 'Secondary 1', SEC_2: 'Secondary 2' };
 export type Billing = 'ONE_TIME' | 'MONTHLY';
 export type PayMethod = 'CARD' | 'WALLET' | 'INSTALLMENTS' | 'FAWRY' | 'INSTAPAY';
 export type PayStatus = 'PENDING' | 'AWAITING_REVIEW' | 'PAID' | 'FAILED' | 'REFUNDED';
 
 export interface Me {
-  id: string; name: string; email: string; phone?: string | null; role: Role; track: Track | null; avatar: string | null;
+  id: string; name: string; email: string; phone?: string | null; role: Role; track: Track | null; grade?: Grade | null; avatar: string | null;
   children: { id: string; name: string; track: Track | null }[];
   /** False right after sign-up, until they chose student/parent, track and mobile */
   profileComplete: boolean;
@@ -23,6 +25,8 @@ export interface Package {
   thumbnail?: string | null;
   _count?: { sessions: number; enrollments: number };
   sessions?: { id: string; order: number; title: string; type: 'LIVE' | 'RECORDED'; startsAt: string | null; durationMin: number }[];
+  /** The free first session, when it has a recording */
+  trialSessionId?: string | null;
 }
 
 export interface SessionSummary {
@@ -30,11 +34,14 @@ export interface SessionSummary {
   packageId: string; packageName: string; instructorName: string | null; hasRecording: boolean; youtubeId?: string | null; isLiveNow: boolean;
   completed: boolean; dueAt: string | null; submission: { status: 'SUBMITTED' | 'GRADED'; score: number | null } | null;
   quizScore: number | null; pendingSubmissions: number;
+  groupId?: string | null;
 }
 
 export interface SessionDetail extends SessionSummary {
   /** Seconds into the recording where the student stopped last time */
   resumeAt: number;
+  /** The person is not enrolled and is watching the free first session */
+  trial?: boolean; lockedCount?: number;
   description: string | null;
   package: { id: string; name: string; track: Track };
   instructor: { id: string; name: string } | null;
@@ -81,7 +88,7 @@ export interface MyCourse {
 export interface CatalogPackage extends Package { enrolled: boolean }
 
 export interface Profile {
-  id: string; name: string; email: string; phone: string | null; parentPhone: string | null; role: Role; track: Track | null;
+  id: string; name: string; email: string; phone: string | null; parentPhone: string | null; role: Role; track: Track | null; grade?: Grade | null;
   avatar: string | null; createdAt: string; hasGoogle: boolean;
   emailNotifications: boolean; termsAcceptedAt: string | null; guardianConsentAt: string | null;
 }
@@ -151,10 +158,11 @@ export interface AdminCourseDetail {
   id: string; name: string; track: Track; description: string; priceOneTime: number; priceMonthly: number | null; isPublished: boolean; installmentsAllowed: boolean;
   totals: { revenue: number; paidPayments: number; discounts: number; pending: number; students: number; sessions: number };
   instructors: { id: string; name: string; email: string; avatar: string | null; sessions: number }[];
-  sessions: { id: string; order: number; title: string; type: string; startsAt: string | null; instructorName: string | null }[];
+  groups: { id: string; name: string }[];
+  sessions: { id: string; order: number; title: string; type: string; startsAt: string | null; groupId: string | null; instructorName: string | null }[];
   students: {
     enrollmentId: string; id: string; name: string; email: string; phone: string | null; role: Role; track: Track | null; avatar: string | null;
-    billing: Billing; status: string; active: boolean; activeUntil: string | null; enrolledAt: string; joinedAt: string; completedSessions: number;
+    billing: Billing; status: string; active: boolean; activeUntil: string | null; enrolledAt: string; joinedAt: string; completedSessions: number; totalSessions: number; groupId: string | null; groupName: string | null;
     parent: { name: string; email: string; phone: string | null } | null;
   }[];
   payments: {

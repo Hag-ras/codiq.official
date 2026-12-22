@@ -39,6 +39,8 @@ export const ar: Record<string, string> = {
   'Logging in…': 'جاري الدخول…', 'Already have one?': 'عندك حساب؟',
   "We couldn't find a Codiq account for that Google email. Choose student or parent below, then continue with Google.": 'مالقيناش حساب كوديك بإيميل جوجل ده. اختار طالب أو ولي أمر تحت وبعدين كمّل بجوجل.',
   "I'm a student": 'أنا طالب', "I'm a parent": 'أنا ولي أمر', 'Full name': 'الاسم بالكامل', 'Mobile (optional)': 'الموبايل (اختياري)',
+  'School year': 'السنة الدراسية', 'Secondary 1': 'الصف الأول الثانوي', 'Secondary 2': 'الصف الثاني الثانوي', 'Choose your school year': 'اختر سنتك الدراسية', 'Your secondary-school year, so we can match the right classes.': 'سنتك في الثانوي، علشان نختار الحصص المناسبة.',
+  'Free trial': 'تجربة مجانية', 'Locked': 'مقفول', 'locked': 'مقفولة', 'Try the first session free': 'جرّب أول حصة مجاناً', 'Details & free trial': 'التفاصيل وتجربة مجانية', 'Enrol to unlock everything': 'اشترك علشان تفتح كل الحصص', 'This is the first session, free to try. The other sessions are locked until you enrol.': 'دي أول حصة وتقدر تجرّبها مجاناً. باقي الحصص مقفولة لحد ما تشترك.', 'Free to watch with a Codiq account. No payment needed.': 'مجاناً بحساب كوديك. من غير دفع.', 'Sessions are being added.': 'الحصص بتتضاف قريب.',
   'Used for Fawry and wallet payments': 'بيُستخدم في الدفع بفوري والمحافظ', 'Track': 'المسار',
   'After signing up, link your children from your dashboard. They need their own student account first.': 'بعد التسجيل اربط أولادك من لوحة التحكم. لازم يكون عندهم حساب طالب الأول.',
   'Creating…': 'جاري الإنشاء…', 'Create account': 'إنشاء الحساب',

@@ -28,6 +28,12 @@ enum Track {
   COLLEGE
 }
 
+/// Egyptian secondary-school (Thanaweya Amma) year, chosen by SCHOOL-track students
+enum Grade {
+  SEC_1
+  SEC_2
+}
+
 enum SessionType {
   LIVE
   RECORDED
@@ -65,49 +71,51 @@ enum SubmissionStatus {
 }
 
 model User {
-  id                String    @id @default(cuid())
+  id                 String    @id @default(cuid())
   /// Last time the person had the site open (updated when they connect and when they leave)
-  lastSeenAt        DateTime?
-  email             String    @unique
-  passwordHash      String
+  lastSeenAt         DateTime?
+  email              String    @unique
+  passwordHash       String
   /// Google account id (the "sub" claim). Null for email/password-only accounts.
-  googleId          String?   @unique
+  googleId           String?   @unique
   /// Google profile picture URL (fallback)
-  avatarUrl         String?
+  avatarUrl          String?
   /// Storage key of an uploaded profile picture (takes priority over avatarUrl)
-  avatarKey         String?
-  name              String
-  phone             String?
+  avatarKey          String?
+  name               String
+  phone              String?
   /// Students: a parent's or guardian's mobile (required, different from their own)
-  parentPhone       String?
-  role              Role      @default(STUDENT)
-  track             Track?
-  parentId          String?
-  parent            User?     @relation("ParentChildren", fields: [parentId], references: [id])
-  children          User[]    @relation("ParentChildren")
-  refreshTokenHash  String?
-  resetTokenHash    String?
-  resetTokenExpires DateTime?
+  parentPhone        String?
+  role               Role      @default(STUDENT)
+  track              Track?
+  /// Secondary-school year (SCHOOL track students)
+  grade              Grade?
+  parentId           String?
+  parent             User?     @relation("ParentChildren", fields: [parentId], references: [id])
+  children           User[]    @relation("ParentChildren")
+  refreshTokenHash   String?
+  resetTokenHash     String?
+  resetTokenExpires  DateTime?
   /// Email address confirmation: when they confirmed it, and the pending link (stored hashed)
-  emailVerifiedAt   DateTime?
-  emailVerifyHash   String?
+  emailVerifiedAt    DateTime?
+  emailVerifyHash    String?
   emailVerifyExpires DateTime?
-  createdAt         DateTime  @default(now())
+  createdAt          DateTime  @default(now())
   /// When they accepted the Terms and Privacy Policy (and which version)
-  termsAcceptedAt   DateTime?
-  termsVersion      String?
+  termsAcceptedAt    DateTime?
+  termsVersion       String?
   /// Set once they chose student/parent, track and mobile. Null right after sign-up, so the app asks for them first.
   profileCompletedAt DateTime?
   /// Set when a parent/guardian linked to this student account confirmed they are the legal guardian
-  guardianConsentAt DateTime?
+  guardianConsentAt  DateTime?
   /// Class reminders, renewal reminders, grade and progress emails. Users can turn this off in their profile.
-  emailNotifications Boolean  @default(true)
+  emailNotifications Boolean   @default(true)
   /// Language of the emails we send them ('en' or 'ar'), taken from the site language when they sign up
-  language          String    @default("en")
+  language           String    @default("en")
   /// Secret in the link of their calendar feed (.ics). Null until they ask for one; regenerate to revoke.
-  calendarToken     String?   @unique
+  calendarToken      String?   @unique
   /// Set when the person asked to delete their account: personal data is erased, payment records are kept for accounting
-  deletedAt         DateTime?
+  deletedAt          DateTime?
 
   enrollments            Enrollment[]
   paymentsMade           Payment[]           @relation("Payer")
@@ -128,44 +136,63 @@ model User {
 
 /// Prices are stored in piasters (1 EGP = 100).
 model Package {
-  id                  String       @id @default(cuid())
-  slug                String       @unique
+  id                  String         @id @default(cuid())
+  slug                String         @unique
   name                String
   track               Track
   description         String
   priceOneTime        Int
   priceMonthly        Int?
-  installmentsAllowed Boolean      @default(false)
-  isPublished         Boolean      @default(true)
-  /** Cover picture shown on the shop and course cards */
+  installmentsAllowed Boolean        @default(false)
+  isPublished         Boolean        @default(true)
+  /**
+   * Cover picture shown on the shop and course cards
+   */
   thumbnailKey        String?
-  createdAt           DateTime     @default(now())
+  createdAt           DateTime       @default(now())
   sessions            Session[]
   enrollments         Enrollment[]
   payments            Payment[]
   coupons             Coupon[]
   certificates        Certificate[]
+  groups              PackageGroup[]
+}
+
+/// A class group inside a package. Each group has its own sessions (own recordings and dates) and its own progress.
+model PackageGroup {
+  id          String       @id @default(cuid())
+  packageId   String
+  package     Package      @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  name        String
+  createdAt   DateTime     @default(now())
+  enrollments Enrollment[]
+  sessions    Session[]
+
+  @@unique([packageId, name])
 }
 
 model Session {
-  id           String      @id @default(cuid())
+  id           String        @id @default(cuid())
   packageId    String
-  package      Package     @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  package      Package       @relation(fields: [packageId], references: [id], onDelete: Cascade)
   order        Int
   title        String
   description  String?
   type         SessionType
   startsAt     DateTime?
-  durationMin  Int         @default(60)
+  durationMin  Int           @default(60)
+  /// null = shared by every student of the package; set = only for that group
+  groupId      String?
+  group        PackageGroup? @relation(fields: [groupId], references: [id], onDelete: Cascade)
   instructorId String?
-  instructor   User?       @relation("Instructor", fields: [instructorId], references: [id])
+  instructor   User?         @relation("Instructor", fields: [instructorId], references: [id])
   /// Storage key of the recording (uploaded, or produced by LiveKit egress)
   videoKey     String?
   /// YouTube video id (unlisted video embedded in the player). Used instead of an uploaded file.
   youtubeId    String?
   /// Set when the host ends a live class: nobody but a host can come back in
   endedAt      DateTime?
-  createdAt    DateTime    @default(now())
+  createdAt    DateTime      @default(now())
 
   materials  Material[]
   assignment Assignment?
@@ -175,7 +202,8 @@ model Session {
   ratings    SessionRating[]
   recordings SessionRecording[]
 
-  @@unique([packageId, order])
+  @@unique([packageId, groupId, order])
+  @@index([packageId, groupId])
 }
 
 /// One recorded part of a class ("Part 1", "Part 2"…). Session.videoKey stays the first part, so older code keeps working.
@@ -271,6 +299,9 @@ model Enrollment {
   status      EnrollmentStatus @default(ACTIVE)
   /// null = lifetime (one-time purchase). Monthly plans extend this by 30 days per payment.
   activeUntil DateTime?
+  /// The class group the student belongs to inside the package (null = not placed yet)
+  groupId     String?
+  group       PackageGroup?    @relation(fields: [groupId], references: [id], onDelete: SetNull)
   createdAt   DateTime         @default(now())
 
   @@unique([userId, packageId])
@@ -304,46 +335,46 @@ model Payment {
 }
 
 model SessionProgress {
-  id             String  @id @default(cuid())
-  userId         String
-  user           User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  sessionId      String
-  session        Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  watchedSeconds Int     @default(0)
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId       String
+  session         Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  watchedSeconds  Int       @default(0)
   /// Where the video was last left, so it resumes from there
-  positionSeconds Int    @default(0)
-  completed      Boolean @default(false)
-  attendedLive   Boolean @default(false)
+  positionSeconds Int       @default(0)
+  completed       Boolean   @default(false)
+  attendedLive    Boolean   @default(false)
   /// Times the student played the recording (plays within 30 minutes count once)
-  views          Int       @default(0)
-  firstViewedAt  DateTime?
-  lastViewedAt   DateTime?
+  views           Int       @default(0)
+  firstViewedAt   DateTime?
+  lastViewedAt    DateTime?
   /// Last time they worked on this session (used for streaks and the weekly summary)
-  updatedAt      DateTime @default(now()) @updatedAt
+  updatedAt       DateTime  @default(now()) @updatedAt
 
   @@unique([userId, sessionId])
 }
 
 /// Who was in a live class, for how long, and how engaged they were. Filled by client heartbeats every ~30s.
 model LiveAttendance {
-  id              String   @id @default(cuid())
+  id              String    @id @default(cuid())
   sessionId       String
-  session         Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  session         Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   userId          String
-  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  firstJoinAt     DateTime @default(now())
-  lastSeenAt      DateTime @default(now())
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstJoinAt     DateTime  @default(now())
+  lastSeenAt      DateTime  @default(now())
   /// Times they came back after leaving (1 = joined once)
-  joins           Int      @default(1)
-  attendedSeconds Int      @default(0)
+  joins           Int       @default(1)
+  attendedSeconds Int       @default(0)
   /// Seconds the class tab was visible and focused
-  activeSeconds   Int      @default(0)
-  camSeconds      Int      @default(0)
-  micSeconds      Int      @default(0)
+  activeSeconds   Int       @default(0)
+  camSeconds      Int       @default(0)
+  micSeconds      Int       @default(0)
   /// Chat messages, raised hands, board strokes and code runs
-  interactions    Int      @default(0)
+  interactions    Int       @default(0)
   /// Promoted by the host: gets host controls in this class
-  cohost          Boolean  @default(false)
+  cohost          Boolean   @default(false)
   /// Removed by the host: cannot rejoin this class
   removedAt       DateTime?
 
@@ -409,25 +440,25 @@ model SupportThread {
 }
 
 model SupportChatMessage {
-  id        String        @id @default(cuid())
-  threadId  String
-  thread    SupportThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
-  senderId  String
-  fromStaff Boolean
-  body      String
-  createdAt DateTime      @default(now())
+  id            String        @id @default(cuid())
+  threadId      String
+  thread        SupportThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  senderId      String
+  fromStaff     Boolean
+  body          String
+  createdAt     DateTime      @default(now())
   /// An image or document sent with the message
   /// Reactions: { personId: emoji } (one per person; a guest's id is the thread id)
-  reactions Json          @default("{}")
-  fileKey   String?
-  fileName  String?
-  fileType  String?
-  fileSize  Int?
+  reactions     Json          @default("{}")
+  fileKey       String?
+  fileName      String?
+  fileType      String?
+  fileSize      Int?
   /// Result of the automatic check of the file (null when there is no file)
-  fileCheck      FileCheck?
-  fileCheckNote  String?
-  fileCheckedAt  DateTime?
-  fileCheckedBy  String?
+  fileCheck     FileCheck?
+  fileCheckNote String?
+  fileCheckedAt DateTime?
+  fileCheckedBy String?
 
   @@index([threadId, createdAt])
   @@index([fileCheck])
@@ -450,13 +481,13 @@ enum LinkStatus {
 
 /// A parent asks to be linked to an existing student account. The student must accept before the parent sees anything.
 model ParentLinkRequest {
-  id        String     @id @default(cuid())
-  parentId  String
-  parent    User       @relation("LinkParent", fields: [parentId], references: [id], onDelete: Cascade)
-  studentId String
-  student   User       @relation("LinkStudent", fields: [studentId], references: [id], onDelete: Cascade)
-  status    LinkStatus @default(PENDING)
-  createdAt DateTime   @default(now())
+  id                  String     @id @default(cuid())
+  parentId            String
+  parent              User       @relation("LinkParent", fields: [parentId], references: [id], onDelete: Cascade)
+  studentId           String
+  student             User       @relation("LinkStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  status              LinkStatus @default(PENDING)
+  createdAt           DateTime   @default(now())
   /// The parent ticked "I am this student's parent or legal guardian"
   guardianConfirmedAt DateTime?
 

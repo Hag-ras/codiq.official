@@ -21,7 +21,7 @@ class ViewController {
   @Roles(Role.STUDENT)
   @Post(':id/view') @HttpCode(204)
   async view(@CurrentUser() u: AuthUser, @Param('id') id: string) {
-    await this.access.assertSessionAccess(u, id);
+    await this.access.assertSessionOrTrial(u, id);
     const key = { userId: u.id, sessionId: id };
     const now = new Date();
     await this.prisma.sessionProgress.upsert({ where: { userId_sessionId: key }, create: key, update: {} });
@@ -85,7 +85,7 @@ class AdminViewsController {
     const u = await this.prisma.user.findUnique({
       where: { id },
       select: {
-        ...person, phone: true, parentPhone: true, role: true, track: true, createdAt: true, lastSeenAt: true,
+        ...person, phone: true, parentPhone: true, role: true, track: true, grade: true, createdAt: true, lastSeenAt: true,
         parent: { select: { id: true, name: true } }, children: { select: { id: true, name: true } },
       },
     });

@@ -1,11 +1,95 @@
-import { Controller, Get, Module, NotFoundException, Param } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, Module, NotFoundException, Param, Patch, Post } from '@nestjs/common';
+import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { Role } from '@prisma/client';
 import { PrismaService } from '../common/infra.module';
 import { Roles } from '../common/decorators';
 import { avatarSrc } from '../common/avatar';
 import { AnalyticsController } from './analytics.controller';
 
+class GroupDto {
+  @IsString() @MinLength(1) @MaxLength(60) name!: string;
+}
+class PlaceDto {
+  /** null/empty takes the student out of any group */
+  @IsOptional() @IsString() groupId?: string | null;
+}
+
 const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+
+/** Class groups inside a package: each has its own sessions (recordings, dates) and its own progress. */
+@Roles(Role.ADMIN)
+@Controller('admin')
+class GroupsController {
+  constructor(private prisma: PrismaService) {}
+
+  @Get('courses/:id/groups')
+  async list(@Param('id') id: string) {
+    const [groups, shared, enrollments] = await Promise.all([
+      this.prisma.packageGroup.findMany({ where: { packageId: id }, orderBy: { createdAt: 'asc' }, include: { sessions: { orderBy: { order: 'asc' }, select: { id: true, order: true, title: true, type: true, videoKey: true, youtubeId: true } } } }),
+      this.prisma.session.findMany({ where: { packageId: id, groupId: null }, select: { id: true } }),
+      this.prisma.enrollment.findMany({ where: { packageId: id }, select: { id: true, groupId: true, userId: true, user: { select: { name: true, email: true } } } }),
+    ]);
+    const all = [...shared.map((s) => s.id), ...groups.flatMap((g) => g.sessions.map((s) => s.id))];
+    const done = await this.prisma.sessionProgress.findMany({ where: { sessionId: { in: all }, completed: true, userId: { in: enrollments.map((e) => e.userId) } }, select: { userId: true, sessionId: true, lastViewedAt: true, updatedAt: true } });
+    const doneBy = new Map<string, Set<string>>();
+    const lastBy = new Map<string, Date>();
+    for (const r of done) {
+      doneBy.set(r.userId, (doneBy.get(r.userId) ?? new Set()).add(r.sessionId));
+      const at = r.lastViewedAt ?? r.updatedAt;
+      if (!lastBy.get(r.userId) || at > lastBy.get(r.userId)!) lastBy.set(r.userId, at);
+    }
+    const sharedIds = new Set(shared.map((s) => s.id));
+    const student = (e: (typeof enrollments)[number], own: Set<string>) => {
+      const mine = new Set([...sharedIds, ...own]);
+      const have = doneBy.get(e.userId) ?? new Set<string>();
+      return { enrollmentId: e.id, name: e.user.name, email: e.user.email, completed: [...mine].filter((x) => have.has(x)).length, total: mine.size, lastActive: lastBy.get(e.userId) ?? null };
+    };
+    return {
+      sharedSessions: shared.length,
+      groups: groups.map((g) => ({
+        id: g.id, name: g.name,
+        sessions: g.sessions.map((s) => ({ id: s.id, order: s.order, title: s.title, type: s.type, hasRecording: !!s.videoKey || !!s.youtubeId })),
+        students: enrollments.filter((e) => e.groupId === g.id).map((e) => student(e, new Set(g.sessions.map((s) => s.id)))),
+      })),
+      unplaced: enrollments.filter((e) => !e.groupId).map((e) => student(e, new Set())),
+    };
+  }
+
+  @Post('courses/:id/groups') @HttpCode(201)
+  async create(@Param('id') id: string, @Body() dto: GroupDto) {
+    if (!(await this.prisma.package.findUnique({ where: { id }, select: { id: true } }))) throw new NotFoundException('Course not found');
+    const name = dto.name.trim();
+    if (await this.prisma.packageGroup.findFirst({ where: { packageId: id, name } })) throw new ConflictException('A group with this name already exists');
+    return this.prisma.packageGroup.create({ data: { packageId: id, name } });
+  }
+
+  @Patch('groups/:gid')
+  async rename(@Param('gid') gid: string, @Body() dto: GroupDto) {
+    const g = await this.prisma.packageGroup.findUnique({ where: { id: gid } });
+    if (!g) throw new NotFoundException('Group not found');
+    const name = dto.name.trim();
+    if (await this.prisma.packageGroup.findFirst({ where: { packageId: g.packageId, name, id: { not: gid } } })) throw new ConflictException('A group with this name already exists');
+    return this.prisma.packageGroup.update({ where: { id: gid }, data: { name } });
+  }
+
+  /** Only an empty group can go: its sessions hold recordings, so move or delete those first. */
+  @Delete('groups/:gid') @HttpCode(204)
+  async remove(@Param('gid') gid: string) {
+    const n = await this.prisma.session.count({ where: { groupId: gid } });
+    if (n) throw new ConflictException(`This group still has ${n} session(s). Delete them first so no recording is lost`);
+    await this.prisma.packageGroup.delete({ where: { id: gid } }).catch(() => { throw new NotFoundException('Group not found'); });
+  }
+
+  /** Puts a student into a group (or takes them out with groupId null). */
+  @Patch('enrollments/:eid/group') @HttpCode(204)
+  async place(@Param('eid') eid: string, @Body() dto: PlaceDto) {
+    const e = await this.prisma.enrollment.findUnique({ where: { id: eid }, select: { packageId: true } });
+    if (!e) throw new NotFoundException('Enrollment not found');
+    const groupId = dto.groupId || null;
+    if (groupId && !(await this.prisma.packageGroup.findFirst({ where: { id: groupId, packageId: e.packageId }, select: { id: true } }))) throw new BadRequestException('That group is not in this package');
+    await this.prisma.enrollment.update({ where: { id: eid }, data: { groupId } });
+  }
+}
 
 @Roles(Role.ADMIN)
 @Controller('admin')
@@ -65,7 +149,7 @@ class AdminController {
       include: {
         sessions: {
           orderBy: { order: 'asc' },
-          select: { id: true, order: true, title: true, type: true, startsAt: true, instructor: { select: { id: true, name: true, email: true, avatarKey: true, avatarUrl: true } } },
+          select: { id: true, order: true, title: true, type: true, startsAt: true, groupId: true, instructor: { select: { id: true, name: true, email: true, avatarKey: true, avatarUrl: true } } },
         },
         enrollments: {
           orderBy: { createdAt: 'desc' },
@@ -84,10 +168,12 @@ class AdminController {
 
     const now = new Date();
     const userIds = pkg.enrollments.map((e) => e.userId);
-    const done = await this.prisma.sessionProgress.groupBy({
-      by: ['userId'], where: { sessionId: { in: pkg.sessions.map((s) => s.id) }, userId: { in: userIds }, completed: true }, _count: { _all: true },
-    });
-    const doneBy = new Map(done.map((d) => [d.userId, d._count._all]));
+    // A student's progress counts the shared sessions plus their own group's
+    const scope = (groupId: string | null) => pkg.sessions.filter((s) => !s.groupId || s.groupId === groupId);
+    const doneRows = await this.prisma.sessionProgress.findMany({ where: { sessionId: { in: pkg.sessions.map((s) => s.id) }, userId: { in: userIds }, completed: true }, select: { userId: true, sessionId: true } });
+    const doneBy = new Map<string, Set<string>>();
+    for (const r of doneRows) doneBy.set(r.userId, (doneBy.get(r.userId) ?? new Set()).add(r.sessionId));
+    const groups = await this.prisma.packageGroup.findMany({ where: { packageId: id }, orderBy: { createdAt: 'asc' }, select: { id: true, name: true } });
 
     const instructors = new Map<string, { id: string; name: string; email: string; avatar: string | null; sessions: number }>();
     for (const s of pkg.sessions) {
@@ -107,11 +193,14 @@ class AdminController {
         students: pkg.enrollments.length, sessions: pkg.sessions.length,
       },
       instructors: [...instructors.values()],
-      sessions: pkg.sessions.map((s) => ({ id: s.id, order: s.order, title: s.title, type: s.type, startsAt: s.startsAt, instructorName: s.instructor?.name ?? null })),
+      groups,
+      sessions: pkg.sessions.map((s) => ({ id: s.id, order: s.order, title: s.title, type: s.type, startsAt: s.startsAt, groupId: s.groupId, instructorName: s.instructor?.name ?? null })),
       students: pkg.enrollments.map((e) => ({
         enrollmentId: e.id, billing: e.billing, status: e.status, activeUntil: e.activeUntil, enrolledAt: e.createdAt,
         active: e.status === 'ACTIVE' && (!e.activeUntil || e.activeUntil > now),
-        completedSessions: doneBy.get(e.userId) ?? 0,
+        groupId: e.groupId, groupName: groups.find((g) => g.id === e.groupId)?.name ?? null,
+        completedSessions: scope(e.groupId).filter((s) => doneBy.get(e.userId)?.has(s.id)).length,
+        totalSessions: scope(e.groupId).length,
         id: e.user.id, name: e.user.name, email: e.user.email, phone: e.user.phone, role: e.user.role, track: e.user.track, joinedAt: e.user.createdAt,
         avatar: avatarSrc({ id: e.user.id, avatarKey: e.user.avatarKey, avatarUrl: e.user.avatarUrl }),
         parent: e.user.parent,
@@ -180,5 +269,5 @@ class AdminController {
   }
 }
 
-@Module({ controllers: [AdminController, AnalyticsController] })
+@Module({ controllers: [AdminController, GroupsController, AnalyticsController] })
 export class AdminModule {}

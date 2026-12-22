@@ -57,6 +57,8 @@ class QuizDto {
 }
 export class CreateSessionDto {
   @IsString() packageId!: string;
+  /** Put the session in one class group of the package (omit for a session shared by every group) */
+  @IsOptional() @IsString() groupId?: string;
   @IsString() @MinLength(2) title!: string;
   @IsOptional() @IsString() description?: string;
   @IsEnum(SessionType) type!: SessionType;
@@ -102,7 +104,7 @@ export class SessionsService {
     const end = start ? new Date(start.getTime() + s.durationMin * 60_000) : null;
     return {
       id: s.id, order: s.order, title: s.title, type: s.type, startsAt: s.startsAt, durationMin: s.durationMin,
-      packageId: s.packageId, packageName: s.package?.name, instructorName: s.instructor?.name ?? null,
+      packageId: s.packageId, packageName: s.package?.name, groupId: s.groupId ?? null, instructorName: s.instructor?.name ?? null,
       hasRecording: !!s.videoKey || !!s.youtubeId,
       isLiveNow: s.type === 'LIVE' && !s.endedAt && !!start && now.getTime() >= start.getTime() - 15 * 60_000 && now <= end!,
       completed: s.progress?.[0]?.completed ?? false,
@@ -117,10 +119,11 @@ export class SessionsService {
     if (user.role === Role.STUDENT) {
       const enrollments = await this.prisma.enrollment.findMany({
         where: { userId: user.id, ...activeEnrollment() },
-        include: { package: { select: { id: true, name: true, track: true } } },
+        include: { package: { select: { id: true, name: true, track: true } }, group: { select: { name: true } } },
       });
       const sessions = await this.prisma.session.findMany({
-        where: { packageId: { in: enrollments.map((e) => e.packageId) } },
+        // shared sessions, plus the sessions of the group the student was placed in
+        where: { OR: enrollments.map((e) => ({ packageId: e.packageId, OR: [{ groupId: null }, ...(e.groupId ? [{ groupId: e.groupId }] : [])] })) },
         orderBy: [{ packageId: 'asc' }, { order: 'asc' }],
         include: {
           package: { select: { name: true } },
@@ -131,7 +134,7 @@ export class SessionsService {
         },
       });
       return {
-        packages: enrollments.map((e) => ({ ...e.package, billing: e.billing, activeUntil: e.activeUntil })),
+        packages: enrollments.map((e) => ({ ...e.package, billing: e.billing, activeUntil: e.activeUntil, groupName: e.group?.name ?? null })),
         sessions: sessions.map((s) => this.summary(s)),
       };
     }
@@ -149,7 +152,8 @@ export class SessionsService {
   }
 
   async detail(user: AuthUser, id: string) {
-    await this.access.assertSessionAccess(user, id);
+    const access = await this.access.assertSessionOrTrial(user, id);
+    const trial = !!access.trial;
     const isStudent = user.role === Role.STUDENT;
     const s = await this.prisma.session.findUniqueOrThrow({
       where: { id },
@@ -169,19 +173,21 @@ export class SessionsService {
     const mine = isStudent ? await this.prisma.sessionProgress.findUnique({ where: { userId_sessionId: { userId: user.id, sessionId: id } }, select: { positionSeconds: true } }) : null;
     const attempted = !!(s.quiz as any)?.attempts?.length;
     const showAnswers = !isStudent || attempted;
+    const locked = trial ? await this.prisma.session.count({ where: { packageId: s.packageId, id: { not: s.id }, OR: [{ groupId: null }, { groupId: s.groupId }] } }) : 0;
     return {
       ...this.summary(s),
+      trial, lockedCount: locked,
       youtubeId: s.youtubeId ?? null,
       resumeAt: mine?.positionSeconds ?? 0,
       description: s.description,
       package: s.package,
       instructor: s.instructor,
-      materials: s.materials,
-      assignment: s.assignment && {
+      materials: trial ? [] : s.materials,
+      assignment: !trial && s.assignment && {
         id: s.assignment.id, title: s.assignment.title, brief: s.assignment.brief, dueAt: s.assignment.dueAt, maxScore: s.assignment.maxScore,
         mySubmission: (s.assignment as any).submissions?.[0] ?? null,
       },
-      quiz: s.quiz && {
+      quiz: !trial && s.quiz && {
         id: s.quiz.id, title: s.quiz.title, passScore: s.quiz.passScore,
         lastAttempt: (s.quiz as any).attempts?.[0] ?? null,
         questions: s.quiz.questions.map((q) => ({ id: q.id, text: q.text, options: q.options, ...(showAnswers ? { correctIndex: q.correctIndex } : {}) })),
@@ -191,6 +197,8 @@ export class SessionsService {
 
   async create(dto: CreateSessionDto) {
     if (!(await this.prisma.package.findUnique({ where: { id: dto.packageId } }))) throw new NotFoundException('Package not found');
+    const groupId = dto.groupId || null;
+    if (groupId && !(await this.prisma.packageGroup.findFirst({ where: { id: groupId, packageId: dto.packageId } }))) throw new BadRequestException('That group is not in this package');
     if (dto.type === 'LIVE' && !dto.startsAt) throw new BadRequestException('Live sessions need a start time');
     let youtubeId: string | null = null;
     if (dto.youtubeUrl?.trim()) {
@@ -201,10 +209,10 @@ export class SessionsService {
       if (q.correctIndex >= q.options.length) throw new BadRequestException(`Question ${i + 1}: pick a correct answer`);
     });
     const order =
-      dto.order ?? ((await this.prisma.session.aggregate({ where: { packageId: dto.packageId }, _max: { order: true } }))._max.order ?? 0) + 1;
+      dto.order ?? ((await this.prisma.session.aggregate({ where: { packageId: dto.packageId, groupId }, _max: { order: true } }))._max.order ?? 0) + 1;
     const created = await this.prisma.session.create({
       data: {
-        packageId: dto.packageId, order, title: dto.title, description: dto.description, type: dto.type,
+        packageId: dto.packageId, groupId, order, title: dto.title, description: dto.description, type: dto.type,
         startsAt: dto.startsAt ? new Date(dto.startsAt) : null, durationMin: dto.durationMin ?? 60,
         instructorId: dto.instructorId, videoKey: dto.videoKey, youtubeId,
         materials: dto.materials?.length ? { create: dto.materials } : undefined,
@@ -293,7 +301,7 @@ export class SessionsService {
   }
 
   async recordingUrl(user: AuthUser, id: string, partId?: string) {
-    await this.access.assertSessionAccess(user, id);
+    await this.access.assertSessionOrTrial(user, id); // the free first session plays for anyone signed in
     const s = await this.prisma.session.findUniqueOrThrow({ where: { id }, select: { videoKey: true, youtubeId: true, recordings: { orderBy: { position: 'asc' }, select: { id: true, label: true, key: true } } } });
     if (s.youtubeId) return { youtubeId: s.youtubeId };
     // A class recorded in parts: the player gets the list and plays the one asked for (the first by default)
@@ -409,7 +417,7 @@ export class SessionsService {
   }
 
   async progress(user: AuthUser, id: string, dto: ProgressDto) {
-    const session = await this.access.assertSessionAccess(user, id);
+    const session = await this.access.assertSessionOrTrial(user, id);
     const where = { userId_sessionId: { userId: user.id, sessionId: id } };
     const old = await this.prisma.sessionProgress.findUnique({ where, select: { watchedSeconds: true } });
     const position = dto.positionSeconds ?? dto.watchedSeconds;
@@ -435,8 +443,8 @@ class SessionsController {
   all(@Query('packageId') packageId?: string) {
     return this.prisma.session.findMany({
       where: packageId ? { packageId } : {},
-      orderBy: [{ packageId: 'asc' }, { order: 'asc' }],
-      include: { package: { select: { name: true } }, instructor: { select: { name: true } }, _count: { select: { materials: true } } },
+      orderBy: [{ packageId: 'asc' }, { groupId: 'asc' }, { order: 'asc' }],
+      include: { group: { select: { id: true, name: true } }, package: { select: { name: true } }, instructor: { select: { name: true } }, _count: { select: { materials: true } } },
     });
   }
 

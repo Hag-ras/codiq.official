@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { useFieldArray, useForm } from 'react-hook-form';
@@ -10,7 +10,7 @@ import type { Package } from '@/lib/types';
 
 type Material = { name: string; fileKey: string; sizeBytes: number; mimeType: string };
 type Values = {
-  packageId: string; title: string; description: string; type: 'LIVE' | 'RECORDED';
+  packageId: string; groupId: string; title: string; description: string; type: 'LIVE' | 'RECORDED';
   startsAt: string; durationMin: number; instructorId: string; youtubeUrl?: string;
   assignmentTitle: string; assignmentBrief: string; assignmentDue: string; maxScore: number;
   questions: { text: string; options: { value: string }[]; correctIndex: number }[];
@@ -30,6 +30,18 @@ export default function NewSessionPage() {
   const [uploading, setUploading] = useState('');
   const [error, setError] = useState('');
   const type = watch('type');
+  const packageId = watch('packageId');
+  const { data: groupData } = useQuery({ queryKey: ['course-groups', packageId], queryFn: () => api<{ groups: { id: string; name: string }[] }>(`/admin/courses/${packageId}/groups`), enabled: !!packageId });
+  // Coming from a group's "Add session" button: preselect its course and group
+  useEffect(() => {
+    if (!packages?.length) return;
+    const q = new URLSearchParams(window.location.search);
+    if (q.get('package')) setValue('packageId', q.get('package')!);
+  }, [packages, setValue]);
+  useEffect(() => {
+    const g = new URLSearchParams(window.location.search).get('group');
+    if (g && groupData?.groups.some((x) => x.id === g)) setValue('groupId', g);
+  }, [groupData, setValue]);
 
   const upload = async (files: FileList | null, purpose: 'material' | 'recording') => {
     if (!files?.length) return;
@@ -52,7 +64,7 @@ export default function NewSessionPage() {
       await api('/sessions', {
         method: 'POST',
         json: {
-          packageId: v.packageId, title: v.title, description: v.description || undefined, type: v.type,
+          packageId: v.packageId, groupId: v.groupId || undefined, title: v.title, description: v.description || undefined, type: v.type,
           startsAt: v.startsAt ? new Date(v.startsAt).toISOString() : undefined, durationMin: Number(v.durationMin),
           instructorId: v.instructorId || undefined, videoKey: video?.fileKey, youtubeUrl: v.youtubeUrl?.trim() || undefined, materials,
           assignment: v.assignmentTitle ? { title: v.assignmentTitle, brief: v.assignmentBrief, dueAt: v.assignmentDue ? new Date(v.assignmentDue).toISOString() : undefined, maxScore: Number(v.maxScore) } : undefined,
@@ -74,6 +86,14 @@ export default function NewSessionPage() {
               {packages?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </Select>
           </Field>
+          {!!groupData?.groups.length && (
+            <Field label="Class group" hint="Leave on “All groups” for a session every group sees. Pick a group to give that group its own recording.">
+              <Select {...register('groupId')} defaultValue="">
+                <option value="">All groups (shared)</option>
+                {groupData.groups.map((g) => <option key={g.id} value={g.id}>{g.name} only</option>)}
+              </Select>
+            </Field>
+          )}
           <Field label="Title" error={errors.title && 'Add a title'}><Input {...register('title', { required: true, minLength: 2 })} /></Field>
           <div className="sm:col-span-2"><Field label="Description"><Textarea rows={2} {...register('description')} /></Field></div>
           <Field label="Type">

@@ -56,7 +56,10 @@ export function PricingGrid({ packages, initialTrack }: { packages: Package[]; i
                   {billing === 'ONE_TIME' && p.installmentsAllowed ? ` · ${t('installments available')}` : ''}
                 </div>
               </div>
-              <ButtonLink href={`/checkout/${p.id}?billing=${billing}`}>{t('Enroll')}</ButtonLink>
+              <div className="flex flex-wrap gap-2">
+                <ButtonLink href={`/checkout/${p.id}?billing=${billing}`}>{t('Enroll')}</ButtonLink>
+                <ButtonLink href={`/packages/${p.slug}`} variant="secondary">{t('Details & free trial')}</ButtonLink>
+              </div>
             </div>
           );
         })}

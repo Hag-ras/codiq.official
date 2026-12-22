@@ -179,7 +179,7 @@ export class AuthService {
   async me(id: string) {
     const u = await this.prisma.user.findUniqueOrThrow({
       where: { id },
-      select: { id: true, email: true, name: true, phone: true, parentPhone: true, role: true, track: true, avatarKey: true, avatarUrl: true, profileCompletedAt: true, termsAcceptedAt: true, emailVerifiedAt: true, children: { select: { id: true, name: true, track: true } } },
+      select: { id: true, email: true, name: true, phone: true, parentPhone: true, role: true, track: true, grade: true, avatarKey: true, avatarUrl: true, profileCompletedAt: true, termsAcceptedAt: true, emailVerifiedAt: true, children: { select: { id: true, name: true, track: true } } },
     });
     const { avatarKey, avatarUrl, profileCompletedAt, termsAcceptedAt, emailVerifiedAt, ...rest } = u;
     // Staff accounts are made by an admin and never go through the profile step
@@ -208,6 +208,7 @@ export class AuthService {
       data: {
         role: isParent ? Role.PARENT : Role.STUDENT,
         track: isParent ? null : dto.track,
+        grade: !isParent && dto.track === 'SCHOOL' ? dto.grade ?? null : null,
         phone: dto.phone,
         parentPhone: isParent ? null : dto.parentPhone,
         profileCompletedAt: new Date(),

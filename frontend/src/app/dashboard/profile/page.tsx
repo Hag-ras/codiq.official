@@ -7,10 +7,10 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { api, uploadFile } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
-import { Badge, Button, Card, Field, Input, PageTitle } from '@/components/ui';
+import { Badge, Button, Card, Field, Input, PageTitle, Select } from '@/components/ui';
 import { PasswordInput } from '@/components/password-input';
 import { Avatar, toSquareJpeg } from '@/components/avatar';
-import type { Profile } from '@/lib/types';
+import { GRADE_LABEL, type Grade, type Profile } from '@/lib/types';
 import { useT } from '@/components/i18n-provider';
 import Link from 'next/link';
 
@@ -72,11 +72,12 @@ function ProfileForm({ me }: { me: Profile }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const { register, handleSubmit, formState } = useForm<z.infer<typeof profileSchema>>({ resolver: zodResolver(profileSchema), defaultValues: { name: me.name, phone: me.phone ?? '', parentPhone: me.parentPhone ?? '' } });
   const student = me.role === 'STUDENT';
+  const [grade, setGrade] = useState<Grade | ''>(me.grade ?? '');
   const onSubmit = handleSubmit(async (v) => {
     setMsg(null);
     if (student && !/^01[0125]\d{8}$/.test(v.parentPhone)) return setMsg({ ok: false, text: t("Enter your parent's mobile like 01012345678") });
     try {
-      await api('/account/profile', { method: 'PATCH', json: { name: v.name, phone: v.phone, ...(student ? { parentPhone: v.parentPhone } : {}) } });
+      await api('/account/profile', { method: 'PATCH', json: { name: v.name, phone: v.phone, ...(student ? { parentPhone: v.parentPhone } : {}), ...(student && me.track === 'SCHOOL' && grade ? { grade } : {}) } });
       qc.invalidateQueries({ queryKey: ['profile'] });
       setMsg({ ok: true, text: t('Saved') });
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
@@ -89,6 +90,14 @@ function ProfileForm({ me }: { me: Profile }) {
         <Field label={t('Email')} hint={t("Your email can't be changed here")}><Input value={me.email} disabled readOnly /></Field>
         <Field label={t('Mobile')} error={formState.errors.phone?.message ? t(formState.errors.phone.message) : undefined} hint={t('Used for Fawry and wallet payments')}><Input inputMode="numeric" placeholder="01012345678" {...register('phone')} /></Field>
         {student && <Field label={t("Parent's mobile")} hint={t('A parent or guardian we can reach. It can be the same as your number.')}><Input inputMode="numeric" placeholder="01012345678" {...register('parentPhone')} /></Field>}
+        {student && me.track === 'SCHOOL' && (
+          <Field label={t('School year')} hint={t('Your secondary-school year, so we can match the right classes.')}>
+            <Select value={grade} onChange={(e) => setGrade(e.target.value as Grade | '')}>
+              <option value="">{t('Choose…')}</option>
+              {(Object.keys(GRADE_LABEL) as Grade[]).map((g) => <option key={g} value={g}>{t(GRADE_LABEL[g])}</option>)}
+            </Select>
+          </Field>
+        )}
         {msg && <p className={msg.ok ? 'text-sm text-[#2f6449]' : 'rounded-lg bg-[#f7e1df] px-3 py-2 text-sm text-danger'}>{msg.text}</p>}
         <Button type="submit" disabled={formState.isSubmitting} className="self-start">{t('Save changes')}</Button>
       </form>

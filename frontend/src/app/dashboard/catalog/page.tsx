@@ -39,7 +39,7 @@ export default function CatalogPage() {
               <p className="text-[15px]">{p.description}</p>
               <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-2">
                 <div className="font-mono">{egp(p.priceOneTime)}{p.priceMonthly ? <span className="text-sm text-muted"> {t('or')} {egp(p.priceMonthly)}/{t('mo')}</span> : null}</div>
-                {p.enrolled ? <ButtonLink href="/dashboard/sessions" variant="ghost">{t('Open')}</ButtonLink> : <ButtonLink href={`/checkout/${p.id}`}>{t('Enroll')}</ButtonLink>}
+                {p.enrolled ? <ButtonLink href="/dashboard/sessions" variant="ghost">{t('Open')}</ButtonLink> : <span className="flex gap-2"><ButtonLink href={`/packages/${p.id}`} variant="secondary">{t('Details & free trial')}</ButtonLink><ButtonLink href={`/checkout/${p.id}`}>{t('Enroll')}</ButtonLink></span>}
               </div>
             </Card>
           ))}

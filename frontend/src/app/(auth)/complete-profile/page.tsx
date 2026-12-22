@@ -7,18 +7,20 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { api } from '@/lib/api';
 import { Button, Field, Input, Select, cx } from '@/components/ui';
-import { TRACK_AUDIENCE, TRACK_LABEL, type Me } from '@/lib/types';
+import { GRADE_LABEL, TRACK_AUDIENCE, TRACK_LABEL, type Grade, type Me } from '@/lib/types';
 import { useT } from '@/components/i18n-provider';
 
 const schema = z
   .object({
     accountType: z.enum(['STUDENT', 'PARENT']),
     track: z.enum(['KIDS', 'SCHOOL', 'COLLEGE']).optional(),
+    grade: z.enum(['SEC_1', 'SEC_2']).optional(),
     phone: z.string().regex(/^01[0125]\d{8}$/, 'Use an Egyptian mobile like 01012345678'),
     parentPhone: z.string(),
     acceptTerms: z.boolean(),
   })
   .refine((v) => v.accountType === 'PARENT' || !!v.track, { path: ['track'], message: 'Choose a track' })
+  .refine((v) => v.accountType === 'PARENT' || v.track !== 'SCHOOL' || !!v.grade, { path: ['grade'], message: 'Choose your school year' })
   .refine((v) => v.accountType === 'PARENT' || /^01[0125]\d{8}$/.test(v.parentPhone), { path: ['parentPhone'], message: "Enter your parent's mobile like 01012345678" });
 type Values = z.infer<typeof schema>;
 
@@ -54,7 +56,7 @@ export default function CompleteProfilePage() {
     try {
       await api('/auth/complete-profile', {
         method: 'POST',
-        json: { accountType: v.accountType, track: v.accountType === 'STUDENT' ? v.track : undefined, phone: v.phone, parentPhone: v.accountType === 'STUDENT' ? v.parentPhone : undefined, acceptTerms: v.acceptTerms || undefined },
+        json: { accountType: v.accountType, track: v.accountType === 'STUDENT' ? v.track : undefined, grade: v.accountType === 'STUDENT' && v.track === 'SCHOOL' ? v.grade : undefined, phone: v.phone, parentPhone: v.accountType === 'STUDENT' ? v.parentPhone : undefined, acceptTerms: v.acceptTerms || undefined },
       });
       router.replace('/dashboard');
       router.refresh();
@@ -83,6 +85,14 @@ export default function CompleteProfilePage() {
           <Field label={t('Track')} error={formState.errors.track?.message && t(formState.errors.track.message)}>
             <Select {...register('track')}>
               {(['KIDS', 'SCHOOL', 'COLLEGE'] as const).map((k) => <option key={k} value={k}>{t(TRACK_LABEL[k])}: {t(TRACK_AUDIENCE[k])}</option>)}
+            </Select>
+          </Field>
+        )}
+        {type === 'STUDENT' && !me.contactOnly && watch('track') === 'SCHOOL' && (
+          <Field label={t('School year')} error={formState.errors.grade?.message && t(formState.errors.grade.message)}>
+            <Select {...register('grade')} defaultValue="">
+              <option value="" disabled>{t('Choose…')}</option>
+              {(Object.keys(GRADE_LABEL) as Grade[]).map((g) => <option key={g} value={g}>{t(GRADE_LABEL[g])}</option>)}
             </Select>
           </Field>
         )}

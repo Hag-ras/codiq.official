@@ -6,6 +6,7 @@ import { api } from '@/lib/api';
 import { egp, fmtDate } from '@/lib/format';
 import { Avatar } from '@/components/avatar';
 import { Badge, Button, ButtonLink, Card, Empty, PageTitle } from '@/components/ui';
+import { CourseGroups } from '@/components/course-groups';
 import { CourseForm, courseBody, fromPackage } from '@/components/course-form';
 import { TRACK_LABEL, type AdminCourseDetail, type PayStatus } from '@/lib/types';
 
@@ -56,6 +57,8 @@ export default function AdminCourseDetailPage({ params }: { params: Promise<{ id
         </div>
       )}
 
+      <CourseGroups courseId={data.id} />
+
       <h2 className="mb-3 font-mono text-lg font-bold">Enrolled students ({data.students.length})</h2>
       {!data.students.length ? <Empty>Nobody is enrolled yet.</Empty> : (
         <Card className="mb-8 overflow-x-auto p-0">
@@ -71,7 +74,7 @@ export default function AdminCourseDetailPage({ params }: { params: Promise<{ id
                   <td className="px-4 py-3 font-mono text-sm">{s.phone ?? '-'}</td>
                   <td className="px-4 py-3 text-sm">{s.parent ? <>{s.parent.name}<div className="text-muted">{s.parent.phone ?? s.parent.email}</div></> : '-'}</td>
                   <td className="px-4 py-3 text-sm">{s.billing === 'MONTHLY' ? 'Monthly' : 'One-time'}</td>
-                  <td className="px-4 py-3 font-mono text-sm">{s.completedSessions} / {data.totals.sessions}</td>
+                  <td className="px-4 py-3 font-mono text-sm">{s.completedSessions} / {s.totalSessions}{s.groupName && <div className="font-sans text-muted">{s.groupName}</div>}</td>
                   <td className="px-4 py-3 text-sm">{fmtDate(s.enrolledAt)}{s.activeUntil && <div className="text-muted">until {fmtDate(s.activeUntil)}</div>}</td>
                   <td className="px-4 py-3">{s.active ? <Badge tone="good">Active</Badge> : <Badge>Expired</Badge>}</td>
                 </tr>

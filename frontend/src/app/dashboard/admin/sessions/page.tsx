@@ -7,7 +7,7 @@ import { fmtDate } from '@/lib/format';
 import { Badge, ButtonLink, Empty, PageTitle, Select } from '@/components/ui';
 import type { Package } from '@/lib/types';
 
-type Row = { id: string; order: number; title: string; type: 'LIVE' | 'RECORDED'; startsAt: string | null; videoKey: string | null; package: { name: string }; instructor: { name: string } | null; _count: { materials: number } };
+type Row = { id: string; order: number; title: string; type: 'LIVE' | 'RECORDED'; startsAt: string | null; videoKey: string | null; package: { name: string }; group: { id: string; name: string } | null; instructor: { name: string } | null; _count: { materials: number } };
 
 export default function AdminSessionsPage() {
   const [pkg, setPkg] = useState('');
@@ -38,7 +38,7 @@ export default function AdminSessionsPage() {
                 <tr key={s.id}>
                   <td className="px-4 py-3 font-mono text-muted">{s.order}</td>
                   <td className="px-4 py-3"><Link href={`/dashboard/sessions/${s.id}`} className="font-semibold hover:underline">{s.title}</Link><div className="text-sm text-muted">{s._count.materials} materials</div></td>
-                  <td className="px-4 py-3">{s.package.name}</td>
+                  <td className="px-4 py-3">{s.package.name}{s.group && <div className="text-sm text-muted">Group: {s.group.name}</div>}</td>
                   <td className="px-4 py-3">{s.type === 'LIVE' ? <Badge>Live · {fmtDate(s.startsAt, true)}</Badge> : <Badge tone={s.videoKey ? 'good' : 'warn'}>{s.videoKey ? 'Recorded' : 'No video'}</Badge>}</td>
                   <td className="px-4 py-3">{s.instructor?.name ?? '-'}</td>
                   <td className="px-4 py-3 whitespace-nowrap">

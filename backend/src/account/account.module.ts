@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Module, NotFoundException, Param, Patch, Post, Put, Res } from '@nestjs/common';
 import type { Response } from 'express';
-import { IsBoolean, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
-import { Role } from '@prisma/client';
+import { IsBoolean, IsEnum, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { Grade, Role } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { randomBytes } from 'crypto';
 import { activeEnrollment, PrismaService, StorageService, UserStateService } from '../common/infra.module';
@@ -15,6 +15,8 @@ class UpdateProfileDto {
   @IsOptional() @Matches(EG_MOBILE, { message: 'Enter an Egyptian mobile number like 01012345678' }) phone?: string;
   /** Students only: a parent's or guardian's mobile, different from their own */
   @IsOptional() @Matches(EG_MOBILE, { message: "Enter your parent's Egyptian mobile number like 01012345678" }) parentPhone?: string;
+  /** School-track students: their secondary-school year */
+  @IsOptional() @IsEnum(Grade) grade?: Grade;
   @IsOptional() @IsBoolean() emailNotifications?: boolean;
   @IsOptional() @IsIn(['en', 'ar']) language?: 'en' | 'ar';
 }
@@ -31,7 +33,7 @@ class AvatarDto {
   @IsString() key!: string;
 }
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
-const profileSelect = { id: true, name: true, email: true, phone: true, parentPhone: true, role: true, track: true, avatarKey: true, avatarUrl: true, createdAt: true, language: true, emailNotifications: true, termsAcceptedAt: true, guardianConsentAt: true };
+const profileSelect = { id: true, name: true, email: true, phone: true, parentPhone: true, role: true, track: true, grade: true, avatarKey: true, avatarUrl: true, createdAt: true, language: true, emailNotifications: true, termsAcceptedAt: true, guardianConsentAt: true };
 const shape = <T extends { id: string; avatarKey: string | null; avatarUrl: string | null }>(u: T) => {
   const { avatarKey, avatarUrl, ...rest } = u;
   return { ...rest, avatar: avatarSrc({ id: u.id, avatarKey, avatarUrl }) };
@@ -52,6 +54,10 @@ class AccountController {
   async update(@CurrentUser() u: AuthUser, @Body() dto: UpdateProfileDto) {
     const cur = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { role: true, phone: true, parentPhone: true } });
     if (dto.parentPhone !== undefined && cur.role !== Role.STUDENT) throw new BadRequestException('Only student accounts have a parent mobile');
+    if (dto.grade) {
+      const c = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { role: true, track: true } });
+      if (c.role !== Role.STUDENT || c.track !== 'SCHOOL') throw new BadRequestException('The school year is for students on the School track');
+    }
     return shape(await this.prisma.user.update({ where: { id: u.id }, data: dto, select: profileSelect }));
   }
 

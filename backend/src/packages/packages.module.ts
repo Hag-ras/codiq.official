@@ -55,15 +55,26 @@ class PackagesController {
     );
   }
 
+  /**
+   * One package for its public page: description and the session list. The first session is the free trial
+   * (`trialSessionId`, only when it has a recording); every other session is shown locked. Sessions that
+   * belong to a class group are not listed, except for a package that has nothing but groups (then the oldest group's).
+   */
   @Public()
   @Get(':idOrSlug')
   async one(@Param('idOrSlug') key: string) {
-    const pkg = await this.cache.wrap(`pkg:one:${key}`, 60, () =>
-      this.prisma.package.findFirst({
-        where: { OR: [{ id: key }, { slug: key }] },
-        include: { sessions: { orderBy: { order: 'asc' }, select: { id: true, order: true, title: true, type: true, startsAt: true, durationMin: true } } },
-      }),
-    );
+    const pkg = await this.cache.wrap(`pkg:one:${key}`, 60, async () => {
+      const p = await this.prisma.package.findFirst({ where: { OR: [{ id: key }, { slug: key }] } });
+      if (!p) return null;
+      const pick = { id: true, order: true, title: true, type: true, startsAt: true, durationMin: true, videoKey: true, youtubeId: true } as const;
+      let sessions = await this.prisma.session.findMany({ where: { packageId: p.id, groupId: null }, orderBy: { order: 'asc' }, select: pick });
+      if (!sessions.length) {
+        const g = await this.prisma.packageGroup.findFirst({ where: { packageId: p.id }, orderBy: { createdAt: 'asc' }, select: { id: true } });
+        if (g) sessions = await this.prisma.session.findMany({ where: { packageId: p.id, groupId: g.id }, orderBy: { order: 'asc' }, select: pick });
+      }
+      const trialSessionId = sessions[0] && (sessions[0].videoKey || sessions[0].youtubeId) ? sessions[0].id : null;
+      return { ...p, trialSessionId, sessions: sessions.map(({ videoKey, youtubeId, ...s }) => s) };
+    });
     if (!pkg) throw new NotFoundException('Package not found');
     return withThumb(pkg);
   }

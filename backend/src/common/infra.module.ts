@@ -131,19 +131,43 @@ export const activeEnrollment = (packageId?: string) => ({
 export class AccessService {
   constructor(private prisma: PrismaService) {}
 
+  /**
+   * The free-trial session of a package: its first session, when that one has a recording.
+   * Shared sessions come first; a package that only has group sessions uses its oldest group's.
+   */
+  async trialSessionId(packageId: string): Promise<string | null> {
+    let first = await this.prisma.session.findFirst({ where: { packageId, groupId: null }, orderBy: { order: 'asc' }, select: { id: true, videoKey: true, youtubeId: true } });
+    if (!first) {
+      const g = await this.prisma.packageGroup.findFirst({ where: { packageId }, orderBy: { createdAt: 'asc' }, select: { id: true } });
+      if (g) first = await this.prisma.session.findFirst({ where: { packageId, groupId: g.id }, orderBy: { order: 'asc' }, select: { id: true, videoKey: true, youtubeId: true } });
+    }
+    return first && (first.videoKey || first.youtubeId) ? first.id : null;
+  }
+
+  /** Full access only: enrolled students (in the right group), their parents, and staff. Never the free trial. */
   async assertSessionAccess(user: AuthUser, sessionId: string) {
-    const s = await this.prisma.session.findUnique({ where: { id: sessionId }, select: { id: true, packageId: true, instructorId: true, type: true } });
+    const s = await this.assertSessionOrTrial(user, sessionId);
+    if (s.trial) throw new ForbiddenException('Enrol in this package to open this');
+    return s;
+  }
+
+  /** Like assertSessionAccess, but the free first session is also allowed (marked trial: true). Use only for the video itself. */
+  async assertSessionOrTrial(user: AuthUser, sessionId: string): Promise<{ id: string; packageId: string; instructorId: string | null; type: string; groupId: string | null; trial?: boolean }> {
+    const s = await this.prisma.session.findUnique({ where: { id: sessionId }, select: { id: true, packageId: true, instructorId: true, type: true, groupId: true } });
     if (!s) throw new NotFoundException('Session not found');
     if (user.role === Role.ADMIN || user.role === Role.ASSISTANT) return s;
     if (user.role === Role.INSTRUCTOR && s.instructorId === user.id) return s;
+    // A group's sessions are only for the students placed in that group
+    const inGroup = (e: { groupId: string | null }) => !s.groupId || e.groupId === s.groupId;
     if (user.role === Role.STUDENT) {
-      const e = await this.prisma.enrollment.findFirst({ where: { userId: user.id, ...activeEnrollment(s.packageId) } });
-      if (e) return s;
+      const e = await this.prisma.enrollment.findFirst({ where: { userId: user.id, ...activeEnrollment(s.packageId) }, select: { groupId: true } });
+      if (e && inGroup(e)) return s;
     }
     if (user.role === Role.PARENT) {
-      const child = await this.prisma.user.findFirst({ where: { parentId: user.id, enrollments: { some: activeEnrollment(s.packageId) } } });
-      if (child) return s;
+      const kids = await this.prisma.enrollment.findMany({ where: { user: { parentId: user.id }, ...activeEnrollment(s.packageId) }, select: { groupId: true } });
+      if (kids.some(inGroup)) return s;
     }
+    if ((user.role === Role.STUDENT || user.role === Role.PARENT) && (await this.trialSessionId(s.packageId)) === s.id) return { ...s, trial: true };
     throw new ForbiddenException('You are not enrolled in this package');
   }
 

@@ -1,9 +1,9 @@
 /** Ready-to-send WhatsApp messages for the people on the Leads page. Opens a chat with the text filled in; a person still presses Send. */
 export type LeadLike = { name: string; phone: string; track: string | null; whoFor: string | null; level: string | null; lang: string };
-export type TemplateId = 'first' | 'confirm' | 'dayBefore' | 'hourBefore' | 'after' | 'nudge';
+export type TemplateId = 'first' | 'welcome' | 'confirm' | 'dayBefore' | 'hourBefore' | 'after' | 'nudge';
 
 export const TEMPLATE_LABEL: Record<TemplateId, string> = {
-  first: 'First reply', confirm: 'Booking confirmed', dayBefore: 'Reminder: day before', hourBefore: 'Reminder: 1 hour before', after: 'After the class', nudge: 'Nudge (no reply)',
+  first: 'First reply (quiz lead)', welcome: 'Welcome (new sign-up)', confirm: 'Booking confirmed', dayBefore: 'Reminder: day before', hourBefore: 'Reminder: 1 hour before', after: 'After the class', nudge: 'Nudge (no reply)',
 };
 
 const TRACK = { en: { KIDS: 'Kids', SCHOOL: 'School', COLLEGE: 'College' }, ar: { KIDS: 'الأطفال', SCHOOL: 'المدرسة', COLLEGE: 'الجامعة' } } as const;
@@ -30,7 +30,8 @@ export function message(id: TemplateId, l: LeadLike, sender: string) {
     const who = parent ? 'نتيجة الطالب/ة' : 'نتيجتك';
     return {
       first: `أهلاً ${n} 👋\nأنا ${me} من أكاديمية كوديك. شكراً إنك جرّبت اختبار المستوى.\n${who} في مسار ${track} كانت "${level}". عايزين نحجز أول حصة مجانية.\nإيه أنسب معاد ${parent ? 'ليكم' : 'ليك'} الأسبوع ده؟`,
-      confirm: `تمام يا ${n} ✅\nأول حصة مجانية يوم [DAY/TIME]، ومدتها [DURATION].\nالرابط: [LINK]\nمحتاج بس جهاز ونت كويس. لو حصل أي ظرف قولّي ونغيّر المعاد.`,
+      welcome: `أهلاً ${n} 👋\nأنا ${me} من أكاديمية كوديك. شفت إنك سجّلت عندنا، وحبيت أساعدك تختار الباقة المناسبة. تحب نحجز لك حصة مجانية؟ قولّي المعاد المناسب.`,
+    confirm: `تمام يا ${n} ✅\nأول حصة مجانية يوم [DAY/TIME]، ومدتها [DURATION].\nالرابط: [LINK]\nمحتاج بس جهاز ونت كويس. لو حصل أي ظرف قولّي ونغيّر المعاد.`,
       dayBefore: `تذكير ودّي يا ${n}: حصتك المجانية مع كوديك بكرة [TIME]. الرابط: [LINK]. نشوفك بكرة! 🙂`,
       hourBefore: `الحصة بعد ساعة يا ${n}. الرابط: [LINK]`,
       after: `شكراً إنك حضرت يا ${n} 🙌\nكان نفسي أسمع رأيك: إيه اللي كان واضح وإيه اللي كان محتاج توضيح؟\nلو حبيت تكمّل، عندنا باقات في مسار ${track}. تحب أشرحلك التفاصيل والأسعار؟`,
@@ -40,6 +41,7 @@ export function message(id: TemplateId, l: LeadLike, sender: string) {
   const who = parent ? 'The result' : 'Your result';
   return {
     first: `Hello ${n} 👋\nThis is ${me} from Codiq Academy. Thanks for taking the level quiz.\n${who} in the ${track} track was "${level}". We'd like to book your free first class. What time works ${parent ? 'for you' : 'for you'} this week?`,
+    welcome: `Hello ${n} 👋\nThis is ${me} from Codiq Academy. I saw you signed up and I'd love to help you choose the right package. Would you like a free first class? Tell me a time that works.`,
     confirm: `Confirmed, ${n} ✅\nYour free first class is on [DAY/TIME], and it lasts [DURATION].\nLink: [LINK]\nYou just need a device and a stable connection. If anything comes up, tell me and we'll move it.`,
     dayBefore: `Friendly reminder, ${n}: your free Codiq class is tomorrow at [TIME]. Link: [LINK]. See you then! 🙂`,
     hourBefore: `Your class starts in one hour, ${n}. Link: [LINK]`,
