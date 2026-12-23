@@ -78,9 +78,9 @@ export function ChatWidget({ raised = false }: { raised?: boolean }) {
   useEffect(() => { if (open && unread && mode.kind !== 'loading') { setUnread(0); void send('chat:read', {}).catch(() => null); } }, [open, unread, mode.kind]);
 
   return (
-    <div className={`fixed end-8 z-30 flex flex-col items-end gap-3 sm:end-16 ${raised ? 'bottom-36 md:bottom-32' : 'bottom-32 sm:bottom-32'}`}>
+    <div className={`fixed end-4 z-30 flex flex-col items-end gap-3 sm:end-6 ${raised ? 'bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-6' : 'bottom-[calc(1rem+env(safe-area-inset-bottom))] sm:bottom-6'}`}>
       {open && (
-        <div role="dialog" aria-label={t('Chat with Codiq')} className="animate-pop flex h-[min(540px,calc(100dvh-110px))] w-[min(380px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-xl">
+        <div role="dialog" aria-label={t('Chat with Codiq')} className="animate-pop flex h-[min(540px,calc(100dvh-170px))] w-[min(380px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-xl">
           <div className="flex items-center justify-between bg-night px-4 py-3 text-day">
             <div><div className="font-mono font-bold">{t('Chat with Codiq')}</div><div className="text-xs text-[#b4b2ac]">{t('Ask us about prices, tracks or anything else')}</div></div>
             <button onClick={() => setOpen(false)} aria-label={t('Close chat')} className="grid size-9 place-items-center rounded-full text-xl hover:bg-white/10">×</button>
