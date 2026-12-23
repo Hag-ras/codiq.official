@@ -44,16 +44,6 @@ class AdminLeadsController {
   list() {
     return this.prisma.lead.findMany({ orderBy: { createdAt: 'desc' }, take: 1000 });
   }
-
-  /** People who created an account but have not enrolled in anything yet: warm leads too. */
-  @Get('signups')
-  signups() {
-    return this.prisma.user.findMany({
-      where: { role: { in: [Role.STUDENT, Role.PARENT] }, deletedAt: null, enrollments: { none: {} }, createdAt: { gte: new Date(Date.now() - 90 * 86_400_000) } },
-      orderBy: { createdAt: 'desc' }, take: 500,
-      select: { id: true, name: true, email: true, phone: true, role: true, track: true, grade: true, language: true, createdAt: true },
-    });
-  }
 }
 
 @Module({ controllers: [LeadsController, AdminLeadsController] })

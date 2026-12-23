@@ -43,15 +43,21 @@ class UsersController {
 
   @Get()
   async list(
-    @Query('role') role?: Role, @Query('q') q?: string, @Query('page') pageRaw?: string, @Query('pageSize') sizeRaw?: string,
+    @Query('role') role?: string, @Query('q') q?: string, @Query('page') pageRaw?: string, @Query('pageSize') sizeRaw?: string,
     @Query('track') track?: string, @Query('grade') grade?: string, @Query('packageId') packageId?: string, @Query('enrolled') enrolled?: string,
   ) {
+    // role may be a list ("STUDENT,PARENT"). A parent counts as enrolled when one of their children is.
+    const roles = (role ?? '').split(',').filter((r): r is Role => r in Role);
+    const has = { OR: [{ enrollments: { some: {} } }, { children: { some: { enrollments: { some: {} } } } }] };
     const where = {
-      ...(role ? { role } : {}),
+      ...(roles.length ? { role: { in: roles } } : {}),
       ...(q ? { OR: [{ name: { contains: q, mode: 'insensitive' as const } }, { email: { contains: q, mode: 'insensitive' as const } }, { phone: { contains: q } }] } : {}),
       ...(track && track in Track ? { track: track as Track } : {}),
       ...(grade && grade in Grade ? { grade: grade as Grade } : {}),
-      ...(packageId ? { enrollments: { some: { packageId } } } : enrolled === 'yes' ? { enrollments: { some: {} } } : enrolled === 'no' ? { enrollments: { none: {} } } : {}),
+      AND: [
+        ...(packageId ? [{ enrollments: { some: { packageId } } }] : []),
+        ...(!packageId && enrolled === 'yes' ? [has] : !packageId && enrolled === 'no' ? [{ NOT: has }] : []),
+      ],
     };
     // Without ?page the old behaviour stays (a plain list, used by the session forms to pick a teacher)
     if (pageRaw === undefined) return (await this.prisma.user.findMany({ where, select, orderBy: { createdAt: 'desc' }, take: 200 })).map(shape);
@@ -59,7 +65,7 @@ class UsersController {
     const total = await this.prisma.user.count({ where });
     const pages = Math.max(1, Math.ceil(total / pageSize));
     const page = Math.min(Math.max(parseInt(pageRaw, 10) || 1, 1), pages);
-    const rows = await this.prisma.user.findMany({ where, select: { ...select, enrollments: { select: { package: { select: { name: true } }, group: { select: { name: true } } } } }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], skip: (page - 1) * pageSize, take: pageSize });
+    const rows = await this.prisma.user.findMany({ where, select: { ...select, language: true, children: { select: { enrollments: { select: { package: { select: { name: true } } } } } }, enrollments: { select: { package: { select: { name: true } }, group: { select: { name: true } } } } }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], skip: (page - 1) * pageSize, take: pageSize });
     return { items: rows.map(shape), total, page, pages, pageSize };
   }
 
