@@ -1,6 +1,6 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, Logger, Module, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
 import { IsEmail, IsEnum, IsOptional, IsString, Matches, MinLength } from 'class-validator';
-import { Role, Track } from '@prisma/client';
+import { Role, Track, Grade } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { PrismaService, StorageService, UserStateService } from '../common/infra.module';
 import { avatarSrc } from '../common/avatar';
@@ -42,10 +42,16 @@ class UsersController {
   constructor(private prisma: PrismaService, private storage: StorageService, private userState: UserStateService) {}
 
   @Get()
-  async list(@Query('role') role?: Role, @Query('q') q?: string, @Query('page') pageRaw?: string, @Query('pageSize') sizeRaw?: string) {
+  async list(
+    @Query('role') role?: Role, @Query('q') q?: string, @Query('page') pageRaw?: string, @Query('pageSize') sizeRaw?: string,
+    @Query('track') track?: string, @Query('grade') grade?: string, @Query('packageId') packageId?: string, @Query('enrolled') enrolled?: string,
+  ) {
     const where = {
       ...(role ? { role } : {}),
-      ...(q ? { OR: [{ name: { contains: q, mode: 'insensitive' as const } }, { email: { contains: q, mode: 'insensitive' as const } }] } : {}),
+      ...(q ? { OR: [{ name: { contains: q, mode: 'insensitive' as const } }, { email: { contains: q, mode: 'insensitive' as const } }, { phone: { contains: q } }] } : {}),
+      ...(track && track in Track ? { track: track as Track } : {}),
+      ...(grade && grade in Grade ? { grade: grade as Grade } : {}),
+      ...(packageId ? { enrollments: { some: { packageId } } } : enrolled === 'yes' ? { enrollments: { some: {} } } : enrolled === 'no' ? { enrollments: { none: {} } } : {}),
     };
     // Without ?page the old behaviour stays (a plain list, used by the session forms to pick a teacher)
     if (pageRaw === undefined) return (await this.prisma.user.findMany({ where, select, orderBy: { createdAt: 'desc' }, take: 200 })).map(shape);
@@ -53,7 +59,7 @@ class UsersController {
     const total = await this.prisma.user.count({ where });
     const pages = Math.max(1, Math.ceil(total / pageSize));
     const page = Math.min(Math.max(parseInt(pageRaw, 10) || 1, 1), pages);
-    const rows = await this.prisma.user.findMany({ where, select, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], skip: (page - 1) * pageSize, take: pageSize });
+    const rows = await this.prisma.user.findMany({ where, select: { ...select, enrollments: { select: { package: { select: { name: true } }, group: { select: { name: true } } } } }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], skip: (page - 1) * pageSize, take: pageSize });
     return { items: rows.map(shape), total, page, pages, pageSize };
   }
 
