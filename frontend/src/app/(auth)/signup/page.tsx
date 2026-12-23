@@ -13,10 +13,11 @@ import { safeNext } from '@/lib/safe-next';
 import { trackSignup } from '@/components/site-tracker';
 import { useLang, useT } from '@/components/i18n-provider';
 
-// Student/parent, track and mobile are asked on the next step (/complete-profile), for email and Google sign-ups alike
+// Student/parent, track and the parent's mobile are asked on the next step (/complete-profile), for email and Google sign-ups alike
 const schema = z.object({
   name: z.string().min(2, 'Enter your full name'),
   email: z.string().email('Enter a valid email'),
+  phone: z.string().regex(/^01[0125]\d{8}$/, 'Use an Egyptian mobile like 01012345678'),
   password: z.string().min(8, 'At least 8 characters'),
   acceptTerms: z.boolean().refine((v) => v === true, 'Please accept the Terms and Privacy Policy'),
 });
@@ -65,6 +66,7 @@ function SignupForm() {
       <form method="post" onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
         <Field label={t('Full name')} error={formState.errors.name?.message}><Input autoComplete="name" {...register('name')} /></Field>
         <Field label={t('Email')} error={formState.errors.email?.message}><Input type="email" autoComplete="email" {...register('email')} /></Field>
+        <Field label={t('Mobile')} error={formState.errors.phone?.message && t(formState.errors.phone.message)}><Input inputMode="numeric" autoComplete="tel" placeholder="01012345678" {...register('phone')} /></Field>
         <Field label={t('Password')} error={formState.errors.password?.message}><PasswordInput autoComplete="new-password" {...register('password')} /></Field>
         <div>
           <label className="flex items-start gap-2.5 text-sm leading-relaxed">
