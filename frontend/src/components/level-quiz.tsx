@@ -101,7 +101,7 @@ export function LevelQuiz() {
             const wrong = picked === idx && idx !== q.answer;
             return (
               <button key={idx} type="button" disabled={picked !== null} onClick={() => choose(idx)}
-                className={cx('min-h-12 rounded-xl border px-4 py-3 text-start text-[16px] transition', right ? 'border-[#3d7a5a] bg-[#e1eee6]' : wrong ? 'border-[#b34a2b] bg-[#f6e3dc]' : 'border-line bg-white hover:border-ink')}>
+                className={cx('min-h-12 rounded-xl border px-4 py-3 text-start text-[16px] transition', right ? 'border-[#3d7a5a] bg-[#e1eee6]' : wrong ? 'border-[#b34a2b] bg-[#f7e1df]' : 'border-line bg-white hover:border-ink')}>
                 {tx(o)}
               </button>
             );
