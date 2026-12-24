@@ -6,7 +6,8 @@ export type View = 'class' | 'board' | 'code';
 export type Lang = 'javascript' | 'python' | 'html';
 export type Msg =
   | { t: 'sync' }
-  | { t: 'view'; v: View }
+  /** `follow: false` means the host is only saying where they are: students stay on the tab they chose */
+  | { t: 'view'; v: View; follow?: boolean }
   | { t: 'allow'; v: boolean }
   | { t: 'add'; k: string; e: El[] }
   | { t: 'del'; k: string; ids: string[] }

@@ -290,6 +290,8 @@ export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, page
     const r = svg.current!.getBoundingClientRect();
     return { x: Math.round(vx + ((clientX - r.left) / r.width) * vw), y: Math.round(vy + ((clientY - r.top) / r.height) * vh) };
   };
+  // Each person's own choice: put the tool bars away and give the board their room. Keyboard shortcuts keep working.
+  const [bare, setBare] = useState(false);
   // The bar on the side: the board goes on downwards, so there is always one more screen below what is used
   const scrolling = useRef<{ y: number; cy: number; span: number; track: number } | null>(null);
   const reach = () => {
@@ -716,11 +718,14 @@ export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, page
             <button className={cx(btn, 'px-3 text-sm font-bold text-[#b3402a]')} onClick={() => drop(chosen())}>Delete</button>
           </div>
         )}
+        {!clean && bare && (
+          <button onClick={() => setBare(false)} className="absolute bottom-2 start-1/2 -translate-x-1/2 rounded-full bg-[#1c1d21]/85 px-4 py-2 text-sm font-bold text-white shadow-lg hover:bg-[#1c1d21]">Show tools</button>
+        )}
         {!lead && !following && cam && <button onClick={() => setFollowing(true)} className="absolute top-2 end-2 rounded-xl bg-[#2b62b3] px-4 py-2 text-sm font-bold text-white shadow-lg">Follow instructor</button>}
         {error && <p role="alert" className="absolute bottom-2 start-2 rounded-lg bg-[#1c1d21] px-3 py-2 text-sm text-white">{error}</p>}
       </div>
 
-      {!clean && <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
+      {!clean && !bare && <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
         {pages && (pages.canTurn || pages.total > 1) && (
           <div className={pill}>
             {pages.canTurn && <button aria-label="Previous page" disabled={pages.n <= 1} onClick={() => pages.go(pages.n - 1)} className={btn}><Icon d="M15 6l-6 6 6 6" /></button>}
@@ -730,7 +735,7 @@ export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, page
           </div>
         )}
         {canDraw && (
-          <div className={cx(pill, 'relative max-w-full flex-wrap justify-center')} role="toolbar" aria-label="Whiteboard tools">
+          <div className={cx(pill, 'relative max-w-full flex-wrap justify-center max-lg:order-first')} role="toolbar" aria-label="Whiteboard tools">
             {TOOLS.map((t, i) => t ? (
               <button key={t.id} title={`${t.label} (${t.key.toUpperCase()})`} aria-label={t.label} aria-pressed={tool === t.id} onClick={() => { setTool(t.id); setSelected([]); }} className={cx(btn, tool === t.id && on)}><Icon d={t.d} /></button>
             ) : <span key={i} className="mx-0.5 h-7 w-px bg-black/10" />)}
@@ -760,6 +765,7 @@ export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, page
           <button title={bg ? 'Show the whole slide' : 'Show everything'} aria-label={bg ? 'Show the whole slide' : 'Show everything'} onClick={showAll} className={btn}><Icon d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M9 9h6v6H9z" /></button>
           {!bg && <button title="Dot grid" aria-label="Dot grid" aria-pressed={grid} onClick={() => setGrid(!grid)} className={cx(btn, grid && 'bg-black/10')}><Icon d="M6 6h.01M12 6h.01M18 6h.01M6 12h.01M12 12h.01M18 12h.01M6 18h.01M12 18h.01M18 18h.01" /></button>}
           <button title="Save as picture" aria-label="Save as picture" onClick={exportPng} className={btn}><Icon d="M12 4v11M7 11l5 5 5-5M5 20h14" /></button>
+          <button title="Hide the tools" aria-label="Hide the tools" onClick={() => { setBare(true); setPalette(false); }} className={btn}><Icon d="M6 9l6 6 6-6" /></button>
           {canDraw && <button title="Clear page" aria-label="Clear page" onClick={clearAll} className={btn}><Icon d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></button>}
         </div>
       </div>}

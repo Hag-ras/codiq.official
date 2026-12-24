@@ -1,10 +1,11 @@
 'use client';
+import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Track } from 'livekit-client';
 import type { Participant } from 'livekit-client';
 import type { ReceivedDataMessage } from '@livekit/components-core';
 import { ConnectionState, RoomEvent } from 'livekit-client';
-import { AudioTrack, CarouselLayout, Chat, ConnectionStateToast, FocusLayout, FocusLayoutContainer, GridLayout, LayoutContextProvider, ParticipantTile, isTrackReference, useChat, useConnectionState, useCreateLayoutContext, useDataChannel, useIsMuted, useLocalParticipant, useMaybeTrackRefContext, useParticipantInfo, useParticipants, usePinnedTracks, useTracks } from '@livekit/components-react';
+import { AudioTrack, CarouselLayout, ConnectionStateToast, FocusLayout, FocusLayoutContainer, GridLayout, LayoutContextProvider, ParticipantTile, isTrackReference, useChat, useConnectionState, useCreateLayoutContext, useDataChannel, useIsMuted, useLocalParticipant, useMaybeTrackRefContext, useParticipantInfo, useParticipants, usePinnedTracks, useTracks } from '@livekit/components-react';
 import type { CSSProperties } from 'react';
 import { api, uploadFile } from '@/lib/api';
 import { cx } from '@/components/ui';
@@ -36,9 +37,10 @@ type Material = { id: string; name: string; mimeType: string };
  * LiveKit data channel. The host decides what everyone sees; students follow, and can look around on their own.
  * Only hosts (or anyone, while the host allows drawing) can change the board. Monitors only listen.
  */
-export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onMaterialAdded, recorderKey }: {
+export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onMaterialAdded, recorderKey, barEnd, barMenu }: {
   sessionId: string; isHost: boolean; monitor: boolean; materials: Material[]; onMaterialAdded: () => void;
   /** Set only on the page LiveKit records: no controls, just the class as students see it (slides load with this key instead of a login) */ recorderKey?: string;
+  /** Places in the page's bottom bar: the panel buttons on the right, and the "More options" menu */ barEnd?: HTMLElement | null; barMenu?: HTMLElement | null;
 }) {
   const recorder = !!recorderKey;
   const { localParticipant } = useLocalParticipant();
@@ -49,6 +51,8 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
   const [toast, setToast] = useState('');
   const [view, setView] = useState<View>('class');
   const [allow, setAllow] = useState(false);
+  /** The host's choice: changing tabs takes the students along */
+  const [follow, setFollow] = useState(true);
   const [slides, setSlides] = useState<{ id: string; name: string } | null>(null);
   const [page, setPage] = useState(1);
   const [numPages, setNumPages] = useState(0);
@@ -60,19 +64,28 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
   /** What the host chose for the recording: pause it, and whether the students' voices are in it. Only the recording page acts on this. */
   const [rec, setRec] = useState<{ paused: boolean; students: boolean }>({ paused: false, students: true });
   const [busy, setBusy] = useState(false);
-  const [people, setPeople] = useState(false);
-  // Each person's own screen: slide the faces away to give the shared screen or the board all the room.
+  // Each person's own screen: one side panel at a time, and the faces can be put away
+  const [panel, setPanel] = useState<'people' | 'chat' | null>(null);
   const [faces, setFaces] = useState(true);
+  const [seen, setSeen] = useState(0);
   const [boardPage, setBoardPage] = useState({ n: 1, total: 1 });
-  const root = useRef<HTMLDivElement>(null);
   const [cams, setCams] = useState<Record<string, number[]>>({});
   const [images, setImages] = useState<Record<string, string>>({});
   const pieces = useRef<Record<string, string[]>>({});
-  const fullScreen = () => { void (document.fullscreenElement ? document.exitFullscreen() : root.current?.requestFullscreen())?.catch(() => null); };
+  // The whole page goes full screen, so the bars above and below the class (mic, camera, share, leave) stay
+  const fullScreen = () => { void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())?.catch(() => null); };
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    const on = () => setFull(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', on);
+    // Leaving the class leaves full screen too
+    return () => { document.removeEventListener('fullscreenchange', on); if (document.fullscreenElement) void document.exitFullscreen().catch(() => null); };
+  }, []);
   const count = useParticipants().length;
 
   // Attendance heartbeat: tells the server every 30s that this person is here, focused, and what they did.
   const { chatMessages, send: sendChat } = useChat();
+  useEffect(() => { if (panel === 'chat') setSeen(chatMessages.length); }, [panel, chatMessages.length]);
   // The code editor opens the first time it is needed and then stays, so nobody loses their code by switching tabs
   const [coded, setCoded] = useState(false);
   const chatRef = useRef(chatMessages); chatRef.current = chatMessages;
@@ -101,8 +114,8 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
   const canDraw = !monitor && (isHost || allow);
 
   // Latest state for answering "sync" requests from people who just joined.
-  const live = useRef({ view, allow, slides, page, boards, shared, boardPage, cams, images });
-  live.current = { view, allow, slides, page, boards, shared, boardPage, cams, images };
+  const live = useRef({ view, follow, allow, slides, page, boards, shared, boardPage, cams, images });
+  live.current = { view, follow, allow, slides, page, boards, shared, boardPage, cams, images };
 
   // Drawing from other people arrives in bursts: apply it once per screen frame instead of re-drawing the board for every message.
   const queued = useRef<Act[]>([]);
@@ -134,7 +147,7 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
           const s = live.current;
           const to = { destinationIdentities: [from.identity] };
           if (isHost) {
-            post({ t: 'view', v: s.view }, to); post({ t: 'allow', v: s.allow }, to); post({ t: 'bpage', ...s.boardPage }, to);
+            post({ t: 'view', v: s.view, follow: s.follow }, to); post({ t: 'allow', v: s.allow }, to); post({ t: 'bpage', ...s.boardPage }, to);
             if (s.shared) post({ t: 'code', on: true, lang: s.shared.lang, code: s.shared.code }, to);
           }
           post({ t: 'slides', m: s.slides, n: s.page }, to);
@@ -145,7 +158,11 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
         if (isHost) reply(); else if (fromHost) setTimeout(reply, 150 + Math.random() * 1400); // students help a host who reloaded
         return;
       }
-      case 'view': if (fromHost) setView(m.v); return; // co-hosts follow each other too
+      case 'view':
+        if (!fromHost) return;
+        setFollow(m.follow !== false);
+        if (m.follow !== false || isHost || recorder) setView(m.v); // co-hosts follow each other, and the recording follows the host
+        return;
       case 'allow': if (fromHost) setAllow(m.v); return;
       case 'slides': if (fromHost) { setSlides(m.m); setPage(m.n); } return;
       case 'page': if (fromHost) setPage(m.n); return;
@@ -214,7 +231,9 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
   };
   const tools: Tools | null = isHost && !monitor ? { trueHost, moderate, ask } : null;
 
-  const changeView = (v: View) => { setView(v); if (isHost) post({ t: 'view', v }); };
+  const changeView = (v: View) => { setView(v); if (isHost) post({ t: 'view', v, follow }); };
+  // Switching it back on brings everyone to the host's tab at once
+  const toggleFollow = () => { setFollow(!follow); post({ t: 'view', v: view, follow: !follow }); };
   // A stroke still being drawn goes out as a quick, unordered message while it is small (a lost one is replaced by the next); the finished stroke always goes reliably.
   const upsert = (e: El, drawing = false) => {
     if (!counted.current.has(e.id)) { counted.current.add(e.id); acts.current += 1; }
@@ -241,7 +260,7 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
     if (!isHost || monitor) return;
     const again = () => {
       const s = live.current;
-      post({ t: 'view', v: s.view }); post({ t: 'allow', v: s.allow }); post({ t: 'slides', m: s.slides, n: s.page }); post({ t: 'bpage', ...s.boardPage });
+      post({ t: 'view', v: s.view, follow: s.follow }); post({ t: 'allow', v: s.allow }); post({ t: 'slides', m: s.slides, n: s.page }); post({ t: 'bpage', ...s.boardPage });
       Object.entries(s.boards).forEach(([k, els]) => chunk(els).forEach((c) => post({ t: 'add', k, e: c })));
       Object.entries(s.cams).forEach(([k, r]) => post({ t: 'cam', k, r }));
       Object.entries(s.images).forEach(([id, src]) => sendImage(id, src));
@@ -266,13 +285,8 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
   const decks = materials.filter((m) => m.mimeType === 'application/pdf' || /\.pptx?$/i.test(m.name));
   const lasersList = useMemo(() => Object.values(lasers), [lasers]);
 
-  const tab = (v: View, label: string) => (
-    <button key={v} role="tab" aria-selected={view === v} onClick={() => changeView(v)}
-      className={cx('min-h-10 rounded-lg px-4 text-sm font-semibold', view === v ? 'bg-white text-ink' : 'bg-white/10 text-white hover:bg-white/20')}>{label}</button>
-  );
-
   return (
-    <div ref={root} data-record-stage className="relative flex min-h-0 flex-1 flex-col bg-night text-white">
+    <div data-record-stage className="relative flex min-h-0 flex-1 flex-col bg-night text-white">
       {recorder && <RecorderAudio paused={rec.paused} students={rec.students} />}
       {recorder && rec.paused && (
         <div className="absolute inset-0 z-50 grid place-items-center bg-[#111214]">
@@ -289,38 +303,16 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
         </div>
       )}
       {toast && <div role="status" className="absolute bottom-4 left-1/2 z-30 -translate-x-1/2 rounded-lg bg-black/85 px-4 py-2 text-sm text-white shadow-lg">{toast}</div>}
-      {!recorder && <div className="flex flex-wrap items-center gap-2 border-b border-white/10 px-4 py-2" role="tablist">
-        {tab('class', 'Class')}{tab('board', 'Whiteboard')}{tab('code', 'Code')}
-        {!isHost && view !== 'class' && <span className="ms-2 hidden text-sm text-white/60 sm:inline">The instructor can switch this view</span>}
-        <span className="ms-auto flex items-center gap-2">
-          {view !== 'code' && <button aria-pressed={!faces} onClick={() => setFaces(!faces)} title={faces ? 'Hide faces' : 'Show faces'} aria-label={faces ? 'Hide faces' : 'Show faces'} className={cx('grid size-10 place-items-center rounded-lg', faces ? 'bg-white/10 hover:bg-white/20' : 'bg-white text-ink')}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="12" cy="9" r="4" /><path d="M4 21c0-4 3.5-6 8-6s8 2 8 6" />{!faces && <path d="M4 4l16 16" />}</svg></button>}
-          <button onClick={fullScreen} title="Full screen" aria-label="Full screen" className="grid size-10 place-items-center rounded-lg bg-white/10 hover:bg-white/20"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg></button>
-        </span>
-        {view === 'class' && (
-          <button aria-pressed={people} onClick={() => setPeople(!people)} className={cx('min-h-10 rounded-lg px-4 text-sm font-semibold', people ? 'bg-white text-ink' : 'bg-white/10 text-white hover:bg-white/20')}>
-            People ({count})
-          </button>
-        )}
-        {isHost && !monitor && view === 'board' && (
-          <label className="flex cursor-pointer items-center gap-2 text-sm text-white/80">
-            <input type="checkbox" checked={allow} onChange={toggleAllow} className="size-4 accent-[#4f86d6]" /> Students can draw
-          </label>
-        )}
-      </div>}
-
-      {/* The video stays in place behind the other tabs, so its chat keeps every message */}
-      {(!recorder || view === 'class') && (
-        <div className={cx('min-h-0 flex-1', view === 'class' ? 'flex' : 'hidden')}>
-          <div className={cx('relative min-h-0 min-w-0 flex-1', !faces && 'codiq-no-faces')}>
-            {recorder ? <RecorderGrid /> : <Conference />}
-            {!recorder && <SlideHandle side="start" open={faces} onClick={() => setFaces(!faces)} />}
-          </div>
-          {people && <aside className="hidden w-72 shrink-0 overflow-y-auto border-s border-white/10 p-3 sm:block"><People tools={tools} /></aside>}
-        </div>
-      )}
-      {(view !== 'class' || coded) && (
-        <div className={cx('relative min-h-0 flex-1 flex-col gap-3 p-3 lg:flex-row', view === 'class' ? 'hidden' : 'flex')}>
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+      {/* The video stays in place behind the whiteboard and the code */}
+      <div className="relative flex min-h-0 flex-1 gap-3 p-3">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {(!recorder || view === 'class') && (
+            <div className={cx('relative min-h-0 flex-1', view === 'class' ? 'block' : 'hidden')}>
+              {recorder ? <RecorderGrid /> : <Conference />}
+            </div>
+          )}
+          {(view !== 'class' || coded) && (
+            <div className={cx('min-h-0 flex-1 flex-col gap-3', view === 'class' ? 'hidden' : 'flex')}>
             {view === 'board' && (
               <>
                 {(isHost && !monitor) || slides ? (
@@ -360,16 +352,70 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
             {(coded || view === 'code') && !(recorder && !shared) && (
               <div className={cx('min-h-0 flex-1 flex-col', view === 'code' ? 'flex' : 'hidden')}><CodePanel clean={recorder} isHost={isHost && !monitor} shared={shared} onShare={shareCode} onRun={() => { acts.current += 1; }} /></div>
             )}
-          </div>
-          {view === 'class' ? null : recorder ? <RecorderStrip /> : (
-            <>
-              {view === 'board' && <SlideHandle side="end" open={faces} onClick={() => setFaces(!faces)} />}
-              <div className={cx('contents', view === 'board' && !faces && '!hidden')}><Side tools={tools} messages={chatMessages} send={sendChat} /></div>
-            </>
+            </div>
           )}
         </div>
-      )}
+        {view !== 'class' && (recorder ? <RecorderStrip /> : faces && !panel && <Filmstrip />)}
+        {!recorder && panel && (
+          <aside data-lk-theme="default" className="absolute inset-y-3 end-3 z-30 flex w-[min(360px,calc(100%-1.5rem))] shrink-0 flex-col overflow-hidden rounded-2xl bg-[#1d1f23] shadow-2xl lg:static lg:shadow-none">
+            <div className="flex items-center justify-between py-2 ps-5 pe-2">
+              <h2 className="text-lg font-semibold">{panel === 'people' ? `People (${count})` : 'In-call messages'}</h2>
+              <button onClick={() => setPanel(null)} aria-label="Close panel" title="Close" className="grid size-10 place-items-center rounded-full hover:bg-white/10">✕</button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">{panel === 'people' ? <People tools={tools} /> : <ChatPanel messages={chatMessages} send={sendChat} />}</div>
+          </aside>
+        )}
+      </div>
+      {!recorder && barEnd && createPortal(
+        <>
+          {barButton('People', panel === 'people', () => setPanel(panel === 'people' ? null : 'people'), 'M16 11a4 4 0 100-8M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 15c3 .3 5 2.3 5 6', <span className="absolute -top-1 -right-1 min-w-5 rounded-full bg-[#3c4043] px-1 text-center text-[11px] font-bold text-white">{count}</span>)}
+          {barButton('Chat', panel === 'chat', () => setPanel(panel === 'chat' ? null : 'chat'), 'M21 15a2 2 0 01-2 2H8l-5 4V5a2 2 0 012-2h14a2 2 0 012 2z', panel !== 'chat' && chatMessages.length > seen && <span className="absolute top-1 right-1 size-2.5 rounded-full bg-[#7fa8e3]" />)}
+          {barButton('Whiteboard', view === 'board', () => changeView(view === 'board' ? 'class' : 'board'), 'M3 4h18v12H3zM8 21l2-5M16 21l-2-5M7 12l3-3 3 2 4-4')}
+          {barButton('Code', view === 'code', () => changeView(view === 'code' ? 'class' : 'code'), 'M8 7l-5 5 5 5M16 7l5 5-5 5M14 5l-4 14')}
+        </>, barEnd)}
+      {!recorder && barMenu && createPortal(
+        <>
+          {isHost && !monitor && (
+            <>
+              <label className={menuRow} title="When on, students' screens change to what you open">
+                <input type="checkbox" checked={follow} onChange={toggleFollow} className="size-4 accent-[#4f86d6]" /> Students follow my screen
+              </label>
+              <label className={menuRow}>
+                <input type="checkbox" checked={allow} onChange={toggleAllow} className="size-4 accent-[#4f86d6]" /> Students can draw
+              </label>
+            </>
+          )}
+          <label className={menuRow}>
+            <input type="checkbox" checked={faces} onChange={() => setFaces(!faces)} className="size-4 accent-[#4f86d6]" /> Show faces beside the board
+          </label>
+          <button onClick={fullScreen} className={cx(menuRow, 'w-full text-start font-semibold')}>{full ? 'Exit full screen' : 'Full screen'}</button>
+        </>, barMenu)}
     </div>
+  );
+}
+
+const menuRow = 'flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-white/10';
+
+/** A round button on the right of the bottom bar. */
+function barButton(label: string, active: boolean, onClick: () => void, d: string, badge?: React.ReactNode) {
+  return (
+    <button key={label} onClick={onClick} aria-pressed={active} aria-label={label} title={label}
+      className={cx('relative grid size-11 shrink-0 place-items-center rounded-full', active ? 'bg-[#7fa8e3]/25 text-[#7fa8e3]' : 'text-white hover:bg-white/10')}>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
+      {badge}
+    </button>
+  );
+}
+
+/** Beside the whiteboard or the code on a wide screen: the faces, with any shared screen first. */
+function Filmstrip() {
+  const tracks = useTracks([{ source: Track.Source.Camera, withPlaceholder: false }, { source: Track.Source.ScreenShare, withPlaceholder: false }], { onlySubscribed: false });
+  const sorted = [...tracks].sort((a, b) => Number(b.source === Track.Source.ScreenShare) - Number(a.source === Track.Source.ScreenShare) || Number(isHostRole(b.participant.metadata)) - Number(isHostRole(a.participant.metadata)));
+  if (!sorted.length) return null;
+  return (
+    <aside data-lk-theme="default" className="hidden w-64 shrink-0 flex-col gap-2 overflow-y-auto lg:flex">
+      {sorted.slice(0, 6).map((t) => <Tile key={`${t.participant.identity}-${t.source}`} trackRef={t} className="aspect-video min-h-0 shrink-0" />)}
+    </aside>
   );
 }
 
@@ -406,17 +452,6 @@ function ChatPanel({ messages, send }: ChatProps) {
         <button disabled={!text.trim()} className="min-h-10 rounded-lg bg-clay px-3 text-sm font-bold text-white disabled:opacity-40">Send</button>
       </form>
     </div>
-  );
-}
-
-/** The little tab on the edge that slides the faces away and back. */
-function SlideHandle({ side, open, onClick }: { side: 'start' | 'end'; open: boolean; onClick: () => void }) {
-  const pointsLeft = side === 'start' ? open : !open;
-  return (
-    <button onClick={onClick} aria-label={open ? 'Hide faces' : 'Show faces'} title={open ? 'Hide faces' : 'Show faces'}
-      className={cx('absolute top-1/2 z-20 h-16 w-5 -translate-y-1/2 place-items-center bg-black/60 text-white/80 backdrop-blur hover:bg-black/80 hover:text-white', side === 'start' ? 'start-0 grid rounded-e-lg' : 'end-0 hidden rounded-s-lg lg:grid')}>
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="rtl:-scale-x-100" aria-hidden><path d={pointsLeft ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6'} /></svg>
-    </button>
   );
 }
 
@@ -523,27 +558,6 @@ function People({ tools }: { tools: Tools | null }) {
 }
 
 /** Next to the whiteboard and the code editor: a grid of who is on camera, plus people and chat tabs. */
-function Side({ tools, messages, send }: { tools: Tools | null } & ChatProps) {
-  const [tab, setTab] = useState<'people' | 'chat'>('people');
-  useEffect(() => { const go = () => setTab('chat'); window.addEventListener('codiq:chat', go); return () => window.removeEventListener('codiq:chat', go); }, []);
-  const count = useParticipants().length;
-  const tracks = useTracks([{ source: Track.Source.Camera, withPlaceholder: false }, { source: Track.Source.ScreenShare, withPlaceholder: false }], { onlySubscribed: false });
-  const sorted = [...tracks].sort((a, b) => Number(b.source === Track.Source.ScreenShare) - Number(a.source === Track.Source.ScreenShare) || Number(isHostRole(b.participant.metadata)) - Number(isHostRole(a.participant.metadata)));
-  const pill = (active: boolean) => cx('min-h-9 flex-1 rounded-lg px-3 text-sm font-semibold', active ? 'bg-white text-ink' : 'bg-white/10 text-white hover:bg-white/20');
-  return (
-    <aside data-lk-theme="default" className="flex h-72 shrink-0 gap-3 lg:h-auto lg:w-80 lg:flex-col">
-      {sorted.length > 0 && (
-        <div className="grid min-h-0 w-1/2 content-start gap-2 overflow-y-auto sm:grid-cols-2 lg:max-h-[40%] lg:w-full">
-          {sorted.slice(0, 6).map((t) => <Tile key={`${t.participant.identity}-${t.source}`} trackRef={t} className="aspect-video min-h-0" />)}
-        </div>
-      )}
-      <div className="flex min-h-0 flex-1 flex-col gap-2">
-        <div className="flex gap-2"><button className={pill(tab === 'people')} onClick={() => setTab('people')}>People ({count})</button><button className={pill(tab === 'chat')} onClick={() => setTab('chat')}>Chat</button></div>
-        <div className="min-h-0 flex-1 overflow-y-auto rounded-lg bg-white/5 p-1">{tab === 'people' ? <People tools={tools} /> : <ChatPanel messages={messages} send={send} />}</div>
-      </div>
-    </aside>
-  );
-}
 
 /** A person's tile; when their camera is off it shows their profile picture instead of the grey silhouette. */
 function Tile(props: React.ComponentProps<typeof ParticipantTile>) {
@@ -556,7 +570,6 @@ function Tile(props: React.ComponentProps<typeof ParticipantTile>) {
 /** The class video with its buttons: the same as LiveKit's own, but with profile pictures and the microphone and camera as icons. */
 function Conference() {
   const layout = useCreateLayoutContext();
-  const [widget, setWidget] = useState<{ showChat?: boolean }>({});
   const tracks = useTracks([{ source: Track.Source.Camera, withPlaceholder: true }, { source: Track.Source.ScreenShare, withPlaceholder: false }], { updateOnlyOn: [RoomEvent.ActiveSpeakersChanged], onlySubscribed: false });
   const shares = tracks.filter(isTrackReference).filter((t) => t.publication.source === Track.Source.ScreenShare);
   const pinned = usePinnedTracks(layout)?.[0];
@@ -570,16 +583,9 @@ function Conference() {
     else if (autoPinned.current && !shares.some((t) => t.publication.trackSid === autoPinned.current)) { layout.pin.dispatch?.({ msg: 'clear_pin' }); autoPinned.current = null; }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shares.map((t) => `${t.publication.trackSid}_${t.publication.isSubscribed}`).join()]);
-  const box = useRef<HTMLDivElement>(null);
-  // The chat button lives in the bottom dock: it opens the chat here when the class video is on screen
-  useEffect(() => {
-    const open = () => { if (box.current && box.current.offsetParent !== null) setWidget((w) => ({ showChat: !w.showChat })); };
-    window.addEventListener('codiq:chat', open);
-    return () => window.removeEventListener('codiq:chat', open);
-  }, []);
   return (
-    <div ref={box} className="lk-video-conference" data-lk-theme="default">
-      <LayoutContextProvider value={layout} onWidgetChange={setWidget}>
+    <div className="lk-video-conference" data-lk-theme="default">
+      <LayoutContextProvider value={layout}>
         <div className="lk-video-conference-inner">
           {pinned ? (
             <div className="lk-focus-layout-wrapper">
@@ -592,7 +598,6 @@ function Conference() {
             <div className="lk-grid-layout-wrapper"><GridLayout tracks={tracks}><Tile /></GridLayout></div>
           )}
         </div>
-        <Chat style={{ display: widget.showChat ? 'grid' : 'none' }} />
       </LayoutContextProvider>
       <ConnectionStateToast />
     </div>
