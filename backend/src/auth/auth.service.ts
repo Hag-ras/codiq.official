@@ -109,9 +109,36 @@ export class AuthService {
     return { needsProfile: false as const, ...(await this.issue(user, dto.remember ?? true)) };
   }
 
-  /** Rotating refresh tokens: each use invalidates the previous one. */
+  /** Refreshes under way or just finished, keyed by the token they were made with */
+  private recentRefreshes = new Map<string, ReturnType<AuthService['rotate']>>();
+
+  /**
+   * Several requests often arrive with the same refresh cookie at once (page prefetches, open tabs, the chat).
+   * Rotating for each of them would sign the user out, so for 30 seconds they all get the same new tokens.
+   * (Kept in memory: move it to Redis before running more than one API instance.)
+   */
   async refresh(token?: string) {
     if (!token) throw new UnauthorizedException();
+    const earlier = this.recentRefreshes.get(token);
+    if (!earlier) {
+      const result = this.rotate(token);
+      this.recentRefreshes.set(token, result);
+      result.then(
+        () => setTimeout(() => this.recentRefreshes.delete(token), 30_000).unref(),
+        () => this.recentRefreshes.delete(token),
+      );
+      return result;
+    }
+    let r = await earlier;
+    for (let next = this.recentRefreshes.get(r.refreshToken); next; next = this.recentRefreshes.get(r.refreshToken)) r = await next;
+    // Logged out, password changed or signed in elsewhere since then: don't hand the tokens out again
+    const user = await this.prisma.user.findUnique({ where: { id: r.user.id } });
+    if (!user?.refreshTokenHash || !(await argon2.verify(user.refreshTokenHash, r.refreshToken))) throw new UnauthorizedException();
+    return r;
+  }
+
+  /** Rotating refresh tokens: each use invalidates the previous one. */
+  private async rotate(token: string) {
     let sub: string, remember = true;
     try {
       const p = await this.jwt.verifyAsync(token, { secret: this.config.getOrThrow('JWT_REFRESH_SECRET') });
@@ -191,7 +218,9 @@ export class AuthService {
   }
 
   /** The step after sign-up. Only allowed once: after that, role and track change through support/admin. */
-  async completeProfile(id: string, dto: CompleteProfileDto) {
+  async completeProfile(id: string, dto: CompleteProfileDto, currentRefreshToken?: string) {
+    // New tokens must keep the "Remember me" choice made at sign-in
+    const remember = !(currentRefreshToken && this.jwt.decode(currentRefreshToken)?.s);
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id } });
     if (user.role !== Role.STUDENT && user.role !== Role.PARENT) throw new BadRequestException('This account does not need this step');
     if (user.profileCompletedAt) {
@@ -199,7 +228,7 @@ export class AuthService {
       const student = user.role === Role.STUDENT;
       if (user.phone && (!student || user.parentPhone)) throw new BadRequestException('Your profile is already complete');
       if (student && !dto.parentPhone) throw new BadRequestException("Enter your parent's mobile number");
-      return this.issue(await this.prisma.user.update({ where: { id }, data: { phone: dto.phone, ...(student ? { parentPhone: dto.parentPhone } : {}) } }));
+      return this.issue(await this.prisma.user.update({ where: { id }, data: { phone: dto.phone, ...(student ? { parentPhone: dto.parentPhone } : {}) } }), remember);
     }
     if (!user.termsAcceptedAt && dto.acceptTerms !== true) throw new BadRequestException('Please accept the Terms and Privacy Policy to continue');
     const isParent = dto.accountType === 'PARENT';
@@ -216,7 +245,7 @@ export class AuthService {
       },
     });
     // The role is inside the access token, so hand out fresh tokens
-    return this.issue(updated);
+    return this.issue(updated, remember);
   }
 
   private async issue(user: User, remember = true) {

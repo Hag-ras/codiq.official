@@ -8,9 +8,10 @@ import { AuthUser, CurrentUser, Public } from '../common/decorators';
 const base = (): CookieOptions => ({ httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/' });
 
 function setAuthCookies(res: Response, t: { accessToken: string; refreshToken: string; remember?: boolean }) {
-  res.cookie('access_token', t.accessToken, { ...base(), maxAge: 15 * 60_000 });
-  // Not remembered: a session cookie, gone when the browser closes
-  res.cookie('refresh_token', t.refreshToken, { ...base(), ...(t.remember === false ? {} : { maxAge: 30 * 86_400_000 }) });
+  // Not remembered: session cookies, both gone when the browser closes
+  const keep = (maxAge: number) => ({ ...base(), ...(t.remember === false ? {} : { maxAge }) });
+  res.cookie('access_token', t.accessToken, keep(15 * 60_000));
+  res.cookie('refresh_token', t.refreshToken, keep(30 * 86_400_000));
 }
 
 /** The mobile app has no cookie jar it can rely on: it sends `X-Client: mobile` and keeps the tokens itself. */
@@ -95,7 +96,7 @@ export class AuthController {
 
   @Post('complete-profile') @HttpCode(200)
   async completeProfile(@CurrentUser() user: AuthUser, @Body() dto: CompleteProfileDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const r = await this.auth.completeProfile(user.id, dto);
+    const r = await this.auth.completeProfile(user.id, dto, refreshFrom(req));
     setAuthCookies(res, r);
     return isMobile(req) ? mobileBody(r) : r.user;
   }

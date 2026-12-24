@@ -21,7 +21,7 @@ export class RegisterDto {
 export class LoginDto {
   @IsEmail() email!: string;
   @IsString() @MaxLength(128) password!: string;
-  /** "Remember me": 30 days when true (default), otherwise until the browser closes (1 day at most) */
+  /** "Remember me": 30 days when true (default), otherwise until the browser closes, or after a day without use */
   @IsOptional() @IsBoolean() remember?: boolean;
 }
 

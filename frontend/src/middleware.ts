@@ -57,6 +57,13 @@ export async function middleware(req: NextRequest) {
         r.headers.getSetCookie().forEach((c) => res.headers.append('set-cookie', c));
         return res;
       }
+      // API asleep, busy or restarting: the sign-in may well be fine, so keep the cookies and try again shortly
+      if (r?.status !== 401) {
+        return new NextResponse('<!doctype html><meta charset="utf-8"><title>Codiq</title><p style="font-family:sans-serif;text-align:center;margin-top:20vh">Reconnecting…<br><span dir="rtl">جارٍ إعادة الاتصال…</span></p>', {
+          status: 503,
+          headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', refresh: '5' },
+        });
+      }
     }
     // Not signed in (or the session is dead): drop stale cookies so the public home page works again
     const res = NextResponse.redirect(new URL(`/login?next=${encodeURIComponent(pathname + search)}`, req.url));

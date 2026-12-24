@@ -7,10 +7,10 @@ export class ApiError extends Error {
 /** Fired on window after any login, sign-up, Google sign-in, logout or profile completion. */
 export const AUTH_CHANGED = 'codiq:auth-changed';
 
-let refreshing: Promise<boolean> | null = null;
+let refreshing: Promise<number> | null = null;
 function refresh() {
   refreshing ??= fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' })
-    .then((r) => r.ok)
+    .then((r) => r.status)
     .finally(() => (refreshing = null));
   return refreshing;
 }
@@ -27,8 +27,10 @@ export async function api<T>(path: string, init: Init = {}, retry = true): Promi
     body: json !== undefined ? JSON.stringify(json) : rest.body,
   });
   if (res.status === 401 && retry && !path.startsWith('/auth/')) {
-    if (await refresh()) return api<T>(path, init, false);
-    if (typeof window !== 'undefined') window.location.href = `/login?next=${encodeURIComponent(location.pathname)}`;
+    const status = await refresh();
+    if (status === 200) return api<T>(path, init, false);
+    // Only a 401 means signed out; a sleeping or busy API must not throw the user to the login page
+    if (status === 401 && typeof window !== 'undefined') window.location.href = `/login?next=${encodeURIComponent(location.pathname)}`;
   }
   // Someone logged in, out or changed role: tell open connections (the chat socket) to start over as the new person
   if (res.ok && /^\/auth\/(login|register|google|logout|complete-profile|reset-password)\b/.test(path) && typeof window !== 'undefined') {
