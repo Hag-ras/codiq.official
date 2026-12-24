@@ -50,8 +50,17 @@ type Grain = { dx: number; dy: number; r: number };
 type Splat = { x: number; y: number; life: number; dots: { dx: number; dy: number; r: number }[] };
 type Tree = { x: number; y: number; born: number };
 // `under` is the bottom edge that icicles hang from; null where there are none
-type Surface = { left: number; base: number; max: number; heights: number[]; under: number | null };
+type Surface = { left: number; base: number; max: number; heights: number[]; under: number | null; since: number };
 type Kind = { max: number; inset: number; icicles: boolean };
+
+/** False while the thing, or anything around it, is still hidden or fading in (the page reveals its cards on scroll). */
+function onScreen(node: Element) {
+  for (let el: Element | null = node; el && el !== document.body; el = el.parentElement) {
+    const style = getComputedStyle(el);
+    if (style.visibility === 'hidden' || Number(style.opacity) < 0.95) return false;
+  }
+  return true;
+}
 
 /** How much snow a thing can hold, judging by what it is. Null: none (no visible box to sit on). */
 function kindOf(node: Element): Kind | null {
@@ -92,11 +101,10 @@ export function WinterGame({ strength }: { strength: number }) {
     let headBack = 0; // when the snowman gets its head again
     let hits = 0;
     let cheer: { x: number; y: number; life: number } | null = null;
-    const floor: Surface = { left: 0, base: 0, max: DEEPEST * strength, heights: keptFloor, under: null };
+    const floor: Surface = { left: 0, base: 0, max: DEEPEST * strength, heights: keptFloor, under: null, since: 0 };
     const ledges = new Map<Element, Surface>();
     const kept = new WeakMap<Element, Surface>(); // so snow is still there after scrolling away and back
     const kinds = new WeakMap<Element, Kind | null>();
-    const born = performance.now();
     const pointer = { x: 0, y: 0, moved: 0, inside: false };
     let grains: Grain[] = []; // snow lying on the pointer
     let landing: (Grain & { from: number })[] = []; // specks on their way down to it
@@ -158,10 +166,10 @@ export function WinterGame({ strength }: { strength: number }) {
         if (r.top < 80 || r.top > window.innerHeight - 40 || r.width < 80) continue; // out of view, or under the top bar
         if (!kinds.has(node)) kinds.set(node, kindOf(node));
         const kind = kinds.get(node);
-        if (!kind || getComputedStyle(node).opacity === '0') continue; // not faded in yet
+        if (!kind || !onScreen(node)) continue; // snow only lands once you can see the thing
         const n = Math.ceil((r.width - kind.inset * 2) / STEP) + 1;
         let s = kept.get(node);
-        if (!s || s.heights.length !== n) s = { left: 0, base: 0, max: kind.max * strength, heights: columns(r.width - kind.inset * 2, [], 2), under: null };
+        if (!s || s.heights.length !== n) s = { left: 0, base: 0, max: kind.max * strength, heights: columns(r.width - kind.inset * 2, [], 0), under: null, since: performance.now() };
         s.left = r.left + kind.inset;
         s.base = r.top + 1;
         s.under = kind.icicles ? r.bottom - 1 : null;
@@ -170,11 +178,11 @@ export function WinterGame({ strength }: { strength: number }) {
       }
     };
 
-    // Icicles grow over the first minute of a visit
+    // Icicles grow over a minute, counted from when their card first showed
     const paintIcicles = (now: number) => {
-      const grown = Math.min(1, 0.25 + (now - born) / 60000) * strength;
       for (const s of ledges.values()) {
         if (s.under === null) continue;
+        const grown = Math.max(0, Math.min(1, (now - s.since) / 60000)) * strength;
         const width = (s.heights.length - 1) * STEP;
         for (let i = 0, x = 16; x < width - 12; i++, x += 46) {
           const chance = Math.abs(Math.sin(i * 12.9898 + width) * 43758.5453) % 1; // same spot every frame
