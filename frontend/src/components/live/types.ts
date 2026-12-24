@@ -11,7 +11,7 @@ export type Msg =
   | { t: 'add'; k: string; e: El[] }
   | { t: 'del'; k: string; ids: string[] }
   | { t: 'clear'; k: string }
-  | { t: 'laser'; x: number; y: number; n: string }
+  | { t: 'laser'; x: number; y: number; n: string; arrow?: boolean }
   | { t: 'slides'; m: { id: string; name: string } | null; n: number }
   | { t: 'page'; n: number }
   | { t: 'bpage'; n: number; total: number }
@@ -65,7 +65,7 @@ export function bounds(e: El): { x: number; y: number; w: number; h: number } {
   }
   if (e.k === 'note') return { x: a[0], y: a[1], w: NOTE_W, h: NOTE_H };
   if (e.k === 'check') return { x: a[0], y: a[1], w: CHECK_W, h: 24 + (e.t ?? '').split('\n').length * CHECK_ROW };
-  if (e.k === 'text') return { x: a[0], y: a[1] - e.w, w: (e.t?.length ?? 1) * e.w * 0.6, h: e.w * 1.3 };
+  if (e.k === 'text') { const lines = (e.t ?? ' ').split('\n'); return { x: a[0], y: a[1] - e.w, w: Math.max(1, ...lines.map((l) => l.length)) * e.w * 0.6, h: lines.length * e.w * 1.3 }; }
   return { x: Math.min(a[0], a[2]), y: Math.min(a[1], a[3]), w: Math.abs(a[2] - a[0]), h: Math.abs(a[3] - a[1]) };
 }
 
@@ -98,6 +98,6 @@ export function hit(e: El, x: number, y: number, r: number): boolean {
     const v = Math.sqrt(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2);
     return Math.abs(v - 1) * Math.min(rx, ry) <= pad;
   }
-  const len = (e.t?.length ?? 1) * e.w * 0.6;
-  return x >= a[0] - r && x <= a[0] + len + r && y >= a[1] - e.w - r && y <= a[1] + e.w * 0.3 + r;
+  const b = bounds(e);
+  return x >= b.x - r && x <= b.x + b.w + r && y >= b.y - r && y <= b.y + b.h + r;
 }

@@ -6,7 +6,7 @@ import { CHECK_ROW, CHECK_W, COLORS, H, NOTE_H, NOTE_W, W, bounds, hit, uid, typ
 type Tool = 'select' | 'hand' | 'laser' | 'eraser' | Exclude<Kind, 'image'>;
 /** One step that can be undone: what those shapes were, and what they became. */
 type Action = { before: El[]; after: El[] };
-export type Laser = { x: number; y: number; n: string; at: number; host?: boolean };
+export type Laser = { x: number; y: number; n: string; at: number; host?: boolean; /** the instructor's pointer, not the laser */ arrow?: boolean };
 
 const TOOLS: ({ id: Tool; label: string; key: string; d: string } | null)[] = [
   { id: 'select', label: 'Select, move and resize', key: 'v', d: 'M5 3l5.5 17 2.5-7 7-2.5z' },
@@ -36,6 +36,13 @@ const NODE_W = 240, NODE_H = 76;
 const MIN_ZOOM = 0.2, MAX_ZOOM = 6;
 const TYPED: Tool[] = ['text', 'note', 'check', 'node'];
 const RESIZABLE = ['rect', 'diamond', 'ellipse', 'line', 'arrow', 'frame', 'image', 'node', 'pen', 'hl'];
+
+/** Makes the text box as wide and tall as what is in it. */
+const grow = (el: HTMLTextAreaElement | null) => {
+  if (!el) return;
+  el.style.width = '0'; el.style.height = '0';
+  el.style.width = `${el.scrollWidth + 8}px`; el.style.height = `${el.scrollHeight + 4}px`;
+};
 
 const smooth = (p: number[]) => {
   if (p.length < 4) return `M${p[0]} ${p[1]}l0.1 0`;
@@ -112,7 +119,11 @@ const Shape = memo(function Shape({ e, img }: { e: El; img?: string }) {
       })}
     </g>
   );
-  return <text x={a[0]} y={a[1]} fill={e.c} fontSize={e.w} fontFamily="var(--font-mono), monospace" fontWeight={600}>{e.t}</text>;
+  return (
+    <text x={a[0]} y={a[1]} fill={e.c} fontSize={e.w} fontFamily="var(--font-mono), monospace" fontWeight={600} style={{ whiteSpace: 'pre' }}>
+      {(e.t ?? '').split('\n').map((line, i) => <tspan key={i} x={a[0]} y={a[1] + i * e.w * 1.3}>{line || '\u00a0'}</tspan>)}
+    </text>
+  );
 });
 
 const shift = (e: El, dx: number, dy: number): El => ({
@@ -165,7 +176,7 @@ type Drag = { id: number; tool: Tool; el: El | null; moving: El[]; resize: boole
  * The owner of the board (the host, or anyone while drawing is allowed) gets the toolbar.
  * The instructor leads the camera: others follow it until they move around themselves.
  */
-export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, pages, images, lead, cam, onCam, onImage, onUpsert, onDraft, onRemove, onClear, onLaser }: {
+export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, pages, images, lead, cam, onCam, onImage, onUpsert, onDraft, onRemove, onClear, onLaser, onPoint }: {
   /** The recorded page: the board alone, without any buttons */
   clean?: boolean;
   els: El[]; bg: string | null; bgRatio: number; canDraw: boolean; lasers: Laser[]; boardKey: string;
@@ -173,6 +184,7 @@ export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, page
   pages?: { n: number; total: number; canTurn: boolean; go: (n: number) => void; add: () => void };
   images: Record<string, string>; lead: boolean; cam: number[] | null; onCam: (r: number[]) => void; onImage: (id: string, src: string) => void;
   onUpsert: (e: El) => void; /** a shape still being drawn: sent quickly, the finished one follows through onUpsert */ onDraft?: (e: El) => void; onRemove: (ids: string[]) => void; onClear: () => void; onLaser: (x: number, y: number) => void;
+  /** Instructor only: where the pointer is, so the class can follow it like on a shared screen */ onPoint?: (x: number, y: number) => void;
 }) {
   const svg = useRef<SVGSVGElement | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
@@ -190,7 +202,7 @@ export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, page
   const [draft, setDraft] = useState<El[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
-  const [typing, setTyping] = useState<{ x: number; y: number; k: Tool; edit?: El } | null>(null);
+  const [typing, setTyping] = useState<{ x: number; y: number; k: Tool; id: string; edit?: El } | null>(null);
   const [space, setSpace] = useState(false);
   const [error, setError] = useState('');
   /** Where the pen or mouse is. Drawn by us because many tablet drivers show no system cursor for the stylus. */
@@ -205,6 +217,8 @@ export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, page
   current.current = els;
   const penSeen = useRef(0);
   const lastLaser = useRef(0);
+  const lastPoint = useRef(0);
+  const lastCam = useRef(0);
   const typedRef = useRef(false);
 
   useEffect(() => { undo.current = []; redo.current = []; drag.current = null; setDraft([]); setTyping(null); setSelected([]); setMine(null); setFollowing(true); bump((n) => n + 1); }, [boardKey]);
@@ -241,7 +255,7 @@ export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, page
   const look = useCallback((fn: (v: { z: number; cx: number; cy: number }) => { z: number; cx: number; cy: number }) => {
     const next = fn(viewRef.current);
     next.z = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, next.z));
-    next.cx = Math.max(-8000, Math.min(9600, next.cx)); next.cy = Math.max(-6000, Math.min(6900, next.cy));
+    next.cx = Math.max(-8000, Math.min(9600, next.cx)); next.cy = Math.max(-6000, Math.min(60_000, next.cy));
     viewRef.current = next; setFollowing(false); setMine(next);
   }, []);
   /** Zooms keeping the point at (fx, fy), given as a 0-1 position on screen, where it is. */
@@ -253,7 +267,8 @@ export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, page
   // The instructor tells the class where they are looking
   useEffect(() => {
     if (!lead || !size_.w) return;
-    const t = setTimeout(() => onCam([Math.round(vx), Math.round(vy), Math.round(vw), Math.round(vh)]), 120);
+    // Sent while you are still scrolling or zooming (at most every 60ms), and once more where you stop
+    const t = setTimeout(() => { lastCam.current = Date.now(); onCam([Math.round(vx), Math.round(vy), Math.round(vw), Math.round(vh)]); }, Math.max(0, 60 - (Date.now() - lastCam.current)));
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lead, vx, vy, vw, vh, boardKey]);
@@ -275,6 +290,15 @@ export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, page
     const r = svg.current!.getBoundingClientRect();
     return { x: Math.round(vx + ((clientX - r.left) / r.width) * vw), y: Math.round(vy + ((clientY - r.top) / r.height) * vh) };
   };
+  // The bar on the side: the board goes on downwards, so there is always one more screen below what is used
+  const scrolling = useRef<{ y: number; cy: number; span: number; track: number } | null>(null);
+  const reach = () => {
+    const used = [bg ? { y: slide.y, h: slide.h } : { y: 0, h: H }, ...els.map(bounds)];
+    const from = Math.min(vy, ...used.map((b) => b.y));
+    return { from, span: Math.max(vy + vh, ...used.map((b) => b.y + b.h)) + vh - from };
+  };
+  const bar = reach();
+  const scrollDown = (by: number) => look((v) => ({ ...v, cy: v.cy + by }));
   const push = (a: Action) => { undo.current.push(a); redo.current = []; bump((n) => n + 1); };
   const add = (list: El[]) => { list.forEach(onUpsert); push({ before: [], after: list }); };
   const change = (before: El[], after: El[]) => { after.forEach(onUpsert); push({ before, after }); };
@@ -312,31 +336,44 @@ export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, page
     const b = bounds(parent), n = current.current.filter((e) => e.up === parent.id).length;
     const x = b.x + b.w + 120, y = b.y + (n % 2 ? -1 : 1) * Math.ceil(n / 2) * (NODE_H + 30);
     const el: El = { id: uid(), k: 'node', c: parent.c, w: BOX_FONT, a: [x, y, x + NODE_W, y + NODE_H], t: 'New idea', up: parent.id };
-    add([el]); setSelected([el.id]); typedRef.current = false; setTyping({ x, y, k: 'node', edit: el });
+    add([el]); setSelected([el.id]); typedRef.current = false; setTyping({ x, y, k: 'node', id: el.id, edit: el });
   };
 
+  /** What is in the text box, as the shape it will become; null while it is empty. */
+  const typed = (value: string): El | null => {
+    const k = typing!.k;
+    const t = (k === 'check' ? value.split('\n').map((l) => l.trim()).filter((l) => l && l !== '✓').slice(0, 12).join('\n') : value.trim()).slice(0, k === 'node' ? 120 : 400);
+    if (!t && k !== 'frame') return null;
+    if (typing!.edit) return { ...typing!.edit, t };
+    const { x, y, id } = typing!;
+    if (k === 'note' || k === 'check') return { id, k, c: color, w: BOX_FONT, a: [x, y], t };
+    if (k === 'node') return { id, k, c: color, w: BOX_FONT, a: [x, y, x + NODE_W, y + NODE_H], t };
+    return { id, k: 'text', c: color, w: FONTS[size], a: [x, y + FONTS[size]], t };
+  };
+  // The class reads along while you type, not only once you finish
+  const typingLive = (value: string) => { const el = typed(value); if (el) onUpsert(el); else onRemove([typing!.id]); };
+  const cancelText = () => {
+    typedRef.current = true;
+    if (typing!.edit) onUpsert(typing!.edit); else onRemove([typing!.id]);
+    setTyping(null);
+  };
   const commitText = (value: string) => {
     if (!typing || typedRef.current) return;
     typedRef.current = true;
-    const k = typing.k;
-    const t = k === 'check' ? value.split('\n').map((l) => l.trim()).filter((l) => l && l !== '✓').slice(0, 12).join('\n') : value.trim();
+    const el = typed(value);
     if (typing.edit) {
-      if (!t && k !== 'frame') drop([typing.edit]);
-      else if (t !== typing.edit.t) change([typing.edit], [{ ...typing.edit, t: t.slice(0, 400) }]);
-    } else if (t) {
-      const { x, y } = typing;
-      const el: El = k === 'note' ? { id: uid(), k, c: color, w: BOX_FONT, a: [x, y], t: t.slice(0, 400) }
-        : k === 'check' ? { id: uid(), k, c: color, w: BOX_FONT, a: [x, y], t: t.slice(0, 400) }
-        : k === 'node' ? { id: uid(), k, c: color, w: BOX_FONT, a: [x, y, x + NODE_W, y + NODE_H], t: t.slice(0, 120) }
-        : { id: uid(), k: 'text', c: color, w: FONTS[size], a: [x, y + FONTS[size]], t: t.slice(0, 200) };
+      if (!el) drop([typing.edit]);
+      else if (el.t !== typing.edit.t) change([typing.edit], [el]);
+      else onUpsert(typing.edit);
+    } else if (el) {
       add([el]);
-      if (k === 'node') { setTool('select'); setSelected([el.id]); }
-    }
+      if (el.k === 'node') { setTool('select'); setSelected([el.id]); }
+    } else onRemove([typing.id]);
     setTyping(null);
   };
   const startEdit = (f: El) => {
     if (!['text', 'note', 'check', 'node', 'frame'].includes(f.k)) return;
-    const b = bounds(f); typedRef.current = false; setTyping({ x: b.x, y: f.k === 'frame' ? b.y - 44 : b.y, k: f.k as Tool, edit: f });
+    const b = bounds(f); typedRef.current = false; setTyping({ x: b.x, y: f.k === 'frame' ? b.y - 44 : b.y, k: f.k as Tool, id: f.id, edit: f });
   };
 
   const down = (e: React.PointerEvent) => {
@@ -386,7 +423,7 @@ export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, page
       d.moving = moving;
       return;
     }
-    if (TYPED.includes(use)) { drag.current = null; typedRef.current = false; setTyping({ x, y, k: use }); return; }
+    if (TYPED.includes(use)) { drag.current = null; typedRef.current = false; setTyping({ x, y, k: use, id: uid() }); return; }
     const w = WIDTHS[size];
     d.el = use === 'pen' || use === 'hl'
       ? { id: uid(), k: use, c: color, w, p: [x, y], ...(use === 'pen' && e.pointerType === 'pen' ? { q: [Math.round(e.pressure * 100)] } : {}) }
@@ -411,6 +448,7 @@ export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, page
     }
     const { x, y } = at(e.clientX, e.clientY);
     const d = drag.current;
+    if (onPoint && (d?.tool ?? tool) !== 'laser' && Date.now() - lastPoint.current > 40) { lastPoint.current = Date.now(); onPoint(x, y); }
     if (canDraw && e.pointerType !== 'touch') setTip({ x, y, eraser: (d?.tool ?? tool) === 'eraser' });
     if (canDraw && (d?.tool ?? tool) === 'laser' && (d || e.pointerType !== 'touch')) { const now = Date.now(); if (now - lastLaser.current > 40) { lastLaser.current = now; onLaser(x, y); } }
     if (!d || d.id !== e.pointerId) return;
@@ -432,7 +470,7 @@ export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, page
       const next = d.moving.map((s) => (d.resize ? stretch(s, x - d.x, y - d.y) : shift(s, x - d.x, y - d.y)));
       d.el = next[0]; setDraft(next);
       const now = Date.now();
-      if (now - d.lastSend > 60 && next.length < 8) { d.lastSend = now; next.forEach((s) => { if (JSON.stringify(s).length < 12000) (onDraft ?? onUpsert)(s); }); }
+      if (now - d.lastSend > 40 && next.length < 8) { d.lastSend = now; next.forEach((s) => { if (JSON.stringify(s).length < 12000) (onDraft ?? onUpsert)(s); }); }
       return;
     }
     if (!d.el) return;
@@ -465,7 +503,7 @@ export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, page
     }
     d.el = el; setDraft([el]);
     const now = Date.now();
-    if (now - d.lastSend > 60 && JSON.stringify(el).length < 12000) { d.lastSend = now; (onDraft ?? onUpsert)(el); }
+    if (now - d.lastSend > 40 && JSON.stringify(el).length < 12000) { d.lastSend = now; (onDraft ?? onUpsert)(el); }
   };
 
   const up = (e: React.PointerEvent) => {
@@ -605,15 +643,17 @@ export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, page
             const x1 = right ? a.x + a.w : a.x, y1 = a.y + a.h / 2, x2 = right ? b.x : b.x + b.w, y2 = b.y + b.h / 2, m = (x1 + x2) / 2;
             return <path key={`up-${e.id}`} d={`M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2} ${y2}`} fill="none" stroke={e.c} strokeWidth={3} />;
           })}
-          {all.map((e) => (typing?.edit?.id === e.id ? null : <Shape key={e.id} e={e} img={e.k === 'image' ? images[e.t ?? ''] : undefined} />))}
+          {all.map((e) => (typing?.id === e.id ? null : <Shape key={e.id} e={e} img={e.k === 'image' ? images[e.t ?? ''] : undefined} />))}
           <g data-ui pointerEvents="none">
             {sel.map((e) => { const b = bounds(e); return <rect key={e.id} x={b.x - 6 / scale} y={b.y - 6 / scale} width={b.w + 12 / scale} height={b.h + 12 / scale} fill="none" stroke="#2b62b3" strokeWidth={1.5 / scale} strokeDasharray={`${6 / scale} ${4 / scale}`} />; })}
             {one && RESIZABLE.includes(one.k) && (() => { const b = bounds(one), line = one.k === 'line' || one.k === 'arrow'; return <circle cx={line ? one.a![2] : b.x + b.w} cy={line ? one.a![3] : b.y + b.h} r={9 / scale} fill="#fff" stroke="#2b62b3" strokeWidth={3 / scale} />; })()}
             {marquee && <rect x={marquee.x} y={marquee.y} width={marquee.w} height={marquee.h} fill="#2b62b3" fillOpacity={0.08} stroke="#2b62b3" strokeWidth={1 / scale} />}
             {lasers.map((l) => (
               <g key={l.n} transform={`translate(${l.x} ${l.y})`}>
-                <circle r={22} fill="#b3402a" opacity={0.2} /><circle r={9} fill="#b3402a" />
-                {!l.host && <text y={-18} textAnchor="middle" fontSize={24} fontWeight={700} fill="#b3402a">{l.n}</text>}
+                {l.arrow ? <path transform={`scale(${1.4 / scale})`} d="M0 0V17L4.5 13L7.5 20L10.5 18.7L7.5 12H13Z" fill="#1c1d21" stroke="#fff" strokeWidth={1.5} /> : <>
+                  <circle r={22} fill="#b3402a" opacity={0.2} /><circle r={9} fill="#b3402a" />
+                  {!l.host && <text y={-18} textAnchor="middle" fontSize={24} fontWeight={700} fill="#b3402a">{l.n}</text>}
+                </>}
               </g>
             ))}
             {showTip && (
@@ -629,15 +669,43 @@ export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, page
             )}
           </g>
         </svg>
+        {!clean && (
+          <div className="absolute end-1 top-14 bottom-2 w-4 touch-none rounded-full bg-black/5" title="Scroll down for more space"
+            onPointerDown={(e) => {
+              const r = e.currentTarget.getBoundingClientRect(), at = bar.from + ((e.clientY - r.top) / r.height) * bar.span;
+              // A click beside the handle jumps there; holding and moving drags
+              let cy = view.cy;
+              if (at < vy || at > vy + vh) { cy = at; look((v) => ({ ...v, cy })); }
+              scrolling.current = { y: e.clientY, cy, span: bar.span, track: r.height };
+              try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
+            }}
+            onPointerMove={(e) => { const g = scrolling.current; if (g) look((v) => ({ ...v, cy: g.cy + ((e.clientY - g.y) / g.track) * g.span })); }}
+            onPointerUp={() => { scrolling.current = null; }} onPointerCancel={() => { scrolling.current = null; }}>
+            <div role="scrollbar" aria-label="Scroll the board" aria-orientation="vertical" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(((vy - bar.from) / bar.span) * 100)} tabIndex={0}
+              onKeyDown={(e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); scrollDown((e.key === 'ArrowDown' ? 1 : -1) * vh * 0.25); } }}
+              className="absolute inset-x-0.5 min-h-8 cursor-grab rounded-full bg-black/30 hover:bg-black/45 active:cursor-grabbing"
+              style={{ top: `${((vy - bar.from) / bar.span) * 100}%`, height: `${(vh / bar.span) * 100}%` }} />
+          </div>
+        )}
         {typing && (typing.k === 'note' || typing.k === 'check' || typing.k === 'node'
           ? <textarea autoFocus aria-label={typing.k === 'check' ? 'Checklist, one item per line' : 'Text'} dir="auto" maxLength={400} defaultValue={typing.edit?.t ?? ''} onFocus={(e) => e.currentTarget.select()}
             placeholder={typing.k === 'check' ? 'One item per line. Ctrl+Enter when done.' : ''}
             className="absolute resize-none rounded-md border-2 bg-[#fff] p-2 leading-[1.3] text-[#1c1d21] shadow-lg outline-none" style={editStyle(typing.k)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && (typing.k === 'check' ? e.ctrlKey || e.metaKey : !e.shiftKey)) { e.preventDefault(); commitText(e.currentTarget.value); } if (e.key === 'Escape') setTyping(null); }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && (typing.k === 'node' ? !e.shiftKey : e.ctrlKey || e.metaKey)) { e.preventDefault(); commitText(e.currentTarget.value); } if (e.key === 'Escape') cancelText(); }}
+            onChange={(e) => typingLive(e.currentTarget.value)}
             onBlur={(e) => commitText(e.currentTarget.value)} />
-          : <input autoFocus aria-label="Text" dir="auto" maxLength={200} defaultValue={typing.edit?.t ?? ''} className="absolute rounded border border-[#2b62b3] bg-[#fff] px-1 font-mono font-semibold outline-none"
-            style={{ left: left(typing.x), top: top(typing.y), color: typing.edit?.c ?? color, fontSize: Math.max(13, (typing.k === 'frame' ? 28 : typing.edit?.w ?? FONTS[size]) * scale), minWidth: 140 }}
-            onKeyDown={(e) => { if (e.key === 'Enter') commitText(e.currentTarget.value); if (e.key === 'Escape') setTyping(null); }}
+          : typing.k === 'frame'
+          ? <input autoFocus aria-label="Frame name" dir="auto" maxLength={200} defaultValue={typing.edit?.t ?? ''} className="absolute rounded border border-[#2b62b3] bg-[#fff] px-1 font-mono font-semibold outline-none"
+            style={{ left: left(typing.x), top: top(typing.y), color: typing.edit?.c ?? color, fontSize: Math.max(13, 28 * scale), minWidth: 140 }}
+            onKeyDown={(e) => { if (e.key === 'Enter') commitText(e.currentTarget.value); if (e.key === 'Escape') cancelText(); }}
+            onChange={(e) => typingLive(e.currentTarget.value)}
+            onBlur={(e) => commitText(e.currentTarget.value)} />
+          : <textarea ref={grow} autoFocus aria-label="Text" dir="auto" wrap="off" rows={1} maxLength={400} defaultValue={typing.edit?.t ?? ''}
+            title="Enter for a new line. Click outside or press Ctrl+Enter when done."
+            className="absolute resize-none overflow-hidden rounded border border-[#2b62b3] bg-[#fff] px-1 font-mono leading-[1.3] font-semibold whitespace-pre outline-none"
+            style={{ left: left(typing.x), top: top(typing.y), color: typing.edit?.c ?? color, fontSize: Math.max(13, (typing.edit?.w ?? FONTS[size]) * scale), minWidth: 140 }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitText(e.currentTarget.value); } if (e.key === 'Escape') cancelText(); }}
+            onChange={(e) => { grow(e.currentTarget); typingLive(e.currentTarget.value); }}
             onBlur={(e) => commitText(e.currentTarget.value)} />
         )}
         {sel.length > 0 && !typing && (

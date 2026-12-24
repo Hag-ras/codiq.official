@@ -2,8 +2,9 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Track } from 'livekit-client';
 import type { Participant } from 'livekit-client';
-import { RoomEvent } from 'livekit-client';
-import { AudioTrack, CarouselLayout, Chat, ConnectionStateToast, FocusLayout, FocusLayoutContainer, GridLayout, LayoutContextProvider, ParticipantTile, isTrackReference, useChat, useCreateLayoutContext, useDataChannel, useIsMuted, useLocalParticipant, useMaybeTrackRefContext, useParticipantInfo, useParticipants, usePinnedTracks, useTracks } from '@livekit/components-react';
+import type { ReceivedDataMessage } from '@livekit/components-core';
+import { ConnectionState, RoomEvent } from 'livekit-client';
+import { AudioTrack, CarouselLayout, Chat, ConnectionStateToast, FocusLayout, FocusLayoutContainer, GridLayout, LayoutContextProvider, ParticipantTile, isTrackReference, useChat, useConnectionState, useCreateLayoutContext, useDataChannel, useIsMuted, useLocalParticipant, useMaybeTrackRefContext, useParticipantInfo, useParticipants, usePinnedTracks, useTracks } from '@livekit/components-react';
 import type { CSSProperties } from 'react';
 import { api, uploadFile } from '@/lib/api';
 import { cx } from '@/components/ui';
@@ -117,7 +118,11 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
   }, []);
   useEffect(() => () => { if (flushing.current) cancelAnimationFrame(flushing.current); }, []);
 
-  const { send: rawSend } = useDataChannel(TOPIC, (msg) => {
+  // useDataChannel builds a new `send` whenever it is given a new function, so it gets one that never changes and
+  // calls the latest handler. A changing `send` made every screen update ask the host for the class state again,
+  // which pulled students back to whatever tab the host was on.
+  const receive = useRef<(msg: ReceivedDataMessage) => void>(() => {});
+  receive.current = (msg) => {
     const m = decode(msg.payload); if (!m) return;
     const from = msg.from;
     const fromHost = isHostRole(from?.metadata);
@@ -159,9 +164,11 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
       case 'add': if (maySketch) remote({ t: 'add', k: m.k, e: m.e }); return;
       case 'del': if (maySketch) remote({ t: 'del', k: m.k, ids: m.ids }); return;
       case 'clear': if (maySketch) remote({ t: 'clear', k: m.k }); return;
-      case 'laser': if (maySketch && from) setLasers((l) => ({ ...l, [from.identity]: { x: m.x, y: m.y, n: m.n, at: Date.now(), host: fromHost } })); return;
+      case 'laser': if (maySketch && from) setLasers((l) => ({ ...l, [from.identity]: { x: m.x, y: m.y, n: m.n, at: Date.now(), host: fromHost, arrow: m.arrow } })); return;
     }
-  });
+  };
+  const onData = useCallback((msg: ReceivedDataMessage) => receive.current(msg), []);
+  const { send: rawSend } = useDataChannel(TOPIC, onData);
   const post = useCallback((m: Msg, opts: { destinationIdentities?: string[]; reliable?: boolean } = {}) => {
     if (monitor) return;
     void rawSend(encode(m), { reliable: m.t !== 'laser', topic: TOPIC, ...opts }).catch(() => null);
@@ -173,12 +180,13 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
     for (let i = 0; i < n; i++) post({ t: 'img', id, i, n, d: src.slice(i * size, (i + 1) * size) }, opts);
   }, [post]);
 
-  // Ask for the current state once, when joining.
-  useEffect(() => { if (!monitor) { const t = setTimeout(() => post({ t: 'sync' }), 600); return () => clearTimeout(t); } }, [monitor, post]);
+  // Ask for the current state once, on joining and again after a dropped connection comes back.
+  const connected = useConnectionState() === ConnectionState.Connected;
+  useEffect(() => { if (connected && !monitor) { const t = setTimeout(() => post({ t: 'sync' }), 600); return () => clearTimeout(t); } }, [connected, monitor, post]);
 
   // Lasers fade after a moment.
   useEffect(() => {
-    const t = setInterval(() => setLasers((l) => { const now = Date.now(); const keep = Object.entries(l).filter(([, v]) => now - v.at < 1400); return keep.length === Object.keys(l).length ? l : Object.fromEntries(keep); }), 400);
+    const t = setInterval(() => setLasers((l) => { const now = Date.now(); const keep = Object.entries(l).filter(([, v]) => now - v.at < (v.arrow ? 10_000 : 1400)); return keep.length === Object.keys(l).length ? l : Object.fromEntries(keep); }), 400);
     return () => clearInterval(t);
   }, []);
 
@@ -221,6 +229,7 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
     setLasers((l) => ({ ...l, me: { x, y, n, at: Date.now(), host: isHost } }));
     post({ t: 'laser', x, y, n });
   };
+  const point = (x: number, y: number) => post({ t: 'laser', x, y, n: localParticipant.identity, arrow: true });
   const share = (m: { id: string; name: string } | null) => { setSlides(m); setPage(1); post({ t: 'slides', m, n: 1 }); };
   const goto = (n: number) => { const p = Math.max(1, Math.min(numPages || 1, n)); setPage(p); post({ t: 'page', n: p }); };
   const turn = (n: number, total = boardPage.total) => { const next = { n: Math.max(1, Math.min(total, n)), total }; setBoardPage(next); post({ t: 'bpage', ...next }); };
@@ -343,7 +352,8 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
                 <Board clean={recorder} els={boards[key] ?? []} bg={bg?.src ?? null} bgRatio={bg?.ratio ?? 16 / 9} canDraw={canDraw} lasers={lasersList} boardKey={key}
                   pages={slides || recorder ? undefined : { ...boardPage, canTurn: isHost && !monitor, go: (n) => turn(n), add: () => turn(boardPage.total + 1, boardPage.total + 1) }}
                   images={images} lead={isHost && !monitor} cam={cams[key] ?? null} onCam={aim} onImage={addImage}
-                  onUpsert={(e) => upsert(e)} onDraft={(e) => upsert(e, true)} onRemove={remove} onClear={clear} onLaser={laser} />
+                  onUpsert={(e) => upsert(e)} onDraft={(e) => upsert(e, true)} onRemove={remove} onClear={clear} onLaser={laser}
+                  onPoint={isHost && !monitor ? point : undefined} />
               </>
             )}
             {view === 'code' && recorder && !shared && <p className="m-auto text-lg text-white/60">Waiting for the instructor&apos;s code…</p>}
