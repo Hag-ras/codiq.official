@@ -80,7 +80,7 @@ export function PageTitle({ title, sub, action }: { title: string; sub?: string;
 
 export function Progress({ value }: { value: number }) {
   return (
-    <div className="h-2 w-full overflow-hidden rounded-full bg-[#ece9e2]">
+    <div data-snow-ledge="bar" className="h-2 w-full overflow-hidden rounded-full bg-[#ece9e2]">
       <div className="h-full rounded-full bg-(--accent) transition-all" style={{ width: `${Math.min(100, Math.max(0, value))}%` }} />
     </div>
   );

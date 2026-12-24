@@ -40,7 +40,7 @@ export function StatsStrip({ childId }: { childId?: string }) {
       </div>
       <div className="min-w-40 flex-1">
         <div className="mb-1 flex justify-between text-xs text-muted"><span>{t('Level {n}', { n: data.level })}</span><span className="font-mono">{data.levelCeil - data.points} {t('to level {n}', { n: data.level + 1 })}</span></div>
-        <div className="h-1.5 overflow-hidden rounded-full bg-(--accent-soft)"><div className="h-full rounded-full bg-(--accent) transition-[width] duration-700" style={{ width: `${pct}%` }} /></div>
+        <div data-snow-ledge="bar" className="h-1.5 overflow-hidden rounded-full bg-(--accent-soft)"><div className="h-full rounded-full bg-(--accent) transition-[width] duration-700" style={{ width: `${pct}%` }} /></div>
       </div>
       {!data.activeToday && data.streak > 0 && <span className="text-xs text-muted">{t('Do something today to keep your streak')}</span>}
     </div>
