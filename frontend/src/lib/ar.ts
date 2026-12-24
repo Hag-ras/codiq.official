@@ -126,6 +126,7 @@ export const ar: Record<string, string> = {
   'Points: lessons {a}, live classes {b}, quizzes {c}, assignments {d}': 'النقاط: دروس {a}، حصص لايف {b}، كويزات {c}، تكاليف {d}',
   'day in a row': 'يوم ورا بعض', 'days in a row': 'أيام ورا بعض', 'points': 'نقطة', 'Level {n}': 'المستوى {n}', 'to level {n}': 'للمستوى {n}',
   'Do something today to keep your streak': 'اتعلّم حاجة النهارده عشان تحافظ على أيامك المتتالية',
+  'Certificate: available when the whole course is completed ({done} of {n} sessions done).': 'الشهادة: بتتاح لما الكورس كله يخلص (خلّصت {done} من {n} حصة).',
   'Certificate: finish all {n} sessions to get it ({done} done).': 'الشهادة: خلّص كل الـ {n} حصة عشان تاخدها (خلّصت {done}).', 'Download certificate': 'حمّل الشهادة',
   'Certificate check': 'التأكد من شهادة', 'We could not check this right now. Please try again in a moment.': 'مقدرناش نتأكد دلوقتي. جرّب تاني بعد شوية.',
   'This certificate is real': 'الشهادة دي حقيقية', 'completed every session of': 'خلّص كل حصص', 'Issued on {date}': 'صدرت بتاريخ {date}',

@@ -186,7 +186,7 @@ class AdminController {
 
     const paid = pkg.payments.filter((p) => p.status === 'PAID');
     return {
-      id: pkg.id, name: pkg.name, track: pkg.track, description: pkg.description, priceOneTime: pkg.priceOneTime, priceMonthly: pkg.priceMonthly, isPublished: pkg.isPublished, installmentsAllowed: pkg.installmentsAllowed,
+      id: pkg.id, name: pkg.name, track: pkg.track, description: pkg.description, priceOneTime: pkg.priceOneTime, priceMonthly: pkg.priceMonthly, isPublished: pkg.isPublished, isComplete: pkg.isComplete, installmentsAllowed: pkg.installmentsAllowed,
       totals: {
         revenue: paid.reduce((n, p) => n + p.amount, 0), paidPayments: paid.length, discounts: paid.reduce((n, p) => n + p.discountAmount, 0),
         pending: pkg.payments.filter((p) => p.status === 'PENDING' || p.status === 'AWAITING_REVIEW').length,

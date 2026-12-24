@@ -17,6 +17,8 @@ class CreatePackageDto {
   @IsOptional() @IsInt() @Min(0) priceMonthly?: number;
   @IsOptional() @IsBoolean() installmentsAllowed?: boolean;
   @IsOptional() @IsBoolean() isPublished?: boolean;
+  /** Every lesson of the course has been added: certificates can be issued */
+  @IsOptional() @IsBoolean() isComplete?: boolean;
   /** Storage key from a "thumbnail" upload; null removes the picture */
   @IsOptional() @IsString() @MaxLength(300) thumbnailKey?: string | null;
 }

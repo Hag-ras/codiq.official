@@ -155,7 +155,7 @@ export interface StudentPaymentDetail {
 }
 
 export interface AdminCourseDetail {
-  id: string; name: string; track: Track; description: string; priceOneTime: number; priceMonthly: number | null; isPublished: boolean; installmentsAllowed: boolean;
+  id: string; name: string; track: Track; description: string; priceOneTime: number; priceMonthly: number | null; isPublished: boolean; isComplete: boolean; installmentsAllowed: boolean;
   totals: { revenue: number; paidPayments: number; discounts: number; pending: number; students: number; sessions: number };
   instructors: { id: string; name: string; email: string; avatar: string | null; sessions: number }[];
   groups: { id: string; name: string }[];

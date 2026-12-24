@@ -4,7 +4,7 @@ import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { useT } from './i18n-provider';
 
-export type CertRow = { packageId: string; name: string; done: number; total: number; certificate: { serial: string; issuedAt: string } | null };
+export type CertRow = { packageId: string; name: string; done: number; total: number; courseComplete?: boolean; certificate: { serial: string; issuedAt: string } | null };
 
 /** Certificates of a student (or of a child, for a parent), keyed by package. */
 export function useCertificates(childId?: string) {
@@ -14,6 +14,8 @@ export function useCertificates(childId?: string) {
 export function CertificateButton({ row, childId }: { row?: CertRow; childId?: string }) {
   const t = useT();
   if (!row) return null;
+  if (!row.certificate && !row.courseComplete)
+    return <p className="text-sm text-muted">{t('Certificate: available when the whole course is completed ({done} of {n} sessions done).', { n: row.total, done: row.done })}</p>;
   if (!row.certificate)
     return <p className="text-sm text-muted">{t('Certificate: finish all {n} sessions to get it ({done} done).', { n: row.total, done: row.done })}</p>;
   const href = `/api/certificates/${row.packageId}/pdf${childId ? `?studentId=${childId}` : ''}`;

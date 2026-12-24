@@ -26,16 +26,21 @@ export class CertificatesService {
   private log = new Logger('Certificates');
   constructor(private prisma: PrismaService, private config: ConfigService, private notify: NotificationsService) {}
 
-  /** A package is finished when every session is done: lessons watched/completed, live classes attended for 10+ minutes. */
+  /**
+   * A student has finished a course when the admin has marked it complete (no more lessons are coming) and every session is done:
+   * lessons watched/completed, live classes attended for 10+ minutes.
+   */
   async progressIn(userId: string, packageId: string) {
     // Only the shared sessions and the student's own group count towards the certificate
     const enr = await this.prisma.enrollment.findUnique({ where: { userId_packageId: { userId, packageId } }, select: { groupId: true } });
+    const pkg = await this.prisma.package.findUnique({ where: { id: packageId }, select: { isComplete: true } });
     const sessions = await this.prisma.session.findMany({
       where: { packageId, OR: [{ groupId: null }, ...(enr?.groupId ? [{ groupId: enr.groupId }] : [])] },
       select: { id: true, progress: { where: { userId }, select: { completed: true } }, attendance: { where: { userId }, select: { attendedSeconds: true } } },
     });
     const done = sessions.filter((s) => s.progress[0]?.completed || (s.attendance[0]?.attendedSeconds ?? 0) >= LIVE_MIN_SECONDS).length;
-    return { total: sessions.length, done, eligible: sessions.length > 0 && done === sessions.length };
+    const courseComplete = !!pkg?.isComplete;
+    return { total: sessions.length, done, courseComplete, eligible: courseComplete && sessions.length > 0 && done === sessions.length };
   }
 
   /** Issues the certificate the first time a student finishes a package. Returns it (new or existing), or null if not finished. */
@@ -153,7 +158,7 @@ class CertificatesController {
       enrollments.map(async (e) => {
         const p = await this.certs.progressIn(userId, e.packageId);
         const cert = p.eligible ? await this.certs.tryIssue(userId, e.packageId) : await this.prisma.certificate.findUnique({ where: { userId_packageId: { userId, packageId: e.packageId } } });
-        return { packageId: e.packageId, name: e.package.name, done: p.done, total: p.total, certificate: cert ? { serial: cert.serial, issuedAt: cert.issuedAt } : null };
+        return { packageId: e.packageId, name: e.package.name, done: p.done, total: p.total, courseComplete: p.courseComplete, certificate: cert ? { serial: cert.serial, issuedAt: cert.issuedAt } : null };
       }),
     );
   }
@@ -168,7 +173,7 @@ class CertificatesController {
       owner = studentId;
     }
     const issued = await this.certs.tryIssue(owner, packageId);
-    if (!issued) throw new NotFoundException('Finish every session of this package to get the certificate');
+    if (!issued) throw new NotFoundException('The certificate is ready once the whole course is completed');
     const cert = await this.prisma.certificate.findUniqueOrThrow({
       where: { id: issued.id },
       include: { user: { select: { name: true } }, package: { select: { name: true, track: true, _count: { select: { sessions: true } } } } },

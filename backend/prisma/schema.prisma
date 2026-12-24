@@ -145,6 +145,8 @@ model Package {
   priceMonthly        Int?
   installmentsAllowed Boolean        @default(false)
   isPublished         Boolean        @default(true)
+  /// The admin says every lesson has been added. Certificates are only issued after that
+  isComplete          Boolean        @default(false)
   /**
    * Cover picture shown on the shop and course cards
    */

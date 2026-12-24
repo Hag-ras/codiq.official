@@ -29,6 +29,13 @@ export default function AdminCourseDetailPage({ params }: { params: Promise<{ id
       <Link href="/dashboard/admin/packages" className="mb-3 inline-block text-sm font-semibold text-muted hover:text-ink">← All courses</Link>
       <PageTitle title={data.name} sub={`${TRACK_LABEL[data.track]} · ${egp(data.priceOneTime)}${data.priceMonthly ? ` · ${egp(data.priceMonthly)}/mo` : ''} · ${data.isPublished ? 'Published' : 'Hidden'}`}
         action={<div className="flex gap-2"><Button onClick={() => setEditing(!editing)}>{editing ? 'Close' : 'Edit course'}</Button><ButtonLink href={`/dashboard/admin/sessions?package=${data.id}`} variant="secondary">Manage sessions</ButtonLink><ButtonLink href="/dashboard/admin/packages" variant="ghost">New course</ButtonLink></div>} />
+      <Card className="mb-6">
+        <label className="flex cursor-pointer items-start gap-3">
+          <input type="checkbox" className="mt-1 size-4 accent-ink" checked={data.isComplete}
+            onChange={async (e) => { await api(`/packages/${data.id}`, { method: 'PATCH', json: { isComplete: e.target.checked } }); qc.invalidateQueries({ queryKey: ['admin-course', id] }); }} />
+          <span><b>Course is complete</b><br /><span className="text-sm text-muted">Turn on when every lesson has been added. Until then nobody gets a certificate; after that, students who finished every lesson get theirs.</span></span>
+        </label>
+      </Card>
       {editing && (
         <Card className="mb-6">
           <CourseForm submitLabel="Save changes" onCancel={() => setEditing(false)}
