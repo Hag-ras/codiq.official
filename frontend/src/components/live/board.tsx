@@ -161,7 +161,7 @@ const sep = <span className="mx-0.5 h-7 w-px bg-black/10" />;
 type Drag = { id: number; tool: Tool; el: El | null; moving: El[]; resize: boolean; marquee: boolean; erased: El[]; lastSend: number; x: number; y: number; cx: number; cy: number };
 
 /**
- * Whiteboard with an endless canvas. 100% shows the 1600x900 page (where slides sit); drag with the hand to go further.
+ * Whiteboard with an endless canvas. 100% shows the 1600x900 page, or the slide across the whole width; drag with the hand to go further.
  * The owner of the board (the host, or anyone while drawing is allowed) gets the toolbar.
  * The instructor leads the camera: others follow it until they move around themselves.
  */
@@ -184,7 +184,8 @@ export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, page
   const [size, setSize] = useState(1);
   const [palette, setPalette] = useState(false);
   const [grid, setGrid] = useState(true);
-  const [mine, setMine] = useState({ z: 1, cx: W / 2, cy: H / 2 });
+  /** Your own camera; null is the starting view (the blank page, or slides across the whole width). */
+  const [mine, setMine] = useState<{ z: number; cx: number; cy: number } | null>(null);
   const [following, setFollowing] = useState(true);
   const [draft, setDraft] = useState<El[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
@@ -206,7 +207,7 @@ export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, page
   const lastLaser = useRef(0);
   const typedRef = useRef(false);
 
-  useEffect(() => { undo.current = []; redo.current = []; drag.current = null; setDraft([]); setTyping(null); setSelected([]); setMine({ z: 1, cx: W / 2, cy: H / 2 }); setFollowing(true); bump((n) => n + 1); }, [boardKey]);
+  useEffect(() => { undo.current = []; redo.current = []; drag.current = null; setDraft([]); setTyping(null); setSelected([]); setMine(null); setFollowing(true); bump((n) => n + 1); }, [boardKey]);
   useEffect(() => {
     const el = wrap.current; if (!el) return;
     const ro = new ResizeObserver(() => setBox({ w: el.clientWidth, h: el.clientHeight }));
@@ -216,7 +217,22 @@ export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, page
   const cw = size_.w || W, ch = size_.h || H;
   const fit = Math.min(cw / W, ch / H);
   const follow = !lead && following && cam;
-  const view = follow ? { z: Math.min(cw / cam[2], ch / cam[3]) / fit, cx: cam[0] + cam[2] / 2, cy: cam[1] + cam[3] / 2 } : mine;
+  // Where the slide sits on the 1600x900 page: always its own proportions, never stretched
+  const sw = bg ? (bgRatio >= W / H ? W : H * bgRatio) : W, sh = bg ? sw / bgRatio : H;
+  const slide = { x: (W - sw) / 2, y: (H - sh) / 2, w: sw, h: sh };
+  /** The view `span` board units across the slide; when the slide is taller than the screen, `down` (0-1) says how far it is scrolled. */
+  const across = (down: number) => {
+    const seen = (ch * slide.w) / cw;
+    return { z: cw / slide.w / fit, cx: W / 2, cy: seen >= slide.h ? H / 2 : slide.y + down * (slide.h - seen) + seen / 2 };
+  };
+  const home = bg ? across(0) : { z: 1, cx: W / 2, cy: H / 2 };
+  const followed = () => {
+    const [x, y, w, h] = cam!;
+    // Instructor sees the slide across their width: show it across yours too, scrolled the same share of the way
+    if (bg && Math.abs(x - slide.x) < 3 && Math.abs(w - slide.w) < 3) return across(slide.h > h ? Math.max(0, Math.min(1, (y - slide.y) / (slide.h - h))) : 0);
+    return { z: Math.min(cw / w, ch / h) / fit, cx: x + w / 2, cy: y + h / 2 };
+  };
+  const view = follow ? followed() : mine ?? home;
   const scale = fit * view.z; // screen pixels per board unit
   const vw = cw / scale, vh = ch / scale, vx = view.cx - vw / 2, vy = view.cy - vh / 2;
   const viewRef = useRef(view); viewRef.current = view;
@@ -482,7 +498,7 @@ export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, page
     const gone = [...els]; onClear(); push({ before: gone, after: [] });
   };
   const everything = () => {
-    const boxes = [{ x: 0, y: 0, w: W, h: H }, ...els.map(bounds)];
+    const boxes = [slide, ...els.map(bounds)];
     const x = Math.min(...boxes.map((b) => b.x)), y = Math.min(...boxes.map((b) => b.y));
     return { x: x - 40, y: y - 40, w: Math.max(...boxes.map((b) => b.x + b.w)) - x + 80, h: Math.max(...boxes.map((b) => b.y + b.h)) - y + 80 };
   };
@@ -580,7 +596,7 @@ export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, page
           {grid && !bg && scale > 0.18 && <rect data-ui x={vx} y={vy} width={vw} height={vh} fill="url(#codiq-dots)" />}
           {bg && <>
             <rect x={0} y={0} width={W} height={H} fill="#fff" stroke="#d9d4ca" strokeWidth={2} />
-            <image href={bg} x={bgRatio >= W / H ? 0 : (W - H * bgRatio) / 2} y={bgRatio >= W / H ? (H - W / bgRatio) / 2 : 0} width={bgRatio >= W / H ? W : H * bgRatio} height={bgRatio >= W / H ? W / bgRatio : H} />
+            <image href={bg} x={slide.x} y={slide.y} width={slide.w} height={slide.h} />
           </>}
           {all.map((e) => {
             const parent = e.up ? all.find((p) => p.id === e.up) : undefined;
@@ -671,9 +687,9 @@ export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, page
             {sep}
           </>}
           <button aria-label="Zoom out" disabled={view.z <= MIN_ZOOM} onClick={() => zoomBy(1 / 1.25)} className={btn}><Icon d="M5 12h14" /></button>
-          <button title="Back to the page at 100%" onClick={() => look(() => ({ z: 1, cx: W / 2, cy: H / 2 }))} className={cx(btn, 'min-w-14 font-mono text-xs font-bold')}>{Math.round(view.z * 100)}%</button>
+          <button title={bg ? 'Slide across the whole width' : 'Back to the page at 100%'} onClick={() => { setMine(null); setFollowing(false); }} className={cx(btn, 'min-w-14 font-mono text-xs font-bold')}>{Math.round((view.z / home.z) * 100)}%</button>
           <button aria-label="Zoom in" disabled={view.z >= MAX_ZOOM} onClick={() => zoomBy(1.25)} className={btn}><Icon d="M12 5v14M5 12h14" /></button>
-          <button title="Show everything" aria-label="Show everything" onClick={showAll} className={btn}><Icon d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M9 9h6v6H9z" /></button>
+          <button title={bg ? 'Show the whole slide' : 'Show everything'} aria-label={bg ? 'Show the whole slide' : 'Show everything'} onClick={showAll} className={btn}><Icon d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M9 9h6v6H9z" /></button>
           {!bg && <button title="Dot grid" aria-label="Dot grid" aria-pressed={grid} onClick={() => setGrid(!grid)} className={cx(btn, grid && 'bg-black/10')}><Icon d="M6 6h.01M12 6h.01M18 6h.01M6 12h.01M12 12h.01M18 12h.01M6 18h.01M12 18h.01M18 18h.01" /></button>}
           <button title="Save as picture" aria-label="Save as picture" onClick={exportPng} className={btn}><Icon d="M12 4v11M7 11l5 5 5-5M5 20h14" /></button>
           {canDraw && <button title="Clear page" aria-label="Clear page" onClick={clearAll} className={btn}><Icon d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></button>}

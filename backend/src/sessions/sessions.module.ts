@@ -7,6 +7,7 @@ import { Prisma, Role, SessionType } from '@prisma/client';
 import { CacheService } from '../common/cache.service';
 import { AccessService, activeEnrollment, PrismaService, StorageService } from '../common/infra.module';
 import { AuthUser, CurrentUser, Roles } from '../common/decorators';
+import { isPresentation, SlidesService } from '../common/slides.service';
 import { NotificationsService } from '../notifications/notifications.module';
 import { CertificatesModule, CertificatesService } from '../certificates/certificates.module';
 
@@ -97,7 +98,7 @@ class ResetSessionDto {
 
 @Injectable()
 export class SessionsService {
-  constructor(private prisma: PrismaService, private access: AccessService, private storage: StorageService, private notify: NotificationsService, private certs: CertificatesService, private cache: CacheService) {}
+  constructor(private prisma: PrismaService, private access: AccessService, private storage: StorageService, private notify: NotificationsService, private certs: CertificatesService, private cache: CacheService, private slides: SlidesService) {}
 
   private summary(s: any, now = new Date()) {
     const start: Date | null = s.startsAt;
@@ -256,7 +257,10 @@ export class SessionsService {
     await this.access.assertSessionAccess(user, id); // instructors only for their own sessions
     if (!dto.fileKey.startsWith('material/')) throw new BadRequestException('Invalid file'); // never point a material at someone else's upload
     await this.prisma.session.findUniqueOrThrow({ where: { id }, select: { id: true } }).catch(() => { throw new NotFoundException('Session not found'); });
-    return this.prisma.material.create({ data: { ...dto, sessionId: id } });
+    const material = await this.prisma.material.create({ data: { ...dto, sessionId: id } });
+    // Convert in the background now, so the class does not wait for it later
+    if (isPresentation(material.name)) void this.slides.url(material).catch(() => null);
+    return material;
   }
 
   async removeMaterial(id: string, materialId: string) {

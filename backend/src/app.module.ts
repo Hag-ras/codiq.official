@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { InfraModule } from './common/infra.module';
+import { SlidesModule } from './common/slides.service';
 import { JwtAuthGuard, RolesGuard } from './common/guards';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
@@ -31,6 +32,7 @@ import { AdminAreaGuard } from './common/admin-area.guard';
     ConfigModule.forRoot({ isGlobal: true }),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
     InfraModule,
+    SlidesModule,
     AuthModule,
     UsersModule,
     PackagesModule,

@@ -7,6 +7,7 @@ import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } fro
 import { Role } from '@prisma/client';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { AccessService, activeEnrollment, PrismaService, StorageService } from '../common/infra.module';
+import { SlidesService } from '../common/slides.service';
 import { AuthUser, CurrentUser, Public, Roles } from '../common/decorators';
 
 class HeartbeatDto {
@@ -66,7 +67,7 @@ function recordingKey(e: { fileResults?: { filename?: string; location?: string 
 @Controller('live')
 class LiveController {
   private log = new Logger('Live');
-  constructor(private prisma: PrismaService, private access: AccessService, private config: ConfigService, private storage: StorageService) {}
+  constructor(private prisma: PrismaService, private access: AccessService, private config: ConfigService, private storage: StorageService, private slides: SlidesService) {}
 
   /** Secret part of the recorder page's address: only the server (and LiveKit's recorder, via the address we give it) knows it. */
   private recorderKey(sessionId: string) {
@@ -86,14 +87,14 @@ class LiveController {
     return { title: s?.title.trim() ?? 'Live class', course: s?.package.name ?? '' };
   }
 
-  /** A slide PDF of this class, for the recording page to draw behind the whiteboard. */
+  /** The slides of this class, for the recording page to draw behind the whiteboard. */
   @Public()
   @Get('recorder/:sessionId/:key/material/:materialId')
   async recorderMaterial(@Param('sessionId') sessionId: string, @Param('key') key: string, @Param('materialId') materialId: string) {
     this.checkRecorderKey(sessionId, key);
-    const m = await this.prisma.material.findFirst({ where: { id: materialId, sessionId, mimeType: 'application/pdf' }, select: { fileKey: true, name: true } });
+    const m = await this.prisma.material.findFirst({ where: { id: materialId, sessionId }, select: { fileKey: true, name: true, mimeType: true } });
     if (!m) throw new BadRequestException('Slides not found');
-    return { url: await this.storage.downloadUrl(m.fileKey, m.name) };
+    return { url: await this.slides.url(m) };
   }
 
   private creds() {

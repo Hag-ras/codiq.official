@@ -35,3 +35,12 @@ Fawry is switched off: the option is hidden at checkout, and the API refuses it 
 2. `npm run test:flow`, `npm run test:access` and `npm run test:guard` against a staging copy.
 3. One real Paymob sandbox card payment and a webhook delivery.
 4. Delete or change the demo accounts (`*@codiq.app`, password `Password123!`) and do not run the seed in production.
+
+## PowerPoint slides in class
+
+Uploaded `.pptx` files are converted to PDF on the API with LibreOffice.
+
+- **Local:** install LibreOffice (`soffice` on the PATH, or set `SOFFICE_PATH`).
+- **Render:** the Node runtime has no LibreOffice. Run the API as a **Docker** web service instead (root directory `backend`, which has the `Dockerfile`; no build or start command), with the same environment variables. Until then PDFs work as before, and a PowerPoint can be downloaded but not presented.
+- Conversion needs memory. A 512 MB instance can run out on large decks; use at least 2 GB if that happens.
+- A deck using a font that is not in `backend/assets/slide-fonts` gets a look-alike font. Add the font there, or upload a PDF export.

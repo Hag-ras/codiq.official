@@ -31,7 +31,7 @@ export const isHostRole = (metadata?: string) => isTrueHost(metadata) || !!meta(
 type Material = { id: string; name: string; mimeType: string };
 
 /**
- * The live classroom: video, whiteboard (with optional PDF slides) and code editor, kept in sync over the
+ * The live classroom: video, whiteboard (with optional PDF or PowerPoint slides) and code editor, kept in sync over the
  * LiveKit data channel. The host decides what everyone sees; students follow, and can look around on their own.
  * Only hosts (or anyone, while the host allows drawing) can change the board. Monitors only listen.
  */
@@ -182,13 +182,16 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
     return () => clearInterval(t);
   }, []);
 
+  // A different deck: clear the old one while the new one loads (a PowerPoint takes a moment the first time)
+  useEffect(() => { setBg(null); setNumPages(0); }, [slides?.id]);
+
   // Slides: load the page image for whatever the host is showing.
   useEffect(() => {
     let off = false;
     setSlideError('');
     if (!slides) { setBg(null); setNumPages(0); return; }
     const urlOf = recorderKey ? async (id: string) => (await (await fetch(`/api/live/recorder/${sessionId}/${recorderKey}/material/${id}`)).json() as { url: string }).url : undefined;
-    openPdf(slides.id, urlOf).then((d) => { if (!off) setNumPages(d.numPages); }).catch(() => { if (!off) setSlideError('Could not open the slides'); });
+    openPdf(slides.id, urlOf).then((d) => { if (!off) setNumPages(d.numPages); }).catch((e) => { if (!off) setSlideError((e as Error).message || 'Could not open the slides'); });
     renderPage(slides.id, page, urlOf).then((r) => { if (!off) setBg(r); }).catch(() => { if (!off) setSlideError('Could not open the slides'); });
     return () => { off = true; };
   }, [slides, page, recorderKey, sessionId]);
@@ -241,7 +244,7 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
 
   const uploadSlides = async (f: File | undefined) => {
     if (!f) return;
-    if (f.type !== 'application/pdf') { setSlideError('Slides must be a PDF. In PowerPoint, use File → Export → PDF.'); return; }
+    if (f.type !== 'application/pdf' && !/\.pptx?$/i.test(f.name)) { setSlideError('Slides must be a PDF or PowerPoint file.'); return; }
     setBusy(true); setSlideError('');
     try {
       const r = await uploadFile(f, 'material');
@@ -251,7 +254,7 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
     } catch (e) { setSlideError((e as Error).message); } finally { setBusy(false); }
   };
 
-  const pdfs = materials.filter((m) => m.mimeType === 'application/pdf');
+  const decks = materials.filter((m) => m.mimeType === 'application/pdf' || /\.pptx?$/i.test(m.name));
   const lasersList = useMemo(() => Object.values(lasers), [lasers]);
 
   const tab = (v: View, label: string) => (
@@ -315,14 +318,14 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
                   <div className="flex flex-wrap items-center gap-2 text-sm">
                     {isHost && !monitor ? (
                       <>
-                        <select aria-label="Slides" value={slides?.id ?? ''} onChange={(e) => { const m = pdfs.find((x) => x.id === e.target.value); share(m ? { id: m.id, name: m.name } : null); }}
+                        <select aria-label="Slides" value={slides?.id ?? ''} onChange={(e) => { const m = decks.find((x) => x.id === e.target.value); share(m ? { id: m.id, name: m.name } : null); }}
                           className="min-h-9 max-w-60 rounded-lg bg-white/10 px-2 font-semibold text-white">
                           <option value="" className="text-ink">Blank board</option>
-                          {pdfs.map((m) => <option key={m.id} value={m.id} className="text-ink">{m.name}</option>)}
+                          {decks.map((m) => <option key={m.id} value={m.id} className="text-ink">{m.name}</option>)}
                         </select>
                         <label className={cx('flex min-h-9 cursor-pointer items-center rounded-lg bg-white/10 px-3 font-semibold hover:bg-white/20', busy && 'pointer-events-none opacity-60')}>
-                          {busy ? 'Uploading…' : 'Upload slides (PDF)'}
-                          <input type="file" accept="application/pdf" className="sr-only" onChange={(e) => { void uploadSlides(e.target.files?.[0]); e.target.value = ''; }} />
+                          {busy ? 'Uploading…' : 'Upload slides (PDF or PowerPoint)'}
+                          <input type="file" accept=".pdf,.ppt,.pptx,application/pdf,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation" className="sr-only" onChange={(e) => { void uploadSlides(e.target.files?.[0]); e.target.value = ''; }} />
                         </label>
                       </>
                     ) : slides && <span className="font-semibold">{slides.name}</span>}
@@ -333,6 +336,7 @@ export function Classroom({ sessionId, isHost: trueHost, monitor, materials, onM
                         {isHost && !monitor && <button aria-label="Next slide" disabled={page >= numPages} onClick={() => goto(page + 1)} className="grid size-9 place-items-center rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-30">›</button>}
                       </span>
                     )}
+                    {slides && !numPages && !slideError && <span role="status" className="text-white/60">Preparing slides…</span>}
                     {slideError && <span className="text-[#f08a7a]">{slideError}</span>}
                   </div>
                 ) : null}

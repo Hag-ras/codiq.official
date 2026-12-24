@@ -5,6 +5,7 @@ import { randomUUID } from 'crypto';
 import type { Request } from 'express';
 import { AccessService, PrismaService, StorageService } from '../common/infra.module';
 import { AuthUser, CurrentUser, Roles } from '../common/decorators';
+import { SlidesService } from '../common/slides.service';
 import { NotificationsService } from '../notifications/notifications.module';
 
 class SubmitDto {
@@ -37,7 +38,7 @@ const MAX_BYTES: Record<(typeof PURPOSES)[number], number> = { avatar: 5 * MB, t
 
 @Controller()
 class LearningController {
-  constructor(private prisma: PrismaService, private access: AccessService, private storage: StorageService, private notify: NotificationsService) {}
+  constructor(private prisma: PrismaService, private access: AccessService, private storage: StorageService, private notify: NotificationsService, private slides: SlidesService) {}
 
   /** Browser uploads go straight to storage with a short-lived signed URL. */
   @Post('uploads/presign') @HttpCode(200)
@@ -68,6 +69,15 @@ class LearningController {
     if (!m) throw new NotFoundException();
     await this.access.assertSessionAccess(u, m.sessionId);
     return { url: await this.storage.downloadUrl(m.fileKey, m.name) };
+  }
+
+  /** The same material as slides for the classroom: a PowerPoint comes back as its PDF copy. */
+  @Get('materials/:id/slides')
+  async materialSlides(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    const m = await this.prisma.material.findUnique({ where: { id } });
+    if (!m) throw new NotFoundException();
+    await this.access.assertSessionAccess(u, m.sessionId);
+    return { url: await this.slides.url(m) };
   }
 
   @Roles(Role.STUDENT)
