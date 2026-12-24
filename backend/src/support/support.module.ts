@@ -1,5 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, Get, Patch, Headers, HttpCode, Injectable, Logger, Module, NotFoundException, OnModuleDestroy, Param, Post, Query, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
+import { clientIp } from '../common/client-ip';
 import { randomBytes } from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule, JwtService } from '@nestjs/jwt';
@@ -147,7 +148,7 @@ export class SupportGateway implements OnGatewayInit, OnModuleDestroy {
       else if (me) void socket.join(`user:${me.id}`);
       else if (socket.data.guest) void socket.join(`guest:${socket.data.guest.threadId}`);
       void this.deliverPending(me, socket.data.guest?.threadId).catch((e) => this.log.error(`Delivery marks failed: ${(e as Error).message}`));
-      const ip = String(socket.handshake.headers['x-forwarded-for'] ?? socket.handshake.address).split(',')[0].trim();
+      const ip = clientIp(socket.handshake.headers, socket.handshake.address);
 
       const on = (event: string, fn: (data: any) => Promise<Partial<Parameters<Ack>[0]> | void>) =>
         socket.on(event, async (data: unknown, ack?: Ack) => {

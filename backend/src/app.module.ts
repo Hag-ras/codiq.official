@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { InfraModule } from './common/infra.module';
 import { SlidesModule } from './common/slides.service';
 import { JwtAuthGuard, RolesGuard } from './common/guards';
@@ -26,6 +26,7 @@ import { ViewsModule } from './views/views.module';
 import { ExamsModule } from './exams/exams.module';
 import { LeadsModule } from './leads/leads.module';
 import { AdminAreaGuard } from './common/admin-area.guard';
+import { ClientIpThrottlerGuard } from './common/client-ip';
 
 @Module({
   imports: [
@@ -55,7 +56,7 @@ import { AdminAreaGuard } from './common/admin-area.guard';
     LeadsModule,
   ],
   providers: [
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: ClientIpThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     // Must come right after JwtAuthGuard: locks every /admin path to admins, whatever the route decorators say
     { provide: APP_GUARD, useClass: AdminAreaGuard },

@@ -21,6 +21,8 @@ services:
       - { key: FRONTEND_URL, sync: false }
       - { key: API_PUBLIC_URL, sync: false }
       - { key: JWT_ACCESS_SECRET, sync: false }
+      # Must equal PROXY_SECRET on Vercel, or all web visitors share rate limits by Vercel server
+      - { key: PROXY_SECRET, sync: false }
       - { key: JWT_REFRESH_SECRET, sync: false }
       - { key: GOOGLE_CLIENT_ID, sync: false }
       - { key: RESEND_API_KEY, sync: false }

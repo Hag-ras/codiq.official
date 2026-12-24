@@ -17,6 +17,7 @@ Where each value goes: **API** = `backend/.env` (set as environment variables on
 | 10 | `LIVEKIT_URL`, `LIVEKIT_HTTP_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | API | LiveKit Cloud project (replaces the local dev server) |
 | 11 | `INSTAPAY_ADDRESS` | API | Your real InstaPay address |
 | 12 | `NODE_ENV=production` | API and WEB | |
+| 13 | `PROXY_SECRET` (the same value on both). Without it, rate limits count web visitors by Vercel server, not one by one | API and WEB | Generate: `openssl rand -hex 32` |
 
 ## Fawry (skipped for now)
 Fawry is switched off: the option is hidden at checkout, and the API refuses it while `FAWRY_MERCHANT_CODE` is empty. To turn it on later, set the three Fawry values on the API and `NEXT_PUBLIC_ENABLE_FAWRY=1` on the web app.
@@ -28,7 +29,7 @@ Fawry is switched off: the option is hidden at checkout, and the API refuses it 
 - **API** (NestJS + WebSocket): a host that keeps a Node process running and allows WebSockets, such as Render, Railway or Fly.io. It cannot run as serverless functions.
 - **Same parent domain**: put the web app and the API under one parent domain (`codiq.com` and `api.codiq.com`). The login cookies must reach the API, otherwise the live chat cannot sign in.
 - Run `npm run db:deploy` once against the production database, then create the first admin by hand (`UPDATE "User" SET role = 'ADMIN' WHERE email = '...'`). Nobody can register as admin from the site, on purpose.
-- Behind a proxy or load balancer, make sure it forwards `X-Forwarded-For` (the visitor chat limits new chats per IP) and WebSocket upgrades.
+- Behind a proxy or load balancer, make sure it forwards WebSocket upgrades. Rate limits find the visitor's address in `backend/src/common/client-ip.ts`, which never trusts `X-Forwarded-For`; on a host other than Render, adjust it there.
 
 ## Check before going live
 1. `npm run check:env` in `backend` (database, storage and which keys are missing).

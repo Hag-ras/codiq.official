@@ -1,11 +1,12 @@
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
+import { setProxyHeaders } from './proxy-headers';
 
 const API = process.env.API_URL ?? 'http://localhost:4000';
 
 /** Server Components: forward the user's cookies to the API. Returns null on any error. */
 export async function serverApi<T>(path: string): Promise<T | null> {
   const jar = await cookies();
-  const res = await fetch(`${API}/api${path}`, { headers: { cookie: jar.toString() }, cache: 'no-store' }).catch(() => null);
+  const res = await fetch(`${API}/api${path}`, { headers: setProxyHeaders(new Headers({ cookie: jar.toString() }), await headers()), cache: 'no-store' }).catch(() => null);
   if (!res?.ok) return null;
   return res.json();
 }

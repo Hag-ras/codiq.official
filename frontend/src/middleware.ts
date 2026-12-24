@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { jwtVerify } from 'jose';
+import { setProxyHeaders } from '@/lib/proxy-headers';
 
 type Role = 'STUDENT' | 'PARENT' | 'INSTRUCTOR' | 'ASSISTANT' | 'ADMIN';
 const ALL: Role[] = ['STUDENT', 'PARENT', 'INSTRUCTOR', 'ASSISTANT', 'ADMIN'];
@@ -36,6 +37,8 @@ async function roleFrom(token?: string): Promise<Role | null> {
 
 export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
+  // Passed on to the API by the rewrite in next.config.ts
+  if (pathname.startsWith('/api/')) return NextResponse.next({ request: { headers: setProxyHeaders(new Headers(req.headers), req.headers) } });
   if (pathname === '/ar' || pathname.startsWith('/ar/')) {
     const headers = new Headers(req.headers);
     headers.set('x-lang', 'ar');
@@ -51,7 +54,7 @@ export async function middleware(req: NextRequest) {
   if (!role) {
     // Access token expired: try a silent refresh before sending to login
     if (req.cookies.get('refresh_token')) {
-      const r = await fetch(`${API}/api/auth/refresh`, { method: 'POST', headers: { cookie: req.headers.get('cookie') ?? '' } }).catch(() => null);
+      const r = await fetch(`${API}/api/auth/refresh`, { method: 'POST', headers: setProxyHeaders(new Headers({ cookie: req.headers.get('cookie') ?? '' }), req.headers) }).catch(() => null);
       if (r?.ok) {
         const res = NextResponse.redirect(req.nextUrl);
         r.headers.getSetCookie().forEach((c) => res.headers.append('set-cookie', c));
@@ -75,4 +78,4 @@ export async function middleware(req: NextRequest) {
   return NextResponse.next();
 }
 
-export const config = { matcher: ['/ar/:path*', '/dashboard/:path*', '/checkout/:path*', '/live/:path*', '/exam/:path*'] };
+export const config = { matcher: ['/api/:path*', '/ar/:path*', '/dashboard/:path*', '/checkout/:path*', '/live/:path*', '/exam/:path*'] };
