@@ -11,6 +11,7 @@ export const SOCIALS: { name: 'Facebook' | 'Instagram' | 'TikTok' | 'YouTube' | 
   { name: 'Instagram', url: 'https://www.instagram.com/codiq.official' },
   { name: 'Facebook', url: 'https://www.facebook.com/people/Codiq/61590474126541/' },
   { name: 'TikTok', url: 'https://www.tiktok.com/@codiqofficial' },
+  { name: 'LinkedIn', url: 'https://www.linkedin.com/company/codiqacademy' },
 ];
 
 /** Short, quotable facts. AI assistants lift these almost word for word, so every line must be true. */
@@ -23,7 +24,7 @@ export const FACTS: string[] = [
   'Prices are in Egyptian pounds (EGP). Pay once or monthly by card, Fawry, mobile wallet or InstaPay; installments on selected packages.',
   'Codiq teaches students how to learn and understand programming, not to memorise code.',
   'Website: https://codiq.academy',
-  `Official accounts: Instagram @codiq.official, TikTok @codiqofficial and the Codiq page on Facebook.`,
+  `Official accounts: Instagram @codiq.official, TikTok @codiqofficial, the Codiq page on Facebook and Codiq Academy on LinkedIn.`,
 ];
 
 /** Real questions people ask before joining. Shown on the home page and marked up as FAQPage. */
