@@ -10,6 +10,12 @@ const DEEPEST = 34; // settled snow never gets taller than this, so it can't swa
 const HEAD = 13;
 // Working screens: nothing piles along the bottom or stands there, only a dusting on the progress bars
 const NO_PILE = ['/dashboard', '/checkout'];
+const TREE_LIFE = 20000;
+// Snow already settled along the bottom stays there while you move between pages
+let keptFloor: number[] = [];
+// What the snowman says when clicked
+const LINES = ['404: carrot not found', 'while (winter) { chill(); }', "console.log('brr')", 'type "snow" ;)', 'git commit -m "more snow"'];
+const AR_LINES = ['الجزرة مش موجودة 404', 'برد! بس الكود لازم يشتغل', 'اكتب "تلج" وشوف', 'مفيش باجز، تلج بس'];
 // Where snow also settles, besides the bottom of the window: the code window on the home page and progress bars
 const LEDGES = '[data-tilt], [data-snow-ledge]';
 
@@ -17,7 +23,7 @@ const LEDGES = '[data-tilt], [data-snow-ledge]';
 const BUSY = 'a, button, input, textarea, select, option, label, summary, img, video, audio, iframe, canvas, [role="button"], [role="dialog"], [role="alertdialog"], [role="menu"], [contenteditable], [draggable="true"]';
 
 /** True only for blank page: not a control, and no words under the pointer (so text can still be selected). */
-function emptySpace(e: PointerEvent) {
+function emptySpace(e: MouseEvent) {
   const el = e.target;
   if (!(el instanceof Element) || el.closest(BUSY)) return false;
   if (e.clientX >= document.documentElement.clientWidth || e.clientY >= document.documentElement.clientHeight) return false; // scrollbars
@@ -32,15 +38,19 @@ function emptySpace(e: PointerEvent) {
 
 type Ball = { x: number; y: number; r: number; vx: number; vy: number; spin: number };
 type Bit = { x: number; y: number; r: number; vx: number; vy: number; life: number };
+type Splat = { x: number; y: number; life: number; dots: { dx: number; dy: number; r: number }[] };
+type Tree = { x: number; y: number; born: number };
 type Surface = { left: number; base: number; max: number; heights: number[] };
 
 /**
  * The snow game, mouse only (on touch screens a drag means scrolling).
  * Snow settles along the bottom and on the code window; brush it away with the pointer. Hold on blank page and move to roll
  * a snowball (bigger if scooped from a pile), let go mid-swing to throw it. The snowman loses its head when hit, then regrows.
+ * Snow also gathers on a resting pointer (shake it off), a rolled ball picks up the piles, throws at the edges leave a
+ * melting splat, a double click plants a tree, the snowman talks, and typing "snow" starts a short blizzard.
  * Draws on its own click-through canvas. Animates only while something moves; settled snow is repainted twice a second.
  */
-export function WinterGame() {
+export function WinterGame({ strength }: { strength: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const path = usePathname();
   const pile = !NO_PILE.some((p) => path === p || path.startsWith(p + '/'));
@@ -60,8 +70,18 @@ export function WinterGame() {
     let headBack = 0; // when the snowman gets its head again
     let hits = 0;
     let cheer: { x: number; y: number; life: number } | null = null;
-    const floor: Surface = { left: 0, base: 0, max: DEEPEST, heights: [] };
+    const floor: Surface = { left: 0, base: 0, max: DEEPEST * strength, heights: keptFloor };
     const ledges = new Map<Element, Surface>();
+    const pointer = { x: 0, y: 0, moved: 0, inside: false, cap: 0 }; // cap: snow gathered on the pointer
+    let shakes: number[] = [];
+    let lastDir = 0;
+    let splats: Splat[] = [];
+    let trees: Tree[] = [];
+    let flurry: Bit[] = [];
+    let storm = 0;
+    let typed = '';
+    let say: { text: string; until: number } | null = null;
+    let line = 0;
 
     const circle = (x: number, y: number, r: number) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); };
     const draw = (b: Ball) => {
@@ -98,7 +118,7 @@ export function WinterGame() {
       const columns = (width: number, old: number[], start: number) => Array.from({ length: Math.ceil(width / STEP) + 1 }, (_, i) => old[i] ?? start * (0.6 + 0.4 * Math.sin(i * 0.31) * Math.sin(i * 0.07 + 1)));
       const width = document.documentElement.clientWidth;
       floor.base = window.innerHeight;
-      if (floor.heights.length !== Math.ceil(width / STEP) + 1) floor.heights = columns(width, floor.heights, 14);
+      if (floor.heights.length !== Math.ceil(width / STEP) + 1) floor.heights = columns(width, floor.heights, 2);
       const seen = new Set(document.querySelectorAll(LEDGES));
       for (const key of ledges.keys()) if (!seen.has(key)) ledges.delete(key);
       seen.forEach((node) => {
@@ -108,7 +128,7 @@ export function WinterGame() {
         // A thin bar gets a thin layer end to end; a window keeps clear of its rounded corners
         const bar = node.getAttribute('data-snow-ledge') === 'bar';
         const inset = bar ? 2 : 14;
-        const s = ledges.get(node) ?? { left: 0, base: 0, max: bar ? 10 : DEEPEST, heights: columns(r.width - inset * 2, [], bar ? 5 : 6) };
+        const s = ledges.get(node) ?? { left: 0, base: 0, max: (bar ? 10 : DEEPEST) * strength, heights: columns(r.width - inset * 2, [], 2) };
         s.left = r.left + inset;
         s.base = r.top + 1;
         ledges.set(node, s);
@@ -124,13 +144,27 @@ export function WinterGame() {
 
     const paintPiles = (dark: boolean) => {
       for (const s of surfaces()) {
+        // A soft, rounded top: curve through the middle of each pair of columns
+        const top = () => {
+          ctx.moveTo(s.left, s.base - s.heights[0]);
+          for (let i = 1; i < s.heights.length; i++) {
+            ctx.quadraticCurveTo(s.left + (i - 1) * STEP, s.base - s.heights[i - 1], s.left + (i - 0.5) * STEP, s.base - (s.heights[i - 1] + s.heights[i]) / 2);
+          }
+        };
+        const end = s.left + (s.heights.length - 1) * STEP;
         ctx.beginPath();
-        ctx.moveTo(s.left, s.base);
-        s.heights.forEach((h, i) => ctx.lineTo(s.left + i * STEP, s.base - h));
-        ctx.lineTo(s.left + (s.heights.length - 1) * STEP, s.base);
+        top();
+        ctx.lineTo(end, s.base);
+        ctx.lineTo(s.left, s.base);
         ctx.closePath();
-        ctx.fillStyle = dark ? 'rgb(222 232 248 / 0.88)' : '#eef4fd';
+        // Bright on top, blue in its own shadow
+        const fill = ctx.createLinearGradient(0, s.base - s.max, 0, s.base);
+        fill.addColorStop(0, '#ffffff');
+        fill.addColorStop(1, dark ? '#a9bbdd' : '#d3e0f4');
+        ctx.fillStyle = fill;
         ctx.fill();
+        ctx.beginPath();
+        top();
         ctx.strokeStyle = 'rgb(125 156 201 / 0.55)';
         ctx.stroke();
       }
@@ -151,6 +185,65 @@ export function WinterGame() {
       ctx.fillRect(m.x + 7, m.headY + HEAD, 5, 10);
     };
 
+    const paintTrees = (now: number) => {
+      trees = trees.filter((t) => now - t.born < TREE_LIFE);
+      for (const t of trees) {
+        const grow = Math.min(1, (now - t.born) / 700);
+        const k = grow * (2 - grow); // eases out
+        ctx.globalAlpha = Math.min(1, (TREE_LIFE - (now - t.born)) / 2000);
+        for (let i = 0; i < 3; i++) {
+          const base = t.y - i * 13 * k;
+          const half = (19 - i * 4) * k;
+          ctx.beginPath();
+          ctx.moveTo(t.x - half, base);
+          ctx.lineTo(t.x, base - 22 * k);
+          ctx.lineTo(t.x + half, base);
+          ctx.closePath();
+          ctx.fillStyle = '#3d7a5a';
+          ctx.fill();
+          ctx.fillStyle = '#eef4fd';
+          ctx.fillRect(t.x - half, base - 2, half * 2, 3);
+        }
+        if (Math.floor(now / 550) % 2 === 0) { ctx.fillStyle = '#2b62b3'; ctx.fillRect(t.x - 3 * k, t.y - 58 * k, 6 * k, 11 * k); }
+        ctx.globalAlpha = 1;
+      }
+    };
+
+    const paintCap = () => {
+      if (!pointer.inside || !pointer.cap || held) return;
+      ctx.beginPath();
+      ctx.ellipse(pointer.x + 3, pointer.y, 3 + pointer.cap, 1 + pointer.cap * 0.55, 0, Math.PI, Math.PI * 2);
+      ctx.closePath();
+      ctx.fillStyle = '#eef4fd';
+      ctx.fill();
+      ctx.strokeStyle = 'rgb(125 156 201 / 0.7)';
+      ctx.stroke();
+    };
+
+    const paintSay = (now: number) => {
+      if (!say || !pile) return;
+      if (now > say.until) return void (say = null);
+      const m = snowman();
+      ctx.font = `600 13px ${getComputedStyle(document.body).fontFamily}`;
+      ctx.direction = document.documentElement.dir === 'rtl' ? 'rtl' : 'ltr';
+      ctx.textAlign = 'center';
+      const width = ctx.measureText(say.text).width + 20;
+      const x = Math.max(width / 2 + 8, Math.min(m.x, document.documentElement.clientWidth - width / 2 - 8));
+      const y = m.headY - 48;
+      ctx.beginPath();
+      ctx.roundRect(x - width / 2, y - 16, width, 28, 9);
+      ctx.fillStyle = '#1c1d21';
+      ctx.fill();
+      ctx.fillStyle = '#f5f3ee';
+      ctx.fillText(say.text, x, y + 3);
+      ctx.direction = 'ltr';
+    };
+
+    const splat = (b: Ball) => {
+      splats.push({ x: b.x, y: b.y, life: 5, dots: Array.from({ length: 14 }, (_, i) => ({ dx: i ? (Math.random() - 0.5) * b.r * 2.4 : 0, dy: i ? (Math.random() - 0.5) * b.r * 2.4 : 0, r: i ? 2 + Math.random() * b.r * 0.4 : b.r * 0.9 })) });
+      if (splats.length > 6) splats.shift();
+    };
+
     const burst = (b: Ball) => {
       for (let i = 0; i < 10 + b.r; i++) {
         const angle = Math.random() * Math.PI * 2;
@@ -167,7 +260,19 @@ export function WinterGame() {
       ctx.clearRect(0, 0, w, h);
       measure();
       paintPiles(document.documentElement.dataset.theme === 'dark');
+      // A splat slides slowly down the glass while it melts
+      splats = splats.filter((p) => {
+        p.life -= dt;
+        p.y += 12 * dt;
+        ctx.globalAlpha = Math.max(0, Math.min(0.9, p.life / 3));
+        ctx.fillStyle = '#dbe6f8';
+        for (const d of p.dots) { circle(p.x + d.dx, p.y + d.dy * (1 + (5 - p.life) * 0.12), d.r); ctx.fill(); }
+        ctx.globalAlpha = 1;
+        return p.life > 0;
+      });
+      paintTrees(now);
       paintSnowman(now);
+      paintSay(now);
       if (press && !held && now - press.at > 250) held = { x: press.x, y: press.y, r: MIN_R, vx: 0, vy: 0, spin: 0 };
       if (held) { held.r = Math.min(MAX_R, held.r + 4 * dt); draw(held); }
       balls = balls.filter((b) => {
@@ -196,9 +301,11 @@ export function WinterGame() {
           const top = s.base - depth(s, b.x);
           return b.vy > 0 && b.x >= s.left && b.x <= s.left + s.heights.length * STEP && before <= s.base && b.y + b.r >= top;
         });
-        if (landed || b.x - b.r < 0 || b.x + b.r > w || b.y + b.r > h) {
+        const wall = b.x - b.r < 0 || b.x + b.r > w || (b.vy < 0 && b.y - b.r < 0);
+        if (landed || wall || b.y + b.r > h) {
           b.x = Math.min(Math.max(b.x, b.r), w - b.r);
-          b.y = Math.min(b.y, h - b.r);
+          b.y = Math.max(b.r, Math.min(b.y, h - b.r));
+          if (wall) splat(b);
           if (landed) settle(landed, b.x, b.r * 0.5, Math.ceil(b.r / STEP) + 1);
           burst(b);
           return false;
@@ -219,6 +326,16 @@ export function WinterGame() {
         ctx.globalAlpha = 1;
         return true;
       });
+      if (now < storm) for (let i = 0; i < 4; i++) flurry.push({ x: Math.random() * (w + 300) - 300, y: -8, r: 1 + Math.random() * 3, vx: 120 + Math.random() * 180, vy: 220 + Math.random() * 260, life: 5 });
+      flurry = flurry.filter((p) => {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        circle(p.x, p.y, p.r);
+        ctx.fillStyle = document.documentElement.dataset.theme === 'dark' ? '#e6eefb' : '#8fabd4';
+        ctx.fill();
+        return p.y < h;
+      });
+      paintCap();
       if (cheer) {
         cheer.life -= dt;
         cheer.y -= 30 * dt;
@@ -230,7 +347,8 @@ export function WinterGame() {
         ctx.globalAlpha = 1;
         if (cheer.life <= 0) cheer = null;
       }
-      frame = press || balls.length || bits.length || cheer ? requestAnimationFrame(tick) : 0;
+      const busy = press || balls.length || bits.length || cheer || splats.length || flurry.length || now < storm || trees.some((t) => now - t.born < 700);
+      frame = busy ? requestAnimationFrame(tick) : 0;
     };
 
     const fit = () => {
@@ -253,13 +371,22 @@ export function WinterGame() {
       press = { x: e.clientX, y: e.clientY, at: performance.now() };
       trail = [];
       const m = snowman();
+      if (pile && Math.hypot(e.clientX - m.x, e.clientY - m.y) < 24) {
+        const lines = document.documentElement.dir === 'rtl' ? AR_LINES : LINES;
+        say = { text: lines[line++ % lines.length], until: performance.now() + 2600 };
+        press = null;
+        start();
+        return;
+      }
       const from = surfaces().find((s) => inPile(s, e.clientX, e.clientY));
       if (pile && press.at >= headBack && Math.hypot(e.clientX - m.x, e.clientY - m.headY) < HEAD + 4) {
         headBack = press.at + 4000; // picked the head up
         held = { x: e.clientX, y: e.clientY, r: HEAD, vx: 0, vy: 0, spin: 9 };
-      } else if (from) {
-        settle(from, e.clientX, -18, 5);
-        held = { x: e.clientX, y: e.clientY, r: MIN_R + 8, vx: 0, vy: 0, spin: 0 };
+      } else if (from || pointer.cap >= 4) {
+        // Scooped from a pile, or made from what the pointer has gathered
+        if (from) settle(from, e.clientX, -18, 5);
+        held = { x: e.clientX, y: e.clientY, r: MIN_R + (from ? 8 : 0) + pointer.cap, vx: 0, vy: 0, spin: 0 };
+        pointer.cap = 0;
       }
       start();
     };
@@ -275,6 +402,19 @@ export function WinterGame() {
 
     const move = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse') return;
+      const now = performance.now();
+      Object.assign(pointer, { x: e.clientX, y: e.clientY, moved: now, inside: true });
+      // Quick left-right-left shakes throw off what the pointer gathered
+      if (pointer.cap && Math.abs(e.movementX) > 6 && Math.sign(e.movementX) !== lastDir) {
+        lastDir = Math.sign(e.movementX);
+        shakes = [...shakes.filter((t) => now - t < 600), now];
+        if (shakes.length >= 4) {
+          bits.push(...Array.from({ length: pointer.cap * 2 }, () => ({ x: e.clientX + (Math.random() - 0.5) * 20, y: e.clientY, r: 1.5 + Math.random() * 2.5, vx: (Math.random() - 0.5) * 320, vy: -Math.random() * 220, life: 0.8 })));
+          pointer.cap = 0;
+          shakes = [];
+        }
+      }
+      if (pointer.cap) start();
       if (!press) return brush(e);
       if (!(e.buttons & 1)) return release(); // let go outside the window
       // A plain click makes nothing: the ball appears once the mouse has really moved (or after a short hold)
@@ -285,6 +425,12 @@ export function WinterGame() {
       held.spin += dx / held.r;
       held.x = e.clientX;
       held.y = e.clientY;
+      // Rolled through settled snow, the ball picks it up and leaves a track
+      const through = surfaces().find((x) => depth(x, e.clientX) > 2 && e.clientY >= x.base - depth(x, e.clientX) - held!.r && e.clientY <= x.base + held!.r);
+      if (through) {
+        held.r = Math.min(MAX_R, held.r + 0.7);
+        settle(through, e.clientX, -4, Math.ceil(held.r / STEP));
+      }
       trail.push({ x: e.clientX, y: e.clientY, t: performance.now() });
       if (trail.length > 8) trail.shift();
       document.documentElement.style.userSelect = 'none';
@@ -309,11 +455,34 @@ export function WinterGame() {
     // Snow keeps settling, so a cleared patch slowly fills again
     const fall = () => {
       if (document.hidden) return;
-      for (const s of surfaces()) for (let i = 0; i < 6; i++) if (depth(s, s.left + Math.random() * s.heights.length * STEP) < s.max * 0.75) settle(s, s.left + Math.random() * s.heights.length * STEP, 1.6, 6);
+      const now = performance.now();
+      if (pointer.inside && now - pointer.moved > 900 && pointer.cap < 10) pointer.cap++;
+      for (const s of surfaces()) for (let i = 0; i < 6; i++) if (depth(s, s.left + Math.random() * s.heights.length * STEP) < s.max * 0.75) settle(s, s.left + Math.random() * s.heights.length * STEP, 0.8 * strength, 6);
       start();
     };
 
+    const plant = (e: MouseEvent) => {
+      if (!pile || !emptySpace(e)) return;
+      trees.push({ x: e.clientX, y: e.clientY, born: performance.now() });
+      if (trees.length > 6) trees.shift();
+      start();
+    };
+    const type = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;
+      if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]')) return;
+      typed = (typed + e.key.toLowerCase()).slice(-4);
+      if (typed !== 'snow' && !typed.endsWith('تلج')) return;
+      typed = '';
+      storm = performance.now() + 6000;
+      for (const s of surfaces()) for (let i = 0; i < s.heights.length; i += 3) settle(s, s.left + i * STEP, 5);
+      start();
+    };
+    const leave = () => { pointer.inside = false; start(); };
+
     fit();
+    window.addEventListener('dblclick', plant);
+    window.addEventListener('keydown', type);
+    document.documentElement.addEventListener('pointerleave', leave);
     repaint = window.setInterval(fall, 550);
     window.addEventListener('resize', fit);
     window.addEventListener('scroll', start, { passive: true });
@@ -324,6 +493,10 @@ export function WinterGame() {
     window.addEventListener('blur', release);
     return () => {
       window.clearInterval(repaint);
+      keptFloor = floor.heights;
+      window.removeEventListener('dblclick', plant);
+      window.removeEventListener('keydown', type);
+      document.documentElement.removeEventListener('pointerleave', leave);
       window.removeEventListener('resize', fit);
       window.removeEventListener('scroll', start);
       window.removeEventListener('pointerdown', down);
@@ -334,7 +507,7 @@ export function WinterGame() {
       cancelAnimationFrame(frame);
       document.documentElement.style.userSelect = '';
     };
-  }, [pile]);
+  }, [pile, strength]);
 
   return <canvas ref={canvas} className="absolute inset-0 size-full" />;
 }
