@@ -32,7 +32,7 @@ export default function MyCoursesPage() {
                 <Progress value={c.percent} />
               </div>
               <CertificateButton row={certs?.find((r) => r.packageId === c.packageId)} />
-              <ButtonLink href="/dashboard/sessions" className="mt-1 self-start">{t('Continue learning')}</ButtonLink>
+              <ButtonLink href={`/dashboard/sessions?course=${c.packageId}`} className="mt-1 self-start">{t('Continue learning')}</ButtonLink>
             </Card>
           ))}
         </div>

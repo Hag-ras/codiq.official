@@ -35,7 +35,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
 
   return (
     <>
-      <Link href={s.trial ? `/packages/${s.package.id}` : '/dashboard/sessions'} className="text-sm font-semibold text-muted hover:text-ink">← {s.package.name}</Link>
+      <Link href={s.trial ? `/packages/${s.package.id}` : `/dashboard/sessions?course=${s.package.id}`} className="text-sm font-semibold text-muted hover:text-ink">← {s.package.name}</Link>
       {s.trial && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-3">
           <p className="text-[15px]"><Badge tone="accent">{t('Free trial')}</Badge> <span className="ms-2">{t('This is the first session, free to try. The other sessions are locked until you enrol.')}{s.lockedCount ? ` (${s.lockedCount} ${t('locked')})` : ''}</span></p>

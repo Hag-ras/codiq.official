@@ -1,8 +1,10 @@
 'use client';
+import { Suspense } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useMine } from '@/components/home/student-home';
 import { fmtDate } from '@/lib/format';
-import { Badge, Empty, PageTitle } from '@/components/ui';
+import { Badge, ButtonLink, Empty, PageTitle } from '@/components/ui';
 import type { SessionSummary } from '@/lib/types';
 import { useT } from '@/components/i18n-provider';
 
@@ -14,20 +16,29 @@ function status(s: SessionSummary, t: ReturnType<typeof useT>) {
 }
 
 export default function SessionsPage() {
+  // useSearchParams needs a Suspense boundary for the production build
+  return <Suspense><Sessions /></Suspense>;
+}
+
+function Sessions() {
   const t = useT();
+  // "Continue learning" on a course links here with ?course=<packageId>; without it, every course is listed
+  const course = useSearchParams().get('course');
   const { data, isLoading } = useMine();
   const groups = new Map<string, SessionSummary[]>();
-  data?.sessions.forEach((s) => groups.set(s.packageName, [...(groups.get(s.packageName) ?? []), s]));
+  const sessions = data?.sessions.filter((s) => !course || s.packageId === course);
+  const courseName = course ? data?.packages.find((p) => p.id === course)?.name ?? sessions?.[0]?.packageName : undefined;
+  sessions?.forEach((s) => groups.set(s.packageName, [...(groups.get(s.packageName) ?? []), s]));
 
   return (
     <>
-      <PageTitle title={t('Sessions')} sub={t('Recordings, materials, assignments and quizzes')} />
+      <PageTitle title={courseName ?? t('Sessions')} sub={t('Recordings, materials, assignments and quizzes')} action={course ? <ButtonLink href="/dashboard/sessions" variant="ghost">{t('All sessions')}</ButtonLink> : undefined} />
       {isLoading ? null : !groups.size ? (
         <Empty>{t('No sessions yet.')} <Link href="/pricing" className="underline">{t('Browse packages')}</Link>.</Empty>
       ) : (
         [...groups].map(([pkg, list]) => (
           <section key={pkg} className="mb-8">
-            <h2 className="mb-3 text-sm font-semibold tracking-wide text-muted uppercase">{pkg}</h2>
+            {!course && <h2 className="mb-3 text-sm font-semibold tracking-wide text-muted uppercase">{pkg}</h2>}
             <ul className="overflow-hidden rounded-(--radius-card) border border-line bg-white">
               {list.map((s) => (
                 <li key={s.id} className="border-b border-line last:border-0">

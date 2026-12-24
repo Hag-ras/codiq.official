@@ -113,7 +113,7 @@ export const ar: Record<string, string> = {
   // Courses, sessions, children
   'My courses': 'كورساتي', "Everything you're enrolled in, and how far you've got.": 'كل اللي اشتركت فيه، ووصلت لفين.', 'Browse packages': 'تصفّح الباقات',
   "You're not enrolled in anything yet.": 'إنت لسه مش مشترك في حاجة.', 'to get started.': 'عشان تبدأ.', 'Until {date}': 'حتى {date}', 'Lifetime access': 'وصول مدى الحياة',
-  '{done} of {total} sessions done': 'خلّصت {done} من {total} حصة', 'Continue learning': 'كمّل التعلّم',
+  '{done} of {total} sessions done': 'خلّصت {done} من {total} حصة', 'Continue learning': 'كمّل التعلّم', 'All sessions': 'كل الحصص',
   'Missing': 'ناقص', "We couldn't find that child.": 'مالقيناش الطفل ده.', 'Back to your children': 'الرجوع لأولادك', 'No active package yet.': 'مفيش باقة شغّالة لسه.',
   'Paid until {date}': 'مدفوع حتى {date}', 'Session': 'الحصة', 'Status': 'الحالة', 'Live': 'لايف', 'Recorded': 'مسجّلة', 'Completed': 'خلّصها', 'In progress': 'شغّال فيها',
   'Not started': 'ما بدأش', 'Attended live': 'حضر لايف', 'Not attended': 'ما حضرش', '{n} attempts': '{n} محاولات', 'due {date}': 'آخر ميعاد {date}',
