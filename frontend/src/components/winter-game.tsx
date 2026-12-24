@@ -6,18 +6,20 @@ const MIN_R = 7;
 const MAX_R = 36;
 const GRAVITY = 1800; // px per second squared
 const STEP = 6; // width of one column of settled snow
-const DEEPEST = 34; // settled snow never gets taller than this, so it can't swallow the page
+const DEEPEST = 22; // settled snow never gets taller than this, so it can't swallow the page
 const HEAD = 13;
-// Working screens: nothing piles along the bottom or stands there, only a dusting on the progress bars
+// Working screens: nothing piles along the bottom or stands there, only shallow snow on the page's own shapes
 const NO_PILE = ['/dashboard', '/checkout'];
 const TREE_LIFE = 20000;
+const MOST_GRAINS = 28; // how much snow the pointer can carry
 // Snow already settled along the bottom stays there while you move between pages
 let keptFloor: number[] = [];
 // What the snowman says when clicked
 const LINES = ['404: carrot not found', 'while (winter) { chill(); }', "console.log('brr')", 'type "snow" ;)', 'git commit -m "more snow"'];
 const AR_LINES = ['الجزرة مش موجودة 404', 'برد! بس الكود لازم يشتغل', 'اكتب "تلج" وشوف', 'مفيش باجز، تلج بس'];
-// Where snow also settles, besides the bottom of the window: the code window on the home page and progress bars
-const LEDGES = '[data-tilt], [data-snow-ledge]';
+// Where snow also settles, besides the bottom of the window
+const LEDGES = 'main .rounded-2xl, main .rounded-xl, main .rounded-\\(--radius-card\\), [data-tilt], [data-snow-ledge]';
+const MOST_LEDGES = 30;
 
 // Presses that belong to the page, never to the snowball
 const BUSY = 'a, button, input, textarea, select, option, label, summary, img, video, audio, iframe, canvas, [role="button"], [role="dialog"], [role="alertdialog"], [role="menu"], [contenteditable], [draggable="true"]';
@@ -36,11 +38,31 @@ function emptySpace(e: MouseEvent) {
   });
 }
 
+/** Snow colours. On the cream light theme it needs a deeper blue to be seen; dark keeps the pale ones. */
+const tone = () => document.documentElement.dataset.theme === 'dark'
+  ? { core: '#ffffff', shade: '#c3d4ee', edge: 'rgb(125 156 201 / 0.55)', loose: '#c3d4ee', splat: '#dbe6f8', base: '#a9bbdd', drop: '#e8f0fc', tip: 'rgb(125 156 201 / 0.55)' }
+  : { core: '#ffffff', shade: '#9db9e6', edge: 'rgb(43 98 179 / 0.65)', loose: '#7d9fd6', splat: '#a9c2ea', base: '#aec6ee', drop: '#c6d8f6', tip: 'rgb(43 98 179 / 0.7)' };
+
 type Ball = { x: number; y: number; r: number; vx: number; vy: number; spin: number };
 type Bit = { x: number; y: number; r: number; vx: number; vy: number; life: number };
+// One speck of snow on the pointer, placed relative to the arrow's tip
+type Grain = { dx: number; dy: number; r: number };
 type Splat = { x: number; y: number; life: number; dots: { dx: number; dy: number; r: number }[] };
 type Tree = { x: number; y: number; born: number };
-type Surface = { left: number; base: number; max: number; heights: number[] };
+// `under` is the bottom edge that icicles hang from; null where there are none
+type Surface = { left: number; base: number; max: number; heights: number[]; under: number | null };
+type Kind = { max: number; inset: number; icicles: boolean };
+
+/** How much snow a thing can hold, judging by what it is. Null: none (no visible box to sit on). */
+function kindOf(node: Element): Kind | null {
+  if (node.matches('[data-snow-ledge="bar"]')) return { max: 7, inset: 2, icicles: false };
+  if (node.matches('[data-tilt], [data-snow-ledge]')) return { max: DEEPEST, inset: 14, icicles: true };
+  if (node.parentElement?.closest('[data-tilt]')) return null;
+  const style = getComputedStyle(node);
+  if (style.backgroundColor === 'rgba(0, 0, 0, 0)' && !parseFloat(style.borderTopWidth)) return null;
+  if (node.matches('a, button, input, select, textarea')) return null; // controls stay clean
+  return { max: 8, inset: 9, icicles: true };
+}
 
 /**
  * The snow game, mouse only (on touch screens a drag means scrolling).
@@ -70,9 +92,16 @@ export function WinterGame({ strength }: { strength: number }) {
     let headBack = 0; // when the snowman gets its head again
     let hits = 0;
     let cheer: { x: number; y: number; life: number } | null = null;
-    const floor: Surface = { left: 0, base: 0, max: DEEPEST * strength, heights: keptFloor };
+    const floor: Surface = { left: 0, base: 0, max: DEEPEST * strength, heights: keptFloor, under: null };
     const ledges = new Map<Element, Surface>();
-    const pointer = { x: 0, y: 0, moved: 0, inside: false, cap: 0 }; // cap: snow gathered on the pointer
+    const kept = new WeakMap<Element, Surface>(); // so snow is still there after scrolling away and back
+    const kinds = new WeakMap<Element, Kind | null>();
+    const born = performance.now();
+    const pointer = { x: 0, y: 0, moved: 0, inside: false };
+    let grains: Grain[] = []; // snow lying on the pointer
+    let landing: (Grain & { from: number })[] = []; // specks on their way down to it
+    const stacked: number[] = []; // height of the heap in each 2px column
+    let catcher = 0;
     let shakes: number[] = [];
     let lastDir = 0;
     let splats: Splat[] = [];
@@ -86,12 +115,13 @@ export function WinterGame({ strength }: { strength: number }) {
     const circle = (x: number, y: number, r: number) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); };
     const draw = (b: Ball) => {
       const fill = ctx.createRadialGradient(b.x - b.r * 0.35, b.y - b.r * 0.4, b.r * 0.1, b.x, b.y, b.r);
-      fill.addColorStop(0, '#ffffff');
-      fill.addColorStop(1, '#c3d4ee');
+      const c = tone();
+      fill.addColorStop(0, c.core);
+      fill.addColorStop(1, c.shade);
       circle(b.x, b.y, b.r);
       ctx.fillStyle = fill;
       ctx.fill();
-      ctx.strokeStyle = 'rgb(43 98 179 / 0.35)';
+      ctx.strokeStyle = c.edge;
       ctx.stroke();
       // A few dents that turn with the ball, so you can see it roll
       ctx.fillStyle = 'rgb(125 156 201 / 0.45)';
@@ -111,7 +141,7 @@ export function WinterGame({ strength }: { strength: number }) {
     };
     const depth = (s: Surface, x: number) => s.heights[Math.round((x - s.left) / STEP)] ?? 0;
     const inPile = (s: Surface, x: number, y: number) => depth(s, x) > 3 && y <= s.base && y >= s.base - depth(s, x) - 6;
-    const surfaces = () => (pile ? [floor, ...ledges.values()] : [...ledges.values()]);
+    const surfaces = () => [...(pile ? [floor] : []), ...ledges.values()].filter((s) => s.max > 0);
 
     // Where the floor and ledges are right now (they move with scrolling and resizing)
     const measure = () => {
@@ -119,20 +149,50 @@ export function WinterGame({ strength }: { strength: number }) {
       const width = document.documentElement.clientWidth;
       floor.base = window.innerHeight;
       if (floor.heights.length !== Math.ceil(width / STEP) + 1) floor.heights = columns(width, floor.heights, 2);
-      const seen = new Set(document.querySelectorAll(LEDGES));
-      for (const key of ledges.keys()) if (!seen.has(key)) ledges.delete(key);
-      seen.forEach((node) => {
+      ledges.clear();
+      // Nothing settles over an open dialog
+      if ([...document.querySelectorAll('[role="dialog"], [role="alertdialog"], [aria-modal="true"]')].some((d) => d.getClientRects().length)) return;
+      for (const node of document.querySelectorAll(LEDGES)) {
+        if (ledges.size >= MOST_LEDGES) break;
         const r = node.getBoundingClientRect();
-        // Not while it is under the top bar or out of view
-        if (r.width < 80 || r.top < 80 || r.top > window.innerHeight - 40) return void ledges.delete(node);
-        // A thin bar gets a thin layer end to end; a window keeps clear of its rounded corners
-        const bar = node.getAttribute('data-snow-ledge') === 'bar';
-        const inset = bar ? 2 : 14;
-        const s = ledges.get(node) ?? { left: 0, base: 0, max: (bar ? 10 : DEEPEST) * strength, heights: columns(r.width - inset * 2, [], 2) };
-        s.left = r.left + inset;
+        if (r.top < 80 || r.top > window.innerHeight - 40 || r.width < 80) continue; // out of view, or under the top bar
+        if (!kinds.has(node)) kinds.set(node, kindOf(node));
+        const kind = kinds.get(node);
+        if (!kind || getComputedStyle(node).opacity === '0') continue; // not faded in yet
+        const n = Math.ceil((r.width - kind.inset * 2) / STEP) + 1;
+        let s = kept.get(node);
+        if (!s || s.heights.length !== n) s = { left: 0, base: 0, max: kind.max * strength, heights: columns(r.width - kind.inset * 2, [], 2), under: null };
+        s.left = r.left + kind.inset;
         s.base = r.top + 1;
+        s.under = kind.icicles ? r.bottom - 1 : null;
+        kept.set(node, s);
         ledges.set(node, s);
-      });
+      }
+    };
+
+    // Icicles grow over the first minute of a visit
+    const paintIcicles = (now: number) => {
+      const grown = Math.min(1, 0.25 + (now - born) / 60000) * strength;
+      for (const s of ledges.values()) {
+        if (s.under === null) continue;
+        const width = (s.heights.length - 1) * STEP;
+        for (let i = 0, x = 16; x < width - 12; i++, x += 46) {
+          const chance = Math.abs(Math.sin(i * 12.9898 + width) * 43758.5453) % 1; // same spot every frame
+          if (chance > 0.4) continue;
+          const at = s.left + x + chance * 9;
+          const long = (4 + chance * 18) * grown;
+          const fill = ctx.createLinearGradient(0, s.under, 0, s.under + long);
+          fill.addColorStop(0, tone().drop);
+          fill.addColorStop(1, tone().tip);
+          ctx.beginPath();
+          ctx.moveTo(at - 2.5, s.under);
+          ctx.quadraticCurveTo(at - 0.5, s.under + long * 0.5, at, s.under + long);
+          ctx.quadraticCurveTo(at + 0.5, s.under + long * 0.5, at + 2.5, s.under);
+          ctx.closePath();
+          ctx.fillStyle = fill;
+          ctx.fill();
+        }
+      }
     };
 
     const snowman = () => {
@@ -142,8 +202,10 @@ export function WinterGame({ strength }: { strength: number }) {
       return { x, y, headY: y - 22 - HEAD + 4 };
     };
 
-    const paintPiles = (dark: boolean) => {
+    const paintPiles = () => {
+      const c = tone();
       for (const s of surfaces()) {
+        if (!s.heights.some((h) => h > 1)) continue;
         // A soft, rounded top: curve through the middle of each pair of columns
         const top = () => {
           ctx.moveTo(s.left, s.base - s.heights[0]);
@@ -160,12 +222,12 @@ export function WinterGame({ strength }: { strength: number }) {
         // Bright on top, blue in its own shadow
         const fill = ctx.createLinearGradient(0, s.base - s.max, 0, s.base);
         fill.addColorStop(0, '#ffffff');
-        fill.addColorStop(1, dark ? '#a9bbdd' : '#d3e0f4');
+        fill.addColorStop(1, c.base);
         ctx.fillStyle = fill;
         ctx.fill();
         ctx.beginPath();
         top();
-        ctx.strokeStyle = 'rgb(125 156 201 / 0.55)';
+        ctx.strokeStyle = c.edge;
         ctx.stroke();
       }
     };
@@ -209,15 +271,45 @@ export function WinterGame({ strength }: { strength: number }) {
       }
     };
 
-    const paintCap = () => {
-      if (!pointer.inside || !pointer.cap || held) return;
-      ctx.beginPath();
-      ctx.ellipse(pointer.x + 3, pointer.y, 3 + pointer.cap, 1 + pointer.cap * 0.55, 0, Math.PI, Math.PI * 2);
-      ctx.closePath();
-      ctx.fillStyle = '#eef4fd';
-      ctx.fill();
-      ctx.strokeStyle = 'rgb(125 156 201 / 0.7)';
-      ctx.stroke();
+    // A new speck heads for the tip of the arrow cursor, where a little cap of snow would rest
+    const catchSpeck = () => {
+      // Of two spots, mostly in the middle, it takes the lower one: loose snow levels itself into a low cap
+      const spot = () => (Math.random() + Math.random()) * 8 - 6;
+      const columnOf = (at: number) => Math.max(0, Math.round((at + 6) / 2));
+      const [a, b] = [spot(), spot()];
+      const x = (stacked[columnOf(a)] ?? 0) <= (stacked[columnOf(b)] ?? 0) ? a : b;
+      const column = columnOf(x);
+      const r = 1.1 + Math.random() * 1.5;
+      const height = stacked[column] ?? 0;
+      stacked[column] = Math.min(6, height + r * 0.5);
+      // Neighbours rise a little too: loose snow cannot stand in a thin tower
+      for (const side of [column - 1, column + 1]) if (side >= 0) stacked[side] = Math.max(stacked[side] ?? 0, stacked[column] - 1.5);
+      landing.push({ dx: x + (Math.random() - 0.5) * 1.5, dy: Math.max(0, x) * 0.35 - height, r, from: 18 + Math.random() * 22 });
+    };
+
+    // Throws some of it off: it falls away from wherever the pointer is
+    const shed = (count: number, kick: number) => {
+      for (const g of grains.splice(Math.max(0, grains.length - count))) bits.push({ x: pointer.x + g.dx, y: pointer.y + g.dy, r: g.r, vx: (Math.random() - 0.5) * kick, vy: -Math.random() * kick * 0.4, life: 0.5 + Math.random() * 0.4 });
+      stacked.length = 0;
+      for (const g of grains) { const c = Math.max(0, Math.round((g.dx + 6) / 2)); stacked[c] = Math.max(stacked[c] ?? 0, Math.max(0, g.dx) * 0.35 - g.dy); }
+    };
+
+    const paintCap = (dt: number) => {
+      if (!pointer.inside || held) return;
+      landing = landing.filter((g) => {
+        g.from -= 55 * dt; // drifting down, not dropping
+        if (g.from > 0) return true;
+        grains.push(g);
+        return false;
+      });
+      const c = tone();
+      const speck = (g: Grain, lift: number, grow: number) => circle(pointer.x + g.dx + Math.sin(lift / 6) * 2, pointer.y + g.dy - lift, g.r + grow);
+      // Outline everything first and fill on top, so the specks merge into one lumpy clump
+      ctx.fillStyle = c.edge;
+      for (const g of grains) { speck(g, 0, 0.8); ctx.fill(); }
+      grains.forEach((g, i) => { speck(g, 0, 0); ctx.fillStyle = i % 4 ? c.core : c.drop; ctx.fill(); });
+      ctx.fillStyle = c.loose;
+      for (const g of landing) { speck(g, g.from, 0); ctx.fill(); }
     };
 
     const paintSay = (now: number) => {
@@ -259,13 +351,14 @@ export function WinterGame({ strength }: { strength: number }) {
       const h = window.innerHeight;
       ctx.clearRect(0, 0, w, h);
       measure();
-      paintPiles(document.documentElement.dataset.theme === 'dark');
+      paintPiles();
+      paintIcicles(now);
       // A splat slides slowly down the glass while it melts
       splats = splats.filter((p) => {
         p.life -= dt;
         p.y += 12 * dt;
         ctx.globalAlpha = Math.max(0, Math.min(0.9, p.life / 3));
-        ctx.fillStyle = '#dbe6f8';
+        ctx.fillStyle = tone().splat;
         for (const d of p.dots) { circle(p.x + d.dx, p.y + d.dy * (1 + (5 - p.life) * 0.12), d.r); ctx.fill(); }
         ctx.globalAlpha = 1;
         return p.life > 0;
@@ -321,7 +414,7 @@ export function WinterGame({ strength }: { strength: number }) {
         if (p.life <= 0) return false;
         ctx.globalAlpha = Math.min(1, p.life * 1.6);
         circle(p.x, p.y, p.r);
-        ctx.fillStyle = '#c3d4ee';
+        ctx.fillStyle = tone().loose;
         ctx.fill();
         ctx.globalAlpha = 1;
         return true;
@@ -331,11 +424,11 @@ export function WinterGame({ strength }: { strength: number }) {
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         circle(p.x, p.y, p.r);
-        ctx.fillStyle = document.documentElement.dataset.theme === 'dark' ? '#e6eefb' : '#8fabd4';
+        ctx.fillStyle = document.documentElement.dataset.theme === 'dark' ? '#e6eefb' : '#6d8fc9';
         ctx.fill();
         return p.y < h;
       });
-      paintCap();
+      paintCap(dt);
       if (cheer) {
         cheer.life -= dt;
         cheer.y -= 30 * dt;
@@ -347,7 +440,7 @@ export function WinterGame({ strength }: { strength: number }) {
         ctx.globalAlpha = 1;
         if (cheer.life <= 0) cheer = null;
       }
-      const busy = press || balls.length || bits.length || cheer || splats.length || flurry.length || now < storm || trees.some((t) => now - t.born < 700);
+      const busy = press || landing.length || balls.length || bits.length || cheer || splats.length || flurry.length || now < storm || trees.some((t) => now - t.born < 700);
       frame = busy ? requestAnimationFrame(tick) : 0;
     };
 
@@ -382,19 +475,28 @@ export function WinterGame({ strength }: { strength: number }) {
       if (pile && press.at >= headBack && Math.hypot(e.clientX - m.x, e.clientY - m.headY) < HEAD + 4) {
         headBack = press.at + 4000; // picked the head up
         held = { x: e.clientX, y: e.clientY, r: HEAD, vx: 0, vy: 0, spin: 9 };
-      } else if (from || pointer.cap >= 4) {
+      } else if (from || grains.length >= 15) {
         // Scooped from a pile, or made from what the pointer has gathered
         if (from) settle(from, e.clientX, -18, 5);
-        held = { x: e.clientX, y: e.clientY, r: MIN_R + (from ? 8 : 0) + pointer.cap, vx: 0, vy: 0, spin: 0 };
-        pointer.cap = 0;
+        held = { x: e.clientX, y: e.clientY, r: MIN_R + (from ? 8 : 0) + grains.length / 6, vx: 0, vy: 0, spin: 0 };
+        grains = [];
+        landing = [];
+        stacked.length = 0;
       }
       start();
+    };
+
+    // A clump breaks off a ledge and tumbles down
+    const drop = (s: Surface, x: number, amount: number) => {
+      settle(s, x, -amount, 4);
+      bits.push(...Array.from({ length: 7 }, (_, i) => ({ x: x + (Math.random() - 0.5) * 18, y: s.base - 3, r: i ? 1.5 + Math.random() * 2 : Math.min(7, 2 + amount * 0.5), vx: (Math.random() - 0.5) * 60, vy: Math.random() * 40, life: 0.7 + Math.random() * 0.6 })));
     };
 
     // Moving the pointer through settled snow brushes it off
     const brush = (e: PointerEvent) => {
       const s = surfaces().find((x) => inPile(x, e.clientX, e.clientY));
       if (!s) return;
+      if (s !== floor && depth(s, e.clientX) > 4 && Math.random() < 0.15) drop(s, e.clientX, depth(s, e.clientX));
       settle(s, e.clientX, -5);
       if (bits.length < 80) bits.push({ x: e.clientX, y: e.clientY, r: 1.5 + Math.random() * 2, vx: e.movementX * 12 + (Math.random() - 0.5) * 80, vy: -80 - Math.random() * 160, life: 0.6 });
       start();
@@ -404,17 +506,19 @@ export function WinterGame({ strength }: { strength: number }) {
       if (e.pointerType !== 'mouse') return;
       const now = performance.now();
       Object.assign(pointer, { x: e.clientX, y: e.clientY, moved: now, inside: true });
-      // Quick left-right-left shakes throw off what the pointer gathered
-      if (pointer.cap && Math.abs(e.movementX) > 6 && Math.sign(e.movementX) !== lastDir) {
-        lastDir = Math.sign(e.movementX);
-        shakes = [...shakes.filter((t) => now - t < 600), now];
-        if (shakes.length >= 4) {
-          bits.push(...Array.from({ length: pointer.cap * 2 }, () => ({ x: e.clientX + (Math.random() - 0.5) * 20, y: e.clientY, r: 1.5 + Math.random() * 2.5, vx: (Math.random() - 0.5) * 320, vy: -Math.random() * 220, life: 0.8 })));
-          pointer.cap = 0;
-          shakes = [];
+      if (grains.length) {
+        // A fast sweep loses some; quick left-right shakes lose the lot
+        if (Math.hypot(e.movementX, e.movementY) > 16) shed(2, 140);
+        if (Math.abs(e.movementX) > 6 && Math.sign(e.movementX) !== lastDir) {
+          lastDir = Math.sign(e.movementX);
+          shakes = [...shakes.filter((t) => now - t < 600), now];
+          if (shakes.length >= 4) {
+            shed(grains.length, 320);
+            shakes = [];
+          }
         }
       }
-      if (pointer.cap) start();
+      if (grains.length || landing.length) start();
       if (!press) return brush(e);
       if (!(e.buttons & 1)) return release(); // let go outside the window
       // A plain click makes nothing: the ball appears once the mouse has really moved (or after a short hold)
@@ -455,9 +559,17 @@ export function WinterGame({ strength }: { strength: number }) {
     // Snow keeps settling, so a cleared patch slowly fills again
     const fall = () => {
       if (document.hidden) return;
-      const now = performance.now();
-      if (pointer.inside && now - pointer.moved > 900 && pointer.cap < 10) pointer.cap++;
-      for (const s of surfaces()) for (let i = 0; i < 6; i++) if (depth(s, s.left + Math.random() * s.heights.length * STEP) < s.max * 0.75) settle(s, s.left + Math.random() * s.heights.length * STEP, 0.8 * strength, 6);
+      for (const s of surfaces()) {
+        const somewhere = () => s.left + Math.random() * s.heights.length * STEP;
+        const flakes = Math.max(1, Math.min(6, Math.round(s.heights.length / 8))); // wider things catch more
+        for (let i = 0; i < flakes; i++) {
+          const x = somewhere();
+          if (depth(s, x) < s.max * 0.75) settle(s, x, 0.8 * strength, 6);
+        }
+        // Now and then a heavy patch slides off by itself
+        const x = somewhere();
+        if (s !== floor && Math.random() < 0.004 && depth(s, x) > s.max * 0.6) drop(s, x, depth(s, x));
+      }
       start();
     };
 
@@ -478,12 +590,18 @@ export function WinterGame({ strength }: { strength: number }) {
       start();
     };
     const leave = () => { pointer.inside = false; start(); };
+    const gather = () => {
+      if (document.hidden || !pointer.inside || held || performance.now() - pointer.moved < 500 || grains.length + landing.length >= MOST_GRAINS * strength) return;
+      catchSpeck();
+      start();
+    };
 
     fit();
     window.addEventListener('dblclick', plant);
     window.addEventListener('keydown', type);
     document.documentElement.addEventListener('pointerleave', leave);
     repaint = window.setInterval(fall, 550);
+    catcher = window.setInterval(gather, 230);
     window.addEventListener('resize', fit);
     window.addEventListener('scroll', start, { passive: true });
     window.addEventListener('pointerdown', down);
@@ -493,6 +611,7 @@ export function WinterGame({ strength }: { strength: number }) {
     window.addEventListener('blur', release);
     return () => {
       window.clearInterval(repaint);
+      window.clearInterval(catcher);
       keptFloor = floor.heights;
       window.removeEventListener('dblclick', plant);
       window.removeEventListener('keydown', type);

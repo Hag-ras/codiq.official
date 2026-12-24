@@ -62,7 +62,7 @@ export function WinterSnow() {
   if (!flakes.length || NO_SNOW.some((p) => path === p || path.startsWith(p + '/'))) return null;
   return (
     // Above page content and dialogs (z-50), below the scroll bar (z-60) and the full-window video (z-100)
-    <div data-snow dir="ltr" aria-hidden className="pointer-events-none fixed inset-0 z-[55] overflow-hidden text-[#7d9cc9] motion-reduce:hidden print:hidden dark:text-[#e6eefb]">
+    <div data-snow dir="ltr" aria-hidden className="pointer-events-none fixed inset-0 z-[55] overflow-hidden text-[#4f76b8] motion-reduce:hidden print:hidden dark:text-[#e6eefb]">
       <style>{KEYFRAMES}</style>
       <WinterGame strength={strength} />
       {flakes.slice(0, Math.round(COUNT * strength)).map((f, i) => (
