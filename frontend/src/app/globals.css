@@ -18,7 +18,7 @@
   --color-night: #1c1d21;
   --color-day: #f5f3ee;
   --font-sans: var(--font-dm-sans), var(--font-noto-arabic), system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+  --font-mono: var(--font-jetbrains), var(--font-noto-arabic), ui-monospace, monospace;
   --animate-blink: blink 1.1s steps(1) infinite;
   @keyframes blink { 50% { opacity: 0; } }
 }
@@ -184,3 +184,43 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
   content: ''; width: min(52%, 220px); aspect-ratio: 1; border-radius: 9999px;
   background: var(--avatar) center / cover no-repeat, #3a3b41;
 }
+
+/* ---------- The hoopoe's arrival ----------
+   It faces right, so it flies in from the left. On Arabic pages it comes from the right, mirrored, and turns round after landing. */
+.hodhod-flight { animation: hodhod-fly 2.2s cubic-bezier(.35,.1,.3,1) both; transform-origin: 50% 92%; }
+[dir="rtl"] .hodhod-flight { animation-name: hodhod-fly-rtl; }
+.hodhod-hop { animation: hodhod-hop .55s ease-out; transform-origin: 50% 92%; }
+@keyframes hodhod-fly {
+  0% { transform: translate(-75vw, -40px) rotate(14deg); opacity: 0; }
+  8% { opacity: 1; }
+  35% { transform: translate(-44vw, 70px) rotate(8deg); }
+  62% { transform: translate(-16vw, -50px) rotate(-10deg); }
+  82% { transform: translate(0, 0) rotate(0); }
+  87% { transform: scale(1.12, .84); }
+  93% { transform: translateY(-14px) scale(.96, 1.05); }
+  100% { transform: none; }
+}
+@keyframes hodhod-fly-rtl {
+  0% { transform: translate(75vw, -40px) scaleX(-1) rotate(14deg); opacity: 0; }
+  8% { opacity: 1; }
+  35% { transform: translate(44vw, 70px) scaleX(-1) rotate(8deg); }
+  62% { transform: translate(16vw, -50px) scaleX(-1) rotate(-10deg); }
+  82% { transform: translate(0, 0) scaleX(-1); }
+  87% { transform: scale(-1.12, .84); }
+  93% { transform: translateY(-14px) scaleX(0); }
+  100% { transform: none; }
+}
+@keyframes hodhod-hop { 30% { transform: translateY(-28px) rotate(-6deg); } 60% { transform: scale(1.1, .86); } }
+@media (prefers-reduced-motion: reduce) { .hodhod-flight, .hodhod-hop { animation: none; } }
+.hodhod-idle { animation: hodhod-bob 3.2s ease-in-out 2.4s infinite; transform-origin: 50% 92%; }
+@keyframes hodhod-bob { 50% { transform: translateY(-4px) rotate(-2deg); } }
+/* snow kicked up on landing */
+.hodhod-puff { position: absolute; inset-inline: 0; bottom: 8%; margin-inline: auto; width: 0; }
+.hodhod-puff i { position: absolute; width: 8px; height: 8px; border-radius: 9999px; background: #7fa8e3; opacity: 0; animation: hodhod-puff .7s ease-out 1.85s; }
+@keyframes hodhod-puff { 0% { opacity: .9; transform: none; } 100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(.3); } }
+.hodhod-bubble { position: absolute; top: 4%; right: 92%; white-space: nowrap; border-radius: 14px 14px 4px 14px; background: var(--color-night); color: var(--color-day); padding: 6px 12px; font-size: 14px; font-weight: 700; pointer-events: none; opacity: 0; animation: hodhod-say 3.6s ease 2.3s; }
+@keyframes hodhod-say { 0% { opacity: 0; transform: translateY(8px) scale(.8); } 10%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hodhod-idle, .hodhod-puff, .hodhod-bubble { animation: none; } .hodhod-puff { display: none; } }
+[dir="rtl"] .hodhod-bubble { right: auto; left: 92%; border-radius: 14px 14px 14px 4px; }
+/* The space between Arabic words must come from the Arabic font, not the wide monospace one */
+[dir="rtl"] :is(h1, h2, h3).font-mono { font-family: var(--font-noto-arabic), var(--font-jetbrains), sans-serif; }

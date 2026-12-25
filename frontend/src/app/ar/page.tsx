@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { SiteFooter, SiteHeader } from '@/components/site';
+import { Hodhod, HodhodPeek } from '@/components/hodhod';
 import { ButtonLink } from '@/components/ui';
 import { JsonLd } from '@/components/json-ld';
 import { translate } from '@/lib/i18n';
@@ -19,12 +20,16 @@ export default function ArabicHome() {
   return (
     <>
       <SiteHeader />
-      <main lang="ar" dir="rtl" className="mx-auto max-w-3xl px-5 pt-14">
+      <main lang="ar" dir="rtl" className="relative mx-auto max-w-3xl px-5 pt-14">
+        <Hodhod className="relative mb-2 ms-auto w-24 xl:absolute xl:-end-36 xl:top-24 xl:w-[170px]" />
         <h1 className="text-[clamp(30px,5vw,46px)] leading-snug font-bold">{TITLE}</h1>
         <p className="mt-4 text-lg leading-loose text-[#4a4945]">{ABOUT}</p>
         <p className="mt-3 text-[17px] leading-loose text-[#4a4945]">بنعلّم الطالب إزاي يفهم ويتعلم البرمجة، مش إزاي يحفظ الكود.</p>
         <div className="mt-6 flex flex-wrap gap-3"><ButtonLink href="/ar/pricing">{t('See packages')}</ButtonLink><ButtonLink href="/signup" variant="secondary">{t('Create an account')}</ButtonLink><ButtonLink href="/ar/level-quiz" variant="secondary">{t('Free level quiz')}</ButtonLink></div>
-        <h2 id="tracks" className={`${h2} scroll-mt-20`}>{t('Three tracks, one academy')}</h2>
+        <div className="relative">
+          <HodhodPeek className="absolute bottom-0 end-2 w-20 md:w-24" />
+          <h2 id="tracks" className={`${h2} scroll-mt-20`}>{t('Three tracks, one academy')}</h2>
+        </div>
         <div className="mt-4 flex flex-col gap-4">
           {TRACK_PAGES.map((x) => (
             <div key={x.slug} className="rounded-2xl border border-line bg-white p-5">

@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { SiteFooter, SiteHeader } from '@/components/site';
 import { ButtonLink } from '@/components/ui';
 import { Reveal } from '@/components/reveal';
+import { Hodhod, HodhodPeek } from '@/components/hodhod';
 import { LandingMotion } from '@/components/landing-motion';
 import { getLang, getT } from '@/lib/i18n-server';
 import { publicApi } from '@/lib/server-api';
@@ -50,7 +51,6 @@ export default async function Landing() {
         <section className="relative mx-auto grid max-w-6xl items-center gap-12 px-5 pt-16 pb-20 md:grid-cols-[1.1fr_1fr] md:pt-24">
           <div data-parallax="90" className="pointer-events-none absolute inset-0 max-md:overflow-hidden" aria-hidden>
             <span className="blob -top-10 start-0 size-72 bg-clay md:-start-20" />
-            <span className="blob end-0 top-40 size-64 bg-[#6a4c9c]" style={{ animationDelay: '-6s' }} />
           </div>
           <div data-hero className="relative flex flex-col gap-6">
             <span className="font-mono text-[13px] tracking-[0.08em] text-muted">KIDS · SCHOOL · COLLEGE</span>
@@ -66,6 +66,8 @@ export default async function Landing() {
               <span data-magnetic className="inline-block"><ButtonLink href={lang === 'ar' ? '/ar/level-quiz' : '/level-quiz'} variant="secondary">{t('Free level quiz')}</ButtonLink></span>
             </div>
           </div>
+          <div className="relative mt-14 md:mt-0">
+          <Hodhod className="absolute -top-[88px] end-2 z-10 w-24 md:-top-[136px] md:w-[150px]" />
           <div dir="ltr" data-tilt className="relative rounded-2xl bg-night p-6 font-mono text-[14px] leading-8 text-day shadow-[0_30px_60px_-30px_rgba(0,0,0,.5)] md:text-[15px]">
             <div className="mb-3 flex gap-1.5"><i className="size-2.5 rounded-full bg-[#3a3b41]" /><i className="size-2.5 rounded-full bg-[#3a3b41]" /><i className="size-2.5 rounded-full bg-[#3a3b41]" /></div>
             <div><span className="text-clay-light">$</span> codiq --tracks</div>
@@ -77,9 +79,11 @@ export default async function Landing() {
             ))}
             <div className="flex items-center gap-2"><span className="text-clay-light">$</span><span className="inline-block h-5 w-2.5 animate-blink bg-clay-light" /></div>
           </div>
+          </div>
         </section>
 
-        <section id="tracks" className="mx-auto max-w-6xl scroll-mt-20 px-5 py-12">
+        <section id="tracks" className="relative mx-auto max-w-6xl scroll-mt-20 px-5 py-12">
+          <HodhodPeek className="absolute end-5 top-0 w-20 md:w-28" />
           <Reveal><h2 className="mb-8 font-mono text-3xl font-bold tracking-[-0.03em]">{t('Three tracks, one academy')}</h2></Reveal>
           <div className="grid gap-5 md:grid-cols-3">
             {TRACKS.map((tr, i) => (
