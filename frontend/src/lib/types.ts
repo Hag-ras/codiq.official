@@ -88,13 +88,13 @@ export interface MyCourse {
 export interface CatalogPackage extends Package { enrolled: boolean }
 
 export interface Profile {
-  id: string; name: string; email: string; phone: string | null; parentPhone: string | null; role: Role; track: Track | null; grade?: Grade | null;
+  id: string; name: string; email: string; phone: string | null; phone2: string | null; parentPhone: string | null; role: Role; track: Track | null; grade?: Grade | null;
   avatar: string | null; createdAt: string; hasGoogle: boolean;
   emailNotifications: boolean; termsAcceptedAt: string | null; guardianConsentAt: string | null;
 }
 
 export interface AdminUser {
-  id: string; name: string; email: string; phone: string | null; parentPhone?: string | null; role: Role; track: Track | null; createdAt: string;
+  id: string; name: string; email: string; phone: string | null; phone2?: string | null; parentPhone?: string | null; role: Role; track: Track | null; createdAt: string;
   avatar: string | null; _count: { enrollments: number };
 }
 

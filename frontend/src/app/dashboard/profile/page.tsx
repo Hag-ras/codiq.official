@@ -17,8 +17,9 @@ import Link from 'next/link';
 const profileSchema = z.object({
   name: z.string().min(2, 'Enter your full name'),
   phone: z.string().regex(/^01[0125]\d{8}$/, 'Use an Egyptian mobile like 01012345678'),
+  phone2: z.string().regex(/^(01[0125]\d{8})?$/, 'Use an Egyptian mobile like 01012345678'),
   parentPhone: z.string(),
-});
+}).refine((v) => !v.phone2 || v.phone2 !== v.phone, { path: ['phone2'], message: 'The second mobile must be different from the first one' });
 const pwSchema = z.object({ currentPassword: z.string().min(1, 'Enter your current password'), newPassword: z.string().min(8, 'At least 8 characters') });
 
 function AvatarCard({ me }: { me: Profile }) {
@@ -70,14 +71,14 @@ function ProfileForm({ me }: { me: Profile }) {
   const t = useT();
   const qc = useQueryClient();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const { register, handleSubmit, formState } = useForm<z.infer<typeof profileSchema>>({ resolver: zodResolver(profileSchema), defaultValues: { name: me.name, phone: me.phone ?? '', parentPhone: me.parentPhone ?? '' } });
+  const { register, handleSubmit, formState } = useForm<z.infer<typeof profileSchema>>({ resolver: zodResolver(profileSchema), defaultValues: { name: me.name, phone: me.phone ?? '', phone2: me.phone2 ?? '', parentPhone: me.parentPhone ?? '' } });
   const student = me.role === 'STUDENT';
   const [grade, setGrade] = useState<Grade | ''>(me.grade ?? '');
   const onSubmit = handleSubmit(async (v) => {
     setMsg(null);
     if (student && !/^01[0125]\d{8}$/.test(v.parentPhone)) return setMsg({ ok: false, text: t("Enter your parent's mobile like 01012345678") });
     try {
-      await api('/account/profile', { method: 'PATCH', json: { name: v.name, phone: v.phone, ...(student ? { parentPhone: v.parentPhone } : {}), ...(student && me.track === 'SCHOOL' && grade ? { grade } : {}) } });
+      await api('/account/profile', { method: 'PATCH', json: { name: v.name, phone: v.phone, ...(student ? { phone2: v.phone2, parentPhone: v.parentPhone } : {}), ...(student && me.track === 'SCHOOL' && grade ? { grade } : {}) } });
       qc.invalidateQueries({ queryKey: ['profile'] });
       setMsg({ ok: true, text: t('Saved') });
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
@@ -89,6 +90,7 @@ function ProfileForm({ me }: { me: Profile }) {
         <Field label={t('Full name')} error={formState.errors.name?.message ? t(formState.errors.name.message) : undefined}><Input autoComplete="name" {...register('name')} /></Field>
         <Field label={t('Email')} hint={t("Your email can't be changed here")}><Input value={me.email} disabled readOnly /></Field>
         <Field label={t('Mobile')} error={formState.errors.phone?.message ? t(formState.errors.phone.message) : undefined} hint={t('Used for Fawry and wallet payments')}><Input inputMode="numeric" placeholder="01012345678" {...register('phone')} /></Field>
+        {student && <Field label={t('Second mobile (optional)')} error={formState.errors.phone2?.message ? t(formState.errors.phone2.message) : undefined} hint={t("Another number of yours, in case we can't reach the first one.")}><Input inputMode="numeric" placeholder="01012345678" {...register('phone2')} /></Field>}
         {student && <Field label={t("Parent's mobile")} hint={t('A parent or guardian we can reach. It can be the same as your number.')}><Input inputMode="numeric" placeholder="01012345678" {...register('parentPhone')} /></Field>}
         {student && me.track === 'SCHOOL' && (
           <Field label={t('School year')} hint={t('Your secondary-school year, so we can match the right classes.')}>

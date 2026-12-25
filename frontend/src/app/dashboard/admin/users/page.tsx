@@ -24,7 +24,7 @@ const PERMS: [string, Role[]][] = [
 ];
 
 function EditUser({ user, onClose, onSaved }: { user: AdminUser; onClose: () => void; onSaved: () => void }) {
-  const [v, setV] = useState({ name: user.name, email: user.email, phone: user.phone ?? '', track: (user.track ?? '') as Track | '', newPassword: '' });
+  const [v, setV] = useState({ name: user.name, email: user.email, phone: user.phone ?? '', phone2: user.phone2 ?? '', track: (user.track ?? '') as Track | '', newPassword: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -33,7 +33,7 @@ function EditUser({ user, onClose, onSaved }: { user: AdminUser; onClose: () => 
     try {
       await api(`/users/${user.id}`, {
         method: 'PATCH',
-        json: { name: v.name, email: v.email, ...(v.phone ? { phone: v.phone } : {}), ...(v.track ? { track: v.track } : {}), ...(v.newPassword ? { newPassword: v.newPassword } : {}) },
+        json: { name: v.name, email: v.email, ...(v.phone ? { phone: v.phone } : {}), ...(user.role === 'STUDENT' ? { phone2: v.phone2 } : {}), ...(v.track ? { track: v.track } : {}), ...(v.newPassword ? { newPassword: v.newPassword } : {}) },
       });
       onSaved();
     } catch (err) { setError((err as Error).message); }
@@ -51,6 +51,7 @@ function EditUser({ user, onClose, onSaved }: { user: AdminUser; onClose: () => 
           <Field label="Full name"><Input value={v.name} minLength={2} onChange={(e) => setV({ ...v, name: e.target.value })} required /></Field>
           <Field label="Email" hint="Changing it logs the user out everywhere"><Input type="email" value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} required /></Field>
           <Field label="Mobile"><Input inputMode="numeric" placeholder="01012345678" value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} /></Field>
+          {user.role === 'STUDENT' && <Field label="Second mobile (optional)"><Input inputMode="numeric" placeholder="01012345678" value={v.phone2} onChange={(e) => setV({ ...v, phone2: e.target.value })} /></Field>}
           {user.role === 'STUDENT' && <Field label="Parent mobile" hint="The student sets this from their profile"><Input value={user.parentPhone ?? 'Not given yet'} disabled readOnly /></Field>}
           {user.role === 'STUDENT' && (
             <Field label="Track">

@@ -85,7 +85,7 @@ class AdminViewsController {
     const u = await this.prisma.user.findUnique({
       where: { id },
       select: {
-        ...person, phone: true, parentPhone: true, role: true, track: true, grade: true, createdAt: true, lastSeenAt: true,
+        ...person, phone: true, phone2: true, parentPhone: true, role: true, track: true, grade: true, createdAt: true, lastSeenAt: true,
         parent: { select: { id: true, name: true } }, children: { select: { id: true, name: true } },
       },
     });

@@ -96,7 +96,7 @@ export const ar: Record<string, string> = {
   'File removed by an admin': 'الملف اتشال من الإدارة', 'Checking file…': 'جاري فحص الملف…', 'Hidden: flagged by the check': 'مخفي: الفحص لقى فيه مشكلة',
   'Waiting for an admin to review': 'مستني مراجعة الإدارة', 'Not available': 'مش متاح',
   'Uploading…': 'جاري الرفع…', 'Change picture': 'غيّر الصورة', 'Upload picture': 'ارفع صورة', 'Remove': 'إزالة', 'Saved': 'اتحفظ', 'Your details': 'بياناتك',
-  "Your email can't be changed here": 'مش ممكن تغيّر الإيميل من هنا', 'Mobile': 'الموبايل', 'Save changes': 'حفظ التغييرات',
+  "Your email can't be changed here": 'مش ممكن تغيّر الإيميل من هنا', 'Mobile': 'الموبايل', 'Second mobile (optional)': 'موبايل تاني (اختياري)', 'Another number of yours, in case we can\'t reach the first one.': 'رقم تاني ليك، لو ماعرفناش نوصلك على الأول.', 'The second mobile must be different from the first one': 'الموبايل التاني لازم يكون مختلف عن الأول', 'Save changes': 'حفظ التغييرات',
   'Password changed. You will be asked to log in again.': 'اتغيّرت كلمة المرور. هيطلب منك تسجيل الدخول تاني.', 'Change password': 'تغيير كلمة المرور',
   'Current password': 'كلمة المرور الحالية', 'Enter your current password': 'اكتب كلمة المرور الحالية',
   'Enter your full name': 'اكتب اسمك بالكامل', 'Use an Egyptian mobile like 01012345678': 'استخدم رقم موبايل مصري زي 01012345678',   'Email notifications': 'إشعارات الإيميل',

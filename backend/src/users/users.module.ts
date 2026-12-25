@@ -4,7 +4,7 @@ import { Prisma, Role, Track, Grade } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { PrismaService, StorageService, UserStateService } from '../common/infra.module';
 import { avatarSrc } from '../common/avatar';
-import { EG_MOBILE } from '../auth/dto';
+import { EG_MOBILE, EG_MOBILE_OR_EMPTY, PHONE2_MESSAGE } from '../auth/dto';
 import { AuthUser, CurrentUser, Roles } from '../common/decorators';
 
 class CreateUserDto {
@@ -18,6 +18,8 @@ class UpdateUserDto {
   @IsOptional() @IsString() @MinLength(2) name?: string;
   @IsOptional() @IsEmail() email?: string;
   @IsOptional() @Matches(EG_MOBILE, { message: 'Enter an Egyptian mobile number like 01012345678' }) phone?: string;
+  /** Students only, optional. Empty removes it */
+  @IsOptional() @Matches(EG_MOBILE_OR_EMPTY, { message: PHONE2_MESSAGE }) phone2?: string;
   @IsOptional() @IsEnum(Track) track?: Track;
   /** Admin-set new password (the user is logged out everywhere) */
   @IsOptional() @IsString() @MinLength(8) newPassword?: string;
@@ -27,7 +29,7 @@ class ChangeRoleDto {
 }
 
 const select = {
-  id: true, name: true, email: true, phone: true, parentPhone: true, role: true, track: true, grade: true, createdAt: true, avatarKey: true, avatarUrl: true,
+  id: true, name: true, email: true, phone: true, phone2: true, parentPhone: true, role: true, track: true, grade: true, createdAt: true, avatarKey: true, avatarUrl: true,
   _count: { select: { enrollments: true } },
 };
 const shape = <T extends { id: string; avatarKey: string | null; avatarUrl: string | null }>(u: T) => {
@@ -43,7 +45,7 @@ export function peopleWhere({ role, q, track, grade, packageId, enrolled }: Peop
   const has = { OR: [{ enrollments: { some: {} } }, { children: { some: { enrollments: { some: {} } } } }] };
   return {
     ...(roles.length ? { role: { in: roles } } : {}),
-    ...(q ? { OR: [{ name: { contains: q, mode: 'insensitive' as const } }, { email: { contains: q, mode: 'insensitive' as const } }, { phone: { contains: q } }] } : {}),
+    ...(q ? { OR: [{ name: { contains: q, mode: 'insensitive' as const } }, { email: { contains: q, mode: 'insensitive' as const } }, { phone: { contains: q } }, { phone2: { contains: q } }] } : {}),
     ...(track && track in Track ? { track: track as Track } : {}),
     ...(grade && grade in Grade ? { grade: grade as Grade } : {}),
     AND: [
@@ -102,8 +104,11 @@ class UsersController {
   /** Edit a user's details. Changing the password (or email) logs them out everywhere. */
   @Patch(':id')
   async update(@CurrentUser() admin: AuthUser, @Param('id') id: string, @Body() dto: UpdateUserDto) {
-    const target = await this.prisma.user.findUnique({ where: { id }, select: { email: true } });
+    const target = await this.prisma.user.findUnique({ where: { id }, select: { email: true, role: true, phone: true, phone2: true } });
     if (!target) throw new NotFoundException('User not found');
+    if (dto.phone2 && target.role !== Role.STUDENT) throw new BadRequestException('Only student accounts have a second mobile');
+    const phone2 = dto.phone2 === undefined ? target.phone2 : dto.phone2 || null;
+    if (phone2 && phone2 === (dto.phone ?? target.phone)) throw new BadRequestException('The second mobile must be different from the first one');
     const email = dto.email?.toLowerCase();
     if (email && email !== target.email && (await this.prisma.user.findUnique({ where: { email } }))) throw new ConflictException('Email already in use');
     const { newPassword, email: _e, ...rest } = dto;
@@ -112,7 +117,7 @@ class UsersController {
     return shape(
       await this.prisma.user.update({
         where: { id },
-        data: { ...rest, ...(email ? { email } : {}), ...(newPassword ? { passwordHash: await argon2.hash(newPassword) } : {}), ...(forceLogout ? { refreshTokenHash: null } : {}) },
+        data: { ...rest, phone2, ...(email ? { email } : {}), ...(newPassword ? { passwordHash: await argon2.hash(newPassword) } : {}), ...(forceLogout ? { refreshTokenHash: null } : {}) },
         select,
       }),
     );

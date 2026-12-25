@@ -10,7 +10,7 @@ import { Avatar } from '@/components/avatar';
 import { GRADE_LABEL, TRACK_LABEL, type Grade, type Package, type Track } from '@/lib/types';
 
 type Student = {
-  id: string; name: string; email: string; phone: string | null; track: Track | null; grade: Grade | null; avatar: string | null; createdAt: string;
+  id: string; name: string; email: string; phone: string | null; phone2: string | null; track: Track | null; grade: Grade | null; avatar: string | null; createdAt: string;
   enrollments: { package: { name: string }; group: { name: string } | null }[];
 };
 type Res = { items: Student[]; total: number; page: number; pages: number };
@@ -66,7 +66,7 @@ export default function StudentsPage() {
                         <div className="min-w-0 flex-1"><Link href={`/dashboard/admin/users/${s.id}`} className="block truncate font-semibold hover:underline">{s.name}</Link><div className="truncate text-sm text-muted">{s.email}</div></div>
                       </div>
                     </td>
-                    <td className="px-4 py-3" dir="ltr">{s.phone ? <a href={`https://wa.me/${waNumber(s.phone)}`} target="_blank" rel="noreferrer" className="hover:underline">{s.phone}</a> : '-'}</td>
+                    <td className="px-4 py-3" dir="ltr">{s.phone ? <a href={`https://wa.me/${waNumber(s.phone)}`} target="_blank" rel="noreferrer" className="hover:underline">{s.phone}</a> : '-'}{s.phone2 && <a href={`https://wa.me/${waNumber(s.phone2)}`} target="_blank" rel="noreferrer" className="block text-sm text-muted hover:underline">{s.phone2}</a>}</td>
                     <td className="px-4 py-3">{s.track ? TRACK_LABEL[s.track] : '-'}{s.grade && <div className="text-sm text-muted">{GRADE_LABEL[s.grade]}</div>}</td>
                     <td className="px-4 py-3">{s.enrollments.length ? s.enrollments.map((e) => <div key={e.package.name}>{e.package.name}{e.group && <span className="text-sm text-muted"> · {e.group.name}</span>}</div>) : <span className="text-muted">None</span>}</td>
                     <td className="px-4 py-3 text-muted">{fmtDate(s.createdAt)}</td>

@@ -8,11 +8,13 @@ import { activeEnrollment, PrismaService, StorageService, UserStateService } fro
 import { withThumb } from '../packages/packages.module';
 import { avatarSrc } from '../common/avatar';
 import { AuthUser, CurrentUser, Roles } from '../common/decorators';
-import { EG_MOBILE } from '../auth/dto';
+import { EG_MOBILE, EG_MOBILE_OR_EMPTY, PHONE2_MESSAGE } from '../auth/dto';
 
 class UpdateProfileDto {
   @IsOptional() @IsString() @MinLength(2) name?: string;
   @IsOptional() @Matches(EG_MOBILE, { message: 'Enter an Egyptian mobile number like 01012345678' }) phone?: string;
+  /** Students only, optional: another number of their own. Empty removes it */
+  @IsOptional() @Matches(EG_MOBILE_OR_EMPTY, { message: PHONE2_MESSAGE }) phone2?: string;
   /** Students only: a parent's or guardian's mobile, different from their own */
   @IsOptional() @Matches(EG_MOBILE, { message: "Enter your parent's Egyptian mobile number like 01012345678" }) parentPhone?: string;
   /** School-track students: their secondary-school year */
@@ -33,7 +35,7 @@ class AvatarDto {
   @IsString() key!: string;
 }
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
-const profileSelect = { id: true, name: true, email: true, phone: true, parentPhone: true, role: true, track: true, grade: true, avatarKey: true, avatarUrl: true, createdAt: true, language: true, emailNotifications: true, termsAcceptedAt: true, guardianConsentAt: true };
+const profileSelect = { id: true, name: true, email: true, phone: true, phone2: true, parentPhone: true, role: true, track: true, grade: true, avatarKey: true, avatarUrl: true, createdAt: true, language: true, emailNotifications: true, termsAcceptedAt: true, guardianConsentAt: true };
 const shape = <T extends { id: string; avatarKey: string | null; avatarUrl: string | null }>(u: T) => {
   const { avatarKey, avatarUrl, ...rest } = u;
   return { ...rest, avatar: avatarSrc({ id: u.id, avatarKey, avatarUrl }) };
@@ -52,13 +54,16 @@ class AccountController {
 
   @Patch('profile')
   async update(@CurrentUser() u: AuthUser, @Body() dto: UpdateProfileDto) {
-    const cur = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { role: true, phone: true, parentPhone: true } });
+    const cur = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { role: true, phone: true, phone2: true } });
     if (dto.parentPhone !== undefined && cur.role !== Role.STUDENT) throw new BadRequestException('Only student accounts have a parent mobile');
+    if (dto.phone2 !== undefined && cur.role !== Role.STUDENT) throw new BadRequestException('Only student accounts have a second mobile');
+    const phone2 = dto.phone2 === undefined ? cur.phone2 : dto.phone2 || null;
+    if (phone2 && phone2 === (dto.phone ?? cur.phone)) throw new BadRequestException('The second mobile must be different from the first one');
     if (dto.grade) {
       const c = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { role: true, track: true } });
       if (c.role !== Role.STUDENT || c.track !== 'SCHOOL') throw new BadRequestException('The school year is for students on the School track');
     }
-    return shape(await this.prisma.user.update({ where: { id: u.id }, data: dto, select: profileSelect }));
+    return shape(await this.prisma.user.update({ where: { id: u.id }, data: { ...dto, phone2 }, select: profileSelect }));
   }
 
 
@@ -68,7 +73,7 @@ class AccountController {
     const me = await this.prisma.user.findUniqueOrThrow({
       where: { id: u.id },
       select: {
-        id: true, email: true, name: true, phone: true, parentPhone: true, role: true, track: true, createdAt: true, language: true, emailNotifications: true, termsAcceptedAt: true, termsVersion: true, guardianConsentAt: true,
+        id: true, email: true, name: true, phone: true, phone2: true, parentPhone: true, role: true, track: true, createdAt: true, language: true, emailNotifications: true, termsAcceptedAt: true, termsVersion: true, guardianConsentAt: true,
         parent: { select: { name: true, email: true } },
         children: { select: { name: true, email: true } },
         enrollments: { select: { billing: true, status: true, activeUntil: true, createdAt: true, package: { select: { name: true } } } },
@@ -117,7 +122,7 @@ class AccountController {
       this.prisma.user.update({
         where: { id: u.id },
         data: {
-          name: 'Deleted user', email: `deleted-${u.id}@deleted.codiq.invalid`, phone: null, parentPhone: null, googleId: null, avatarUrl: null, avatarKey: null, parentId: null,
+          name: 'Deleted user', email: `deleted-${u.id}@deleted.codiq.invalid`, phone: null, phone2: null, parentPhone: null, googleId: null, avatarUrl: null, avatarKey: null, parentId: null,
           passwordHash: await argon2.hash(randomBytes(32).toString('hex')), refreshTokenHash: null, resetTokenHash: null, resetTokenExpires: null,
           calendarToken: null, emailNotifications: false, guardianConsentAt: null, deletedAt: new Date(),
         },

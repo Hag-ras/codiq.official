@@ -223,12 +223,13 @@ export class AuthService {
     const remember = !(currentRefreshToken && this.jwt.decode(currentRefreshToken)?.s);
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id } });
     if (user.role !== Role.STUDENT && user.role !== Role.PARENT) throw new BadRequestException('This account does not need this step');
+    if (dto.phone2 && dto.phone2 === dto.phone) throw new BadRequestException('The second mobile must be different from the first one');
     if (user.profileCompletedAt) {
       // Already set up: only fill in a missing mobile / parent mobile; role and track stay as they are
       const student = user.role === Role.STUDENT;
       if (user.phone && (!student || user.parentPhone)) throw new BadRequestException('Your profile is already complete');
       if (student && !dto.parentPhone) throw new BadRequestException("Enter your parent's mobile number");
-      return this.issue(await this.prisma.user.update({ where: { id }, data: { phone: dto.phone, ...(student ? { parentPhone: dto.parentPhone } : {}) } }), remember);
+      return this.issue(await this.prisma.user.update({ where: { id }, data: { phone: dto.phone, ...(student ? { parentPhone: dto.parentPhone, ...(dto.phone2 ? { phone2: dto.phone2 } : {}) } : {}) } }), remember);
     }
     if (!user.termsAcceptedAt && dto.acceptTerms !== true) throw new BadRequestException('Please accept the Terms and Privacy Policy to continue');
     const isParent = dto.accountType === 'PARENT';
@@ -239,6 +240,7 @@ export class AuthService {
         track: isParent ? null : dto.track,
         grade: !isParent && dto.track === 'SCHOOL' ? dto.grade ?? null : null,
         phone: dto.phone,
+        phone2: isParent ? null : dto.phone2 || null,
         parentPhone: isParent ? null : dto.parentPhone,
         profileCompletedAt: new Date(),
         ...(user.termsAcceptedAt ? {} : { termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION }),

@@ -11,7 +11,7 @@ import type { Grade, Track } from '@/lib/types';
 
 type Person = { id: string; name: string };
 type Profile = {
-  user: { id: string; name: string; email: string; avatar: string | null; phone: string | null; parentPhone: string | null; role: string; track: Track | null; grade: Grade | null; createdAt: string; lastSeenAt: string | null; parent: Person | null; children: Person[] };
+  user: { id: string; name: string; email: string; avatar: string | null; phone: string | null; phone2: string | null; parentPhone: string | null; role: string; track: Track | null; grade: Grade | null; createdAt: string; lastSeenAt: string | null; parent: Person | null; children: Person[] };
   totals: { views: number; watchedSessions: number; watchedSeconds: number; liveClasses: number };
   sessions: { id: string; title: string; packageName: string; views: number; watchedSeconds: number; completed: boolean; lastViewedAt: string | null; liveSeconds: number | null }[];
   enrollments: { billing: string; status: string; activeUntil: string | null; package: { name: string } }[];
@@ -45,7 +45,7 @@ export default function AdminUserProfilePage({ params }: { params: Promise<{ id:
   const u = data.user;
   const details: [string, React.ReactNode][] = [
     ['Mobile', u.phone ?? '-'],
-    ...(u.role === 'STUDENT' ? [['Parent mobile', u.parentPhone ?? '-'] as [string, React.ReactNode], ['Track', u.track ? TRACK_LABEL[u.track] : '-'] as [string, React.ReactNode], ...(u.track === 'SCHOOL' ? [['School year', u.grade ? GRADE_LABEL[u.grade] : 'Not chosen'] as [string, React.ReactNode]] : [])] : []),
+    ...(u.role === 'STUDENT' ? [...(u.phone2 ? [['Second mobile', u.phone2] as [string, React.ReactNode]] : []), ['Parent mobile', u.parentPhone ?? '-'] as [string, React.ReactNode], ['Track', u.track ? TRACK_LABEL[u.track] : '-'] as [string, React.ReactNode], ...(u.track === 'SCHOOL' ? [['School year', u.grade ? GRADE_LABEL[u.grade] : 'Not chosen'] as [string, React.ReactNode]] : [])] : []),
     ...(u.parent ? [['Parent account', <Link key="p" href={`/dashboard/admin/users/${u.parent.id}`} className="font-semibold underline">{u.parent.name}</Link>] as [string, React.ReactNode]] : []),
     ...(u.children.length ? [['Children', <span key="c" className="flex flex-wrap gap-x-3">{u.children.map((c) => <Link key={c.id} href={`/dashboard/admin/users/${c.id}`} className="font-semibold underline">{c.name}</Link>)}</span>] as [string, React.ReactNode]] : []),
     ['Joined', fmtDate(u.createdAt)],

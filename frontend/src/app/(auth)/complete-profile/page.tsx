@@ -16,9 +16,11 @@ const schema = z
     track: z.enum(['KIDS', 'SCHOOL', 'COLLEGE']).optional(),
     grade: z.enum(['SEC_1', 'SEC_2']).optional(),
     phone: z.string().regex(/^01[0125]\d{8}$/, 'Use an Egyptian mobile like 01012345678'),
+    phone2: z.string().regex(/^(01[0125]\d{8})?$/, 'Use an Egyptian mobile like 01012345678'),
     parentPhone: z.string(),
     acceptTerms: z.boolean(),
   })
+  .refine((v) => v.accountType === 'PARENT' || !v.phone2 || v.phone2 !== v.phone, { path: ['phone2'], message: 'The second mobile must be different from the first one' })
   .refine((v) => v.accountType === 'PARENT' || !!v.track, { path: ['track'], message: 'Choose a track' })
   .refine((v) => v.accountType === 'PARENT' || v.track !== 'SCHOOL' || !!v.grade, { path: ['grade'], message: 'Choose your school year' })
   .refine((v) => v.accountType === 'PARENT' || /^01[0125]\d{8}$/.test(v.parentPhone), { path: ['parentPhone'], message: "Enter your parent's mobile like 01012345678" });
@@ -32,7 +34,7 @@ export default function CompleteProfilePage() {
   const [error, setError] = useState('');
   const { register, handleSubmit, watch, setValue, formState } = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: { accountType: 'STUDENT', track: 'KIDS', phone: '', parentPhone: '', acceptTerms: false },
+    defaultValues: { accountType: 'STUDENT', track: 'KIDS', phone: '', phone2: '', parentPhone: '', acceptTerms: false },
   });
   const type = watch('accountType');
 
@@ -56,7 +58,7 @@ export default function CompleteProfilePage() {
     try {
       await api('/auth/complete-profile', {
         method: 'POST',
-        json: { accountType: v.accountType, track: v.accountType === 'STUDENT' ? v.track : undefined, grade: v.accountType === 'STUDENT' && v.track === 'SCHOOL' ? v.grade : undefined, phone: v.phone, parentPhone: v.accountType === 'STUDENT' ? v.parentPhone : undefined, acceptTerms: v.acceptTerms || undefined },
+        json: { accountType: v.accountType, track: v.accountType === 'STUDENT' ? v.track : undefined, grade: v.accountType === 'STUDENT' && v.track === 'SCHOOL' ? v.grade : undefined, phone: v.phone, phone2: v.accountType === 'STUDENT' && v.phone2 ? v.phone2 : undefined, parentPhone: v.accountType === 'STUDENT' ? v.parentPhone : undefined, acceptTerms: v.acceptTerms || undefined },
       });
       router.replace('/dashboard');
       router.refresh();
@@ -75,7 +77,7 @@ export default function CompleteProfilePage() {
         {me.contactOnly && <p className="rounded-lg bg-paper px-3 py-2 text-sm">{t('We now need a mobile number for every account, and a parent\'s mobile for students. Please add them to continue.')}</p>}
         {!me.contactOnly && <div className="grid grid-cols-2 gap-2 rounded-xl bg-paper p-1">
           {(['STUDENT', 'PARENT'] as const).map((k) => (
-            <button key={k} type="button" onClick={() => setValue('accountType', k)}
+            <button key={k} type="button" onClick={() => { setValue('accountType', k); if (k === 'PARENT') setValue('phone2', ''); }}
               className={cx('min-h-10 rounded-lg text-sm font-semibold', type === k ? 'bg-white shadow-sm' : 'text-muted')}>
               {k === 'STUDENT' ? t("I'm a student") : t("I'm a parent")}
             </button>
@@ -100,6 +102,11 @@ export default function CompleteProfilePage() {
         <Field label={t('Mobile')} error={formState.errors.phone?.message && t(formState.errors.phone.message)} hint={t('Used for Fawry and wallet payments')}>
           <Input inputMode="numeric" autoComplete="tel" placeholder="01012345678" {...register('phone')} />
         </Field>
+        {type === 'STUDENT' && (
+          <Field label={t('Second mobile (optional)')} error={formState.errors.phone2?.message && t(formState.errors.phone2.message)} hint={t("Another number of yours, in case we can't reach the first one.")}>
+            <Input inputMode="numeric" placeholder="01012345678" {...register('phone2')} />
+          </Field>
+        )}
         {type === 'STUDENT' && (
           <Field label={t("Parent's mobile")} error={formState.errors.parentPhone?.message && t(formState.errors.parentPhone.message)} hint={t('A parent or guardian we can reach. It can be the same as your number.')}>
             <Input inputMode="numeric" placeholder="01012345678" {...register('parentPhone')} />

@@ -84,6 +84,8 @@ model User {
   avatarKey          String?
   name               String
   phone              String?
+  /// Students: another number of their own, optional
+  phone2             String?
   /// Students: a parent's or guardian's mobile (required, different from their own)
   parentPhone        String?
   role               Role      @default(STUDENT)

@@ -9,7 +9,7 @@ import { Badge, Button, Card, Empty, Field, Input, PageTitle, Select } from '@/c
 
 type Lead = { id: string; kind: string; name: string; phone: string; email: string | null; track: string | null; whoFor: string | null; score: number | null; level: string | null; lang: string; createdAt: string };
 
-type Person = { id: string; role: string; children: { enrollments: { package: { name: string } }[] }[]; name: string; email: string; phone: string | null; track: string | null; language: string | null; createdAt: string; enrollments: { package: { name: string } }[] };
+type Person = { id: string; role: string; children: { enrollments: { package: { name: string } }[] }[]; name: string; email: string; phone: string | null; phone2: string | null; track: string | null; language: string | null; createdAt: string; enrollments: { package: { name: string } }[] };
 type People = { items: Person[]; total: number; page: number; pages: number };
 
 /** Own packages, or for a parent, their children's */
@@ -67,7 +67,7 @@ function AllPeople({ template, sender, selected, pickPeople }: { template: Templ
                   <tr key={u.id} className="border-b border-line last:border-0">
                     <td className="py-3 ps-4"><Tick label={`Select ${u.name}`} checked={selected.has(u.id)} onChange={(on) => pickPeople([u.id], on)} /></td>
                     <td className="px-4 py-3 font-semibold">{u.name}<div className="text-sm font-normal text-muted">{u.email}</div></td>
-                    <td className="px-4 py-3" dir="ltr">{u.phone ?? ''}</td>
+                    <td className="px-4 py-3" dir="ltr">{u.phone ?? ''}{u.phone2 && <div className="text-sm text-muted">{u.phone2}</div>}</td>
                     <td className="px-4 py-3">{u.role === 'PARENT' ? 'Parent' : 'Student'}</td>
                     <td className="px-4 py-3">{u.track ?? ''}</td>
                     <td className="px-4 py-3">{packagesOf(u).length ? packagesOf(u).map((n) => <div key={n}>{n}</div>) : <span className="text-muted">None</span>}</td>
