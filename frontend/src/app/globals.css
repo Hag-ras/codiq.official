@@ -288,9 +288,10 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
 .hodhod-puff { position: absolute; inset-inline: 0; bottom: 8%; margin-inline: auto; width: 0; }
 .hodhod-puff i { position: absolute; width: 8px; height: 8px; border-radius: 9999px; background: #7fa8e3; opacity: 0; animation: hodhod-puff .7s ease-out 3.25s; }
 @keyframes hodhod-puff { 0% { opacity: .9; transform: none; } 100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(.3); } }
-.hodhod-bubble { position: absolute; top: 4%; right: 92%; white-space: nowrap; border-radius: 14px 14px 4px 14px; background: var(--color-night); color: var(--color-day); padding: 6px 12px; font-size: 14px; font-weight: 700; pointer-events: none; opacity: 0; animation: hodhod-say .4s ease 3.8s both; }
-@keyframes hodhod-say { from { opacity: 0; transform: translateY(8px) scale(.8); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .hodhod-idle, .hodhod-puff, .hodhod-bubble { animation: none; } .hodhod-puff { display: none; } .hodhod-bubble { opacity: 1; } }
+.hodhod-bubble { position: absolute; top: 4%; right: 92%; width: max-content; max-width: 9.5rem; line-height: 1.45; text-align: center; border-radius: 14px 14px 4px 14px; background: var(--color-night); color: var(--color-day); padding: 6px 12px; font-size: 14px; font-weight: 700; pointer-events: none; opacity: 0; animation: hodhod-say 5s ease 3.8s both; }
+@keyframes hodhod-say { 0% { opacity: 0; transform: translateY(8px) scale(.8); } 8%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes hodhod-say-still { 0%, 99% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hodhod-idle, .hodhod-puff { animation: none; } .hodhod-puff { display: none; } .hodhod-bubble { animation: hodhod-say-still 5s linear both; } }
 [dir="rtl"] .hodhod-bubble { right: auto; left: 92%; border-radius: 14px 14px 14px 4px; }
 /* The space between Arabic words must come from the Arabic font, not the wide monospace one */
 [dir="rtl"] :is(h1, h2, h3).font-mono { font-family: var(--font-noto-arabic), var(--font-jetbrains), sans-serif; }

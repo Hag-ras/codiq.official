@@ -14,7 +14,7 @@ export default async function LevelQuizPage() {
     <>
       <SiteHeader />
       <main lang={ar ? 'ar' : 'en'} dir={ar ? 'rtl' : 'ltr'} className="relative mx-auto max-w-3xl px-5 pt-14 pb-16">
-        <Hodhod className="relative mb-2 ms-auto w-24 md:absolute md:end-5 md:top-5 md:w-[110px]" />
+        <Hodhod say="quiz" className="relative mb-2 ms-auto w-24 md:absolute md:end-5 md:top-5 md:w-[110px]" />
         <h1 className="font-mono text-[clamp(28px,5vw,42px)] font-bold tracking-[-0.04em]">{ar ? 'اختبار مستوى البرمجة المجاني' : 'Free coding level quiz'}</h1>
         <p className="mt-3 text-[17px] leading-relaxed text-[#4a4945]">
           {ar ? 'أربع أسئلة قصيرة تعرّفك مستواك، وبعدها تقدر تحجز أول حصة مجانية مع كوديك. من غير حساب ومن غير دفع.' : 'Four short questions to find your level, then book a free first class with Codiq. No account and no payment.'}

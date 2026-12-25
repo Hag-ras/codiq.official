@@ -14,8 +14,16 @@ function hop(e: React.MouseEvent<HTMLElement>) {
   e.currentTarget.querySelector('img')?.animate([{ translate: '0 0' }, { translate: '0 -28px' }, { translate: '0 0' }], { duration: 500, easing: 'ease-in-out' });
 }
 
+/** What the hoopoe says on each page, in a short speech bubble. */
+const LINES = {
+  home: { en: 'Ready to write your first code?', ar: 'جاهز تكتب أول كود؟' },
+  quiz: { en: 'Find your level!', ar: 'يلا نعرف مستواك!' },
+  about: { en: 'Nice to meet you!', ar: 'اتشرفت بيك!' },
+  track: { en: 'See what you’ll learn', ar: 'شوف هتتعلم إيه' },
+};
+
 /** The hoopoe flies in once when the page opens and lands where it is placed. A tap makes it hop. */
-export function Hodhod({ className = '' }: { className?: string }) {
+export function Hodhod({ className = '', say }: { className?: string; say: keyof typeof LINES }) {
   const [src, setSrc] = useState('');
   const lang = useLang();
   useEffect(() => setSrc(`/hodhod-fly${christmas() ? '-xmas' : ''}.svg`), []);
@@ -24,7 +32,7 @@ export function Hodhod({ className = '' }: { className?: string }) {
       {src && (
         <>
           <span className="hodhod-puff">{Array.from({ length: 8 }, (_, i) => <i key={i} style={{ '--x': `${(i - 3.5) * 18}px`, '--y': `${-12 - (i % 3) * 10}px` } as React.CSSProperties} />)}</span>
-          <span className="hodhod-bubble">{lang === 'ar' ? 'أهلاً! 👋' : 'Hello! 👋'}</span>
+          <span className="hodhod-bubble">{LINES[say][lang === 'ar' ? 'ar' : 'en']}</span>
         </>
       )}
       {src && (

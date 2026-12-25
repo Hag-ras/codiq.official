@@ -21,7 +21,7 @@ export default function ArabicHome() {
     <>
       <SiteHeader />
       <main lang="ar" dir="rtl" className="relative mx-auto max-w-3xl px-5 pt-14">
-        <Hodhod className="relative mb-2 ms-auto w-24 xl:absolute xl:-end-36 xl:top-24 xl:w-[170px]" />
+        <Hodhod say="home" className="relative mb-2 ms-auto w-24 xl:absolute xl:-end-36 xl:top-24 xl:w-[170px]" />
         <h1 className="text-[clamp(30px,5vw,46px)] leading-snug font-bold">{TITLE}</h1>
         <p className="mt-4 text-lg leading-loose text-[#4a4945]">{ABOUT}</p>
         <p className="mt-3 text-[17px] leading-loose text-[#4a4945]">بنعلّم الطالب إزاي يفهم ويتعلم البرمجة، مش إزاي يحفظ الكود.</p>

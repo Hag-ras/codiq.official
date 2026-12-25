@@ -36,7 +36,7 @@ export default async function About() {
       <>
         <SiteHeader />
         <main lang="ar" dir="rtl" className="mx-auto max-w-3xl px-5 pt-14">
-          <Hodhod className="relative ms-auto w-24" />
+          <Hodhod say="about" className="relative ms-auto w-24" />
           <h1 className="text-[clamp(32px,5vw,48px)] font-bold">{AR.title}</h1>
           <p className="mt-4 text-lg leading-loose text-[#4a4945]">{AR.intro}</p>
           <p className="mt-4 text-[17px] leading-loose text-[#4a4945]">{AR.who}</p>
@@ -56,7 +56,7 @@ export default async function About() {
     <>
       <SiteHeader />
       <main className="mx-auto max-w-3xl px-5 pt-14">
-        <Hodhod className="relative ms-auto w-24" />
+        <Hodhod say="about" className="relative ms-auto w-24" />
         <h1 className="font-mono text-[clamp(34px,5vw,52px)] font-bold tracking-[-0.04em]">About Codiq</h1>
         <p className="mt-4 text-lg leading-relaxed text-[#4a4945]">{DESCRIPTION}</p>
         <p className="mt-4 text-[17px] leading-relaxed text-[#4a4945]">

@@ -67,7 +67,7 @@ export default async function Landing() {
             </div>
           </div>
           <div className="relative mt-14 md:mt-0">
-          <Hodhod className="absolute -top-[88px] end-2 z-10 w-24 md:-top-[136px] md:w-[150px]" />
+          <Hodhod say="home" className="absolute -top-[88px] end-2 z-10 w-24 md:-top-[136px] md:w-[150px]" />
           <div dir="ltr" data-tilt className="relative rounded-2xl bg-night p-6 font-mono text-[14px] leading-8 text-day shadow-[0_30px_60px_-30px_rgba(0,0,0,.5)] md:text-[15px]">
             <div className="mb-3 flex gap-1.5"><i className="size-2.5 rounded-full bg-[#3a3b41]" /><i className="size-2.5 rounded-full bg-[#3a3b41]" /><i className="size-2.5 rounded-full bg-[#3a3b41]" /></div>
             <div><span className="text-clay-light">$</span> codiq --tracks</div>
