@@ -3,8 +3,9 @@ import { useEffect, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
-import { TEMPLATE_LABEL, waLink, type TemplateId } from '@/lib/whatsapp';
+import { TEMPLATE_LABEL, templateFor, waLink, type TemplateId } from '@/lib/whatsapp';
 import { BulkEmail, noSelection, type Selection } from '@/components/admin/bulk-email';
+import { WhatsAppQueue } from '@/components/admin/whatsapp-queue';
 import { Badge, Button, Card, Empty, Field, Input, PageTitle, Select } from '@/components/ui';
 
 type Lead = { id: string; kind: string; name: string; phone: string; email: string | null; track: string | null; whoFor: string | null; score: number | null; level: string | null; lang: string; createdAt: string };
@@ -35,8 +36,7 @@ function AllPeople({ template, sender, selected, pickPeople }: { template: Templ
     setSelecting(false);
   };
   const onPage = data?.items.map((u) => u.id) ?? [];
-  // "First reply" talks about the level quiz, so here it becomes the welcome or the check-in message
-  const pick = (u: Person): TemplateId => (template === 'first' ? (packagesOf(u).length ? 'checkIn' : 'welcome') : template);
+  const pick = (u: Person) => templateFor(template, { account: true, enrolled: packagesOf(u).length > 0 });
 
   return (
     <>
@@ -106,8 +106,8 @@ export default function LeadsPage() {
     return { ...s, [list]: next };
   });
   const pickLeads = pickFrom('leads');
-  // Someone who left no email can't be emailed
-  const mailable = (data ?? []).filter((l) => l.email).map((l) => l.id);
+  const [queueing, setQueueing] = useState(false);
+  const leadIds = (data ?? []).map((l) => l.id);
 
   const csv = () => {
     const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -118,7 +118,7 @@ export default function LeadsPage() {
   };
   return (
     <>
-      <PageTitle title="Leads" sub="People who booked a free first class from the level quiz, and all your students and parents. Tick people to send them one email together." action={<Button variant="secondary" onClick={csv} disabled={!data?.length}>Export CSV</Button>} />
+      <PageTitle title="Leads" sub="People who booked a free first class from the level quiz, and all your students and parents. Tick people to email them together or message them one by one on WhatsApp." action={<Button variant="secondary" onClick={csv} disabled={!data?.length}>Export CSV</Button>} />
       <Card className="mb-6 grid gap-4 sm:grid-cols-2">
         <Field label="Your name in the message" hint="Saved in this browser.">
           <Input value={sender} onChange={(e) => saveSender(e.target.value)} placeholder="e.g. Ahmed" />
@@ -132,11 +132,11 @@ export default function LeadsPage() {
       {isLoading ? <p className="text-muted">Loading…</p> : !data?.length ? <Empty>No free-class requests yet. A request is saved only when someone finishes the level quiz and presses “Book a free first class”. Quiz answers alone are not saved. All students and parents are listed below.</Empty> : (
         <Card className="overflow-x-auto !p-0">
           <table className="w-full min-w-[800px] text-left text-[15px]">
-            <thead className="border-b border-line text-sm text-muted"><tr><th className="py-3 ps-4">{mailable.length > 0 && <Tick label="Select every lead with an email" checked={mailable.every((id) => selection.leads.has(id))} some={selection.leads.size > 0} onChange={(on) => pickLeads(mailable, on)} />}</th>{['Name', 'Mobile', 'Track', 'Who', 'Level', 'Date', ''].map((h, i) => <th key={i} className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
+            <thead className="border-b border-line text-sm text-muted"><tr><th className="py-3 ps-4"><Tick label="Select every lead" checked={leadIds.every((id) => selection.leads.has(id))} some={selection.leads.size > 0} onChange={(on) => pickLeads(leadIds, on)} /></th>{['Name', 'Mobile', 'Track', 'Who', 'Level', 'Date', ''].map((h, i) => <th key={i} className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
             <tbody>
               {data.map((l) => (
                 <tr key={l.id} className="border-b border-line last:border-0">
-                  <td className="py-3 ps-4">{l.email && <Tick label={`Select ${l.name}`} checked={selection.leads.has(l.id)} onChange={(on) => pickLeads([l.id], on)} />}</td>
+                  <td className="py-3 ps-4"><Tick label={`Select ${l.name}`} checked={selection.leads.has(l.id)} onChange={(on) => pickLeads([l.id], on)} /></td>
                   <td className="px-4 py-3 font-semibold">{l.name}{l.email && <div className="text-sm font-normal text-muted">{l.email}</div>}</td>
                   <td className="px-4 py-3" dir="ltr">{l.phone}</td>
                   <td className="px-4 py-3">{l.track ?? ''}</td>
@@ -152,7 +152,8 @@ export default function LeadsPage() {
       )}
 
       <AllPeople template={template} sender={sender} selected={selection.users} pickPeople={pickFrom('users')} />
-      <BulkEmail selection={selection} clear={() => setSelection(noSelection())} sender={sender} />
+      <BulkEmail selection={selection} clear={() => setSelection(noSelection())} sender={sender} onWhatsApp={() => setQueueing(true)} />
+      <WhatsAppQueue selection={selection} starting={queueing} template={template} sender={sender} onStarted={() => { setQueueing(false); setSelection(noSelection()); }} onCancel={() => setQueueing(false)} />
     </>
   );
 }

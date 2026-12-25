@@ -53,4 +53,8 @@ export function message(id: TemplateId, l: LeadLike, sender: string) {
 }
 
 // Not wa.me: its redirect turns emojis into "\ufffd". api.whatsapp.com keeps them.
-export const waLink = (l: LeadLike, id: TemplateId, sender: string) => `https://api.whatsapp.com/send?phone=${waNumber(l.phone)}&text=${encodeURIComponent(message(id, l, sender))}`;
+export const waTextLink = (phone: string, text: string) => `https://api.whatsapp.com/send?phone=${waNumber(phone)}&text=${encodeURIComponent(text)}`;
+export const waLink = (l: LeadLike, id: TemplateId, sender: string) => waTextLink(l.phone, message(id, l, sender));
+
+/** "First reply" talks about the level quiz, so for someone with an account it becomes the welcome or the check-in message. */
+export const templateFor = (id: TemplateId, p: { account: boolean; enrolled: boolean }): TemplateId => (id === 'first' && p.account ? (p.enrolled ? 'checkIn' : 'welcome') : id);

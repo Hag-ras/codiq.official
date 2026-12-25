@@ -139,6 +139,8 @@ button:not(:disabled):active, a.btn-shine:active { transform: scale(0.97); }
 .page-enter > *:nth-child(4) { animation-delay: 180ms; }
 .page-enter > *:nth-child(5) { animation-delay: 240ms; }
 .page-enter > *:nth-child(n+6) { animation-delay: 300ms; }
+/* A dialog answers a click, so it appears at once instead of waiting its turn like the cards */
+.page-enter > [aria-modal="true"] { animation: fade-in 0.15s ease-out both; }
 .stagger > * { animation: fade-up 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 .stagger > *:nth-child(2) { animation-delay: 70ms; } .stagger > *:nth-child(3) { animation-delay: 140ms; }
 .stagger > *:nth-child(4) { animation-delay: 210ms; } .stagger > *:nth-child(5) { animation-delay: 280ms; } .stagger > *:nth-child(n+6) { animation-delay: 350ms; }

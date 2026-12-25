@@ -186,7 +186,7 @@ function History() {
 }
 
 /** The bar that appears once someone is ticked, the email form behind it, and what was sent before. */
-export function BulkEmail({ selection, clear, sender }: { selection: Selection; clear: () => void; sender: string }) {
+export function BulkEmail({ selection, clear, sender, onWhatsApp }: { selection: Selection; clear: () => void; sender: string; onWhatsApp: () => void }) {
   const qc = useQueryClient();
   const [writing, setWriting] = useState(false);
   const count = selection.users.size + selection.leads.size;
@@ -196,7 +196,7 @@ export function BulkEmail({ selection, clear, sender }: { selection: Selection; 
       {count > 0 && (
         <div className="sticky bottom-4 z-30 mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-white p-3 ps-5 shadow-lg">
           <span className="font-semibold" role="status">{people(count)} selected</span>
-          <span className="flex gap-2"><Button variant="ghost" onClick={clear}>Clear</Button><Button onClick={() => setWriting(true)}>Write email</Button></span>
+          <span className="flex flex-wrap gap-2"><Button variant="ghost" onClick={clear}>Clear</Button><Button variant="secondary" onClick={onWhatsApp}>WhatsApp queue</Button><Button onClick={() => setWriting(true)}>Write email</Button></span>
         </div>
       )}
       {writing && <Compose selection={selection} sender={sender} onClose={() => setWriting(false)} onSent={() => { setWriting(false); clear(); void qc.invalidateQueries({ queryKey: ['broadcasts'] }); }} />}
