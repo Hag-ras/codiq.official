@@ -254,3 +254,23 @@ export const certificateMail = (name: string, packageName: string, url: string, 
   text: `${hi(lang, name)}\n\n${tr(lang, 'You finished every session in {pkg}. Your certificate is ready to download:', { pkg: packageName })}\n${url}`,
   html: layout(lang, tr(lang, 'You finished the course!'), `<p>${esc(hi(lang, name))}</p><p>${esc(tr(lang, 'You completed every session in {pkg}. Your certificate is ready.', { pkg: packageName }))}</p>`, { label: tr(lang, 'Download certificate'), url }),
 });
+
+// ---- Bulk email written by an admin ----
+/** Plain text to HTML: blank lines make paragraphs, addresses become links. */
+const richText = (s: string) =>
+  s.trim().split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/https?:\/\/[^\s<]+[^\s<.,!?؟،)]/g, (u) => `<a href="${u}" style="color:#2b62b3">${u}</a>`).replace(/\n/g, '<br>')}</p>`).join('');
+
+/** {name} in the subject or the text becomes the person's name. */
+export const broadcastMail = (r: { lang: Lang; name: string; subject: string; body: string; unsubscribeUrl: string }): MailContent => {
+  const ar = r.lang === 'ar';
+  const name = r.name.replace(/\s+/g, ' ').trim();
+  const fill = (s: string, n: string) => s.replace(/\{name\}/gi, () => n);
+  const subject = fill(r.subject.replace(/\s+/g, ' ').trim(), name);
+  const why = ar ? 'وصلك الإيميل ده لأنك سجّلت أو سبت بياناتك في كوديك.' : 'You got this email because you signed up or left your details at Codiq.';
+  const stop = ar ? 'إلغاء الاشتراك' : 'Unsubscribe';
+  return {
+    subject,
+    text: `${fill(r.body.trim(), name)}\n\n--\n${why}\n${stop}: ${r.unsubscribeUrl}`,
+    html: layout(r.lang, subject, `${fill(richText(r.body), esc(name))}<p style="font-size:13px;color:#6b6a66;margin-top:28px">${esc(why)} <a href="${esc(r.unsubscribeUrl)}" style="color:#6b6a66">${esc(stop)}</a></p>`),
+  };
+};

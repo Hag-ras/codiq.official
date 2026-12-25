@@ -58,7 +58,7 @@ const EN = (kind: 'terms' | 'privacy'): LegalDoc => kind === 'terms' ? {
   ],
 } : {
   title: 'Privacy Policy',
-  updated: 'Last updated 30 October 2026',
+  updated: 'Last updated 25 December 2026',
   intro: 'This explains what information Codiq collects, why, who sees it and what you can do about it. Many of our students are children, so we keep it to what we need to teach them. We handle personal data under the Egyptian Personal Data Protection Law (Law 151 of 2020).',
   sections: [
     { h: '1. What we collect', p: [
@@ -78,7 +78,7 @@ const EN = (kind: 'terms' | 'privacy'): LegalDoc => kind === 'terms' ? {
       'Students under 18 need the permission of a parent or legal guardian to use Codiq. A parent confirms they are the guardian when they link to a student account, and the student must accept before anything is shared.',
       'A linked parent can see the student\'s courses, attendance, engagement, quiz scores, grades and feedback and receives emails about assignments, grades and weekly progress. A parent can ask us to access, correct or delete their child\'s data at any time.',
     ] },
-    { h: '4. Emails', p: ['We send account emails (welcome, password reset, payment receipts) and, unless you turn them off in your profile, class reminders, plan renewal reminders, grade and assignment notices to parents and a weekly progress summary to parents. Turning notifications off does not stop password and payment emails.'] },
+    { h: '4. Emails', p: ['We send account emails (welcome, password reset, payment receipts) and, unless you turn them off in your profile, class reminders, plan renewal reminders, grade and assignment notices to parents and a weekly progress summary to parents. Turning notifications off does not stop password and payment emails.', 'We may also email you news and offers from Codiq if you have an account or left us your details. Every one of these emails has an unsubscribe link, and turning notifications off in your profile stops them too. When you unsubscribe we keep a scrambled code made from your address, only so we do not email you again.'] },
     { h: '5. Who we share it with', p: [
       'Only the services that help us run Codiq, and only what they need: database hosting (a managed PostgreSQL provider), file storage (Cloudflare R2), live video (LiveKit), email delivery (Resend), payment processing (Paymob, Fawry, InstaPay), and Google for sign-in and for the YouTube player that plays our unlisted lesson videos. YouTube and Google may use their own cookies and process data under their own policies when a video plays.',
       'Instructors, assistants and admins at Codiq can see the information they need to teach and support you. We share data with authorities only when the law requires it.',
@@ -136,7 +136,7 @@ const AR = (kind: 'terms' | 'privacy'): LegalDoc => kind === 'terms' ? {
   ],
 } : {
   title: 'سياسة الخصوصية',
-  updated: 'آخر تحديث ٣٠ أكتوبر ٢٠٢٦',
+  updated: 'آخر تحديث ٢٥ ديسمبر ٢٠٢٦',
   intro: 'هنا بنوضّح إيه المعلومات اللي بتجمعها كوديك، وليه، ومين بيشوفها، وإيه اللي تقدر تعمله فيها. كتير من طلابنا أطفال، فبنكتفي بالمطلوب للتعليم بس. وبنتعامل مع البيانات الشخصية وفق قانون حماية البيانات الشخصية المصري (القانون ١٥١ لسنة ٢٠٢٠).',
   sections: [
     { h: '١. إيه اللي بنجمعه', p: [
@@ -156,7 +156,7 @@ const AR = (kind: 'terms' | 'privacy'): LegalDoc => kind === 'terms' ? {
       'الطلاب تحت ١٨ سنة محتاجين موافقة ولي الأمر أو الوصي القانوني لاستخدام كوديك. ولي الأمر بيأكد إنه الوصي لما يربط حسابه بحساب طالب، والطالب لازم يوافق قبل ما أي حاجة تتشارك.',
       'ولي الأمر المرتبط يقدر يشوف كورسات الطالب وحضوره وتفاعله ودرجات الكويزات والتقييمات والتعليقات، وبتوصله إيميلات بالتكاليف والدرجات والتقرير الأسبوعي. وولي الأمر يقدر يطلب في أي وقت الاطلاع على بيانات ابنه أو تصحيحها أو حذفها.',
     ] },
-    { h: '٤. الإيميلات', p: ['بنبعت إيميلات الحساب (الترحيب وإعادة تعيين كلمة المرور وإيصالات الدفع)، وكمان: إلا لو قفلتها من ملفك الشخصي: تذكيرات الحصص وتجديد الباقة، وإشعارات التكاليف والدرجات لأولياء الأمور، وتقرير أسبوعي لهم. قفل الإشعارات مابيوقفش إيميلات كلمة المرور والدفع.'] },
+    { h: '٤. الإيميلات', p: ['بنبعت إيميلات الحساب (الترحيب وإعادة تعيين كلمة المرور وإيصالات الدفع)، وكمان: إلا لو قفلتها من ملفك الشخصي: تذكيرات الحصص وتجديد الباقة، وإشعارات التكاليف والدرجات لأولياء الأمور، وتقرير أسبوعي لهم. قفل الإشعارات مابيوقفش إيميلات كلمة المرور والدفع.', 'وممكن كمان نبعتلك أخبار وعروض من كوديك لو عندك حساب أو سبت لنا بياناتك. كل إيميل من دول فيه رابط لإلغاء الاشتراك، وقفل الإشعارات من ملفك الشخصي بيوقفها برضه. لما تلغي الاشتراك بنحتفظ بكود مشفّر معمول من عنوان إيميلك، بس علشان مانبعتلكش تاني.'] },
     { h: '٥. بنشارك البيانات مع مين', p: [
       'بس مع الخدمات اللي بتساعدنا نشغّل كوديك، وبس اللي بتحتاجه: استضافة قاعدة البيانات (مزوّد PostgreSQL مُدار)، وتخزين الملفات (Cloudflare R2)، والفيديو اللايف (LiveKit)، وإرسال الإيميلات (Resend)، ومعالجة الدفع (باي موب وفوري وإنستاباي)، وجوجل لتسجيل الدخول ولمشغّل يوتيوب اللي بيعرض فيديوهات الدروس غير المدرجة. يوتيوب وجوجل ممكن يستخدموا كوكيز خاصة بيهم ويعالجوا بيانات وفق سياساتهم لما الفيديو يشتغل.',
       'المدرّسون والمساعدون والإدارة في كوديك بيشوفوا المعلومات اللي بيحتاجوها للتدريس والدعم بس. ومابنشاركش بيانات مع الجهات الرسمية إلا لو القانون طلب كده.',

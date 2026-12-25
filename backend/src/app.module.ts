@@ -25,6 +25,7 @@ import { ScheduleModule } from './schedule/schedule.module';
 import { ViewsModule } from './views/views.module';
 import { ExamsModule } from './exams/exams.module';
 import { LeadsModule } from './leads/leads.module';
+import { BroadcastsModule } from './broadcasts/broadcasts.module';
 import { AdminAreaGuard } from './common/admin-area.guard';
 import { ClientIpThrottlerGuard } from './common/client-ip';
 
@@ -54,6 +55,7 @@ import { ClientIpThrottlerGuard } from './common/client-ip';
     ViewsModule,
     ExamsModule,
     LeadsModule,
+    BroadcastsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ClientIpThrottlerGuard },

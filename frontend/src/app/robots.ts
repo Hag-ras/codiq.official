@@ -1,7 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { SITE } from '@/lib/seo';
 
-const PRIVATE = ['/dashboard', '/live', '/record', '/checkout', '/login', '/signup', '/complete-profile', '/forgot-password', '/reset-password', '/verify-email', '/api'];
+const PRIVATE = ['/dashboard', '/live', '/record', '/checkout', '/login', '/signup', '/complete-profile', '/forgot-password', '/reset-password', '/verify-email', '/unsubscribe', '/api'];
 /** AI search and answer crawlers, named on purpose so it is clear they are welcome on public pages. */
 const AI_BOTS = ['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-User', 'Claude-SearchBot', 'PerplexityBot', 'Perplexity-User', 'Google-Extended', 'Applebot-Extended', 'Bingbot', 'CCBot', 'Meta-ExternalAgent', 'Amazonbot', 'DuckAssistBot'];
 

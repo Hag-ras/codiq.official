@@ -112,6 +112,7 @@ class AccountController {
       this.prisma.supportThread.deleteMany({ where: { userId: u.id } }),
       this.prisma.parentLinkRequest.deleteMany({ where: { OR: [{ parentId: u.id }, { studentId: u.id }] } }),
       this.prisma.enrollment.deleteMany({ where: { userId: u.id } }),
+      this.prisma.broadcastRecipient.deleteMany({ where: { userId: u.id } }),
       this.prisma.user.updateMany({ where: { parentId: u.id }, data: { parentId: null } }), // a deleted parent unlinks their children
       this.prisma.user.update({
         where: { id: u.id },

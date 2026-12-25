@@ -95,26 +95,38 @@ export class MailService {
   constructor(private config: ConfigService) {}
 
   async send(to: string, subject: string, text: string, html?: string): Promise<boolean> {
+    return (await this.trySend(to, { subject, text, html })).ok;
+  }
+
+  /** False when no email can go out to other people: there is no key, or the sender is still Resend's test address. */
+  get ready() {
+    return !!this.config.get<string>('RESEND_API_KEY') && !/@resend\.dev\b/.test(this.config.get<string>('MAIL_FROM', '@resend.dev'));
+  }
+
+  /** Like send, but says why it failed. With an idempotency key, Resend delivers a repeated request only once (within 24 hours). */
+  async trySend(to: string, m: { subject: string; text: string; html?: string }, opts: { headers?: Record<string, string>; idempotencyKey?: string } = {}): Promise<{ ok: boolean; status?: number; error?: string }> {
+    const { subject, text, html } = m;
     const key = this.config.get<string>('RESEND_API_KEY');
     if (!key) {
       this.log.log(`[not sent: RESEND_API_KEY is empty] To ${to} | ${subject}\n${text}`);
-      return false;
+      return { ok: false, error: 'Email is not set up on the server' };
     }
     try {
       const res = await fetch(`${this.config.get('RESEND_API_URL', 'https://api.resend.com')}/emails`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ from: this.config.get('MAIL_FROM', 'Codiq <onboarding@resend.dev>'), to: [to], subject, text, ...(html ? { html } : {}), ...(this.config.get('MAIL_REPLY_TO') ? { reply_to: this.config.get('MAIL_REPLY_TO') } : {}) }),
+        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', ...(opts.idempotencyKey ? { 'Idempotency-Key': opts.idempotencyKey } : {}) },
+        body: JSON.stringify({ from: this.config.get('MAIL_FROM', 'Codiq <onboarding@resend.dev>'), to: [to], subject, text, ...(html ? { html } : {}), ...(opts.headers ? { headers: opts.headers } : {}), ...(this.config.get('MAIL_REPLY_TO') ? { reply_to: this.config.get('MAIL_REPLY_TO') } : {}) }),
         signal: AbortSignal.timeout(10_000),
       });
       if (!res.ok) {
-        this.log.error(`Resend rejected the email to ${to}: ${res.status} ${(await res.text()).slice(0, 300)}`);
-        return false;
+        const why = (await res.text()).slice(0, 300);
+        this.log.error(`Resend rejected the email to ${to}: ${res.status} ${why}`);
+        return { ok: false, status: res.status, error: why };
       }
-      return true;
+      return { ok: true };
     } catch (e) {
       this.log.error(`Could not reach Resend: ${(e as Error).message}`);
-      return false;
+      return { ok: false, error: `Could not reach the email service: ${(e as Error).message}` };
     }
   }
 

@@ -132,6 +132,7 @@ model User {
   certificates           Certificate[]
   examAssignments        ExamAssignment[]
   examAttempts           ExamAttempt[]
+  broadcastEmails        BroadcastRecipient[]
 }
 
 /// Prices are stored in piasters (1 EGP = 100).
@@ -702,4 +703,52 @@ model Lead {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+}
+
+/// An email an admin wrote once and sent to many people from the Leads page.
+model Broadcast {
+  id          String   @id @default(cuid())
+  /// Made by the browser for each composed email, so a double click or a retry can't send it twice
+  requestId   String   @unique
+  /// Fingerprint of the text, used to skip people who already got exactly this message recently
+  contentHash String
+  subjectEn   String?
+  bodyEn      String?
+  subjectAr   String?
+  bodyAr      String?
+  createdBy   String
+  createdAt   DateTime @default(now())
+
+  recipients BroadcastRecipient[]
+
+  @@index([createdAt])
+  @@index([contentHash])
+}
+
+model BroadcastRecipient {
+  id          String    @id @default(cuid())
+  broadcastId String
+  broadcast   Broadcast @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
+  /// Null for someone from the quiz leads list, who has no account
+  userId      String?
+  user        User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email       String
+  name        String
+  lang        String    @default("en")
+  /// PENDING | SENDING | SENT | FAILED | STOPPED
+  status      String    @default("PENDING")
+  error       String?
+  /// Secret in this person's unsubscribe link
+  token       String    @unique
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([broadcastId, email])
+  @@index([status, updatedAt])
+  @@index([userId])
+}
+
+/// People who pressed "unsubscribe" in a bulk email. Only a hash of the address is kept. Class reminders and receipts are not affected.
+model EmailOptOut {
+  emailHash String   @id
+  createdAt DateTime @default(now())
 }

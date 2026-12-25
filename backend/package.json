@@ -16,6 +16,7 @@
     "test:flow": "ts-node scripts/test-flow.ts",
     "test:features": "ts-node scripts/test-features.ts",
     "test:exams": "ts-node scripts/test-exams.ts",
+    "test:broadcasts": "ts-node scripts/test-broadcasts.ts",
     "test:apps-script": "ts-node scripts/test-apps-script.ts"
   },
   "prisma": {

@@ -1,6 +1,6 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, Logger, Module, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
 import { IsEmail, IsEnum, IsOptional, IsString, Matches, MinLength } from 'class-validator';
-import { Role, Track, Grade } from '@prisma/client';
+import { Prisma, Role, Track, Grade } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { PrismaService, StorageService, UserStateService } from '../common/infra.module';
 import { avatarSrc } from '../common/avatar';
@@ -35,6 +35,24 @@ const shape = <T extends { id: string; avatarKey: string | null; avatarUrl: stri
   return { ...rest, avatar: avatarSrc({ id: u.id, avatarKey, avatarUrl }) };
 };
 
+type PeopleFilter = { role?: string; q?: string; track?: string; grade?: string; packageId?: string; enrolled?: string };
+/** The people an admin list shows for these filters. Also used by bulk email, so "select everyone who matches" means exactly the list on screen. */
+export function peopleWhere({ role, q, track, grade, packageId, enrolled }: PeopleFilter): Prisma.UserWhereInput {
+  // role may be a list ("STUDENT,PARENT"). A parent counts as enrolled when one of their children is.
+  const roles = (role ?? '').split(',').filter((r): r is Role => r in Role);
+  const has = { OR: [{ enrollments: { some: {} } }, { children: { some: { enrollments: { some: {} } } } }] };
+  return {
+    ...(roles.length ? { role: { in: roles } } : {}),
+    ...(q ? { OR: [{ name: { contains: q, mode: 'insensitive' as const } }, { email: { contains: q, mode: 'insensitive' as const } }, { phone: { contains: q } }] } : {}),
+    ...(track && track in Track ? { track: track as Track } : {}),
+    ...(grade && grade in Grade ? { grade: grade as Grade } : {}),
+    AND: [
+      ...(packageId ? [{ enrollments: { some: { packageId } } }] : []),
+      ...(!packageId && enrolled === 'yes' ? [has] : !packageId && enrolled === 'no' ? [{ NOT: has }] : []),
+    ],
+  };
+}
+
 @Roles(Role.ADMIN)
 @Controller('users')
 class UsersController {
@@ -46,19 +64,7 @@ class UsersController {
     @Query('role') role?: string, @Query('q') q?: string, @Query('page') pageRaw?: string, @Query('pageSize') sizeRaw?: string,
     @Query('track') track?: string, @Query('grade') grade?: string, @Query('packageId') packageId?: string, @Query('enrolled') enrolled?: string,
   ) {
-    // role may be a list ("STUDENT,PARENT"). A parent counts as enrolled when one of their children is.
-    const roles = (role ?? '').split(',').filter((r): r is Role => r in Role);
-    const has = { OR: [{ enrollments: { some: {} } }, { children: { some: { enrollments: { some: {} } } } }] };
-    const where = {
-      ...(roles.length ? { role: { in: roles } } : {}),
-      ...(q ? { OR: [{ name: { contains: q, mode: 'insensitive' as const } }, { email: { contains: q, mode: 'insensitive' as const } }, { phone: { contains: q } }] } : {}),
-      ...(track && track in Track ? { track: track as Track } : {}),
-      ...(grade && grade in Grade ? { grade: grade as Grade } : {}),
-      AND: [
-        ...(packageId ? [{ enrollments: { some: { packageId } } }] : []),
-        ...(!packageId && enrolled === 'yes' ? [has] : !packageId && enrolled === 'no' ? [{ NOT: has }] : []),
-      ],
-    };
+    const where = peopleWhere({ role, q, track, grade, packageId, enrolled });
     // Without ?page the old behaviour stays (a plain list, used by the session forms to pick a teacher)
     if (pageRaw === undefined) return (await this.prisma.user.findMany({ where, select, orderBy: { createdAt: 'desc' }, take: 200 })).map(shape);
     const pageSize = Math.min(Math.max(parseInt(sizeRaw ?? '10', 10) || 10, 1), 100);
