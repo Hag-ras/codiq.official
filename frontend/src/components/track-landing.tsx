@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { SiteFooter, SiteHeader } from '@/components/site';
+import { Hodhod } from '@/components/hodhod';
 import { ButtonLink } from '@/components/ui';
 import { JsonLd } from '@/components/json-ld';
 import { getLang, getT } from '@/lib/i18n-server';
@@ -34,6 +35,7 @@ export async function TrackLanding(props: TrackProps) {
     <>
       <SiteHeader />
       <main className="mx-auto max-w-3xl px-5 pt-14">
+        <Hodhod className="relative ms-auto w-24" />
         <span className="block size-4 rounded-[4px]" style={{ background: page.color }} />
         <h1 className="mt-4 font-mono text-[clamp(30px,5vw,46px)] leading-tight font-bold tracking-[-0.04em]">{c.title}</h1>
         <p className="mt-4 text-lg leading-relaxed text-[#4a4945]">{c.answer}</p>
