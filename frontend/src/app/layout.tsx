@@ -24,6 +24,11 @@ const arabic = localFont({
 });
 const mono = localFont({ src: '../fonts/jetbrains-mono-latin.woff2', weight: '100 800', display: 'swap', variable: '--font-jetbrains' });
 
+// Handwriting for headings, the same pen as the /links page
+const hand = localFont({ src: '../fonts/caveat.ttf', weight: '400 700', display: 'swap', variable: '--font-hand', adjustFontFallback: false });
+
+const handAr = localFont({ src: '../fonts/aref-ruqaa-700.ttf', weight: '700', display: 'swap', variable: '--font-hand-ar', preload: false });
+
 export const metadata: Metadata = {
   metadataBase: new URL(SITE),
   title: { default: 'Codiq: Think it. Code it. Coding academy for Egypt and the Middle East', template: '%s | Codiq' },
@@ -43,7 +48,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   let role: string | null = null;
   try { role = JSON.parse(Buffer.from((await cookies()).get('access_token')?.value.split('.')[1] ?? '', 'base64url').toString()).role ?? null; } catch { /* signed out */ }
   return (
-    <html lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} className={`${sans.variable} ${mono.variable} ${arabic.variable}`} suppressHydrationWarning>
+    <html lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} className={`${sans.variable} ${mono.variable} ${arabic.variable} ${hand.variable} ${handAr.variable}`} suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: THEME_INIT }} /></head>
       <body className="flex min-h-dvh flex-col font-sans antialiased" suppressHydrationWarning>
         <I18nProvider lang={lang}><a href="#main" className="skip-link">{lang === 'ar' ? 'تخطَّ إلى المحتوى' : 'Skip to content'}</a><JsonLd data={{ '@context': 'https://schema.org', '@graph': [{ '@type': 'EducationalOrganization', '@id': `${SITE}/#org`, name: SITE_NAME, alternateName: ['Codiq Academy', 'codiq.academy', 'كوديك'], url: SITE, slogan: 'Think it. Code it.', sameAs: SOCIALS.map((x) => x.url), knowsAbout: ['Programming for kids', 'Scratch', 'Python', 'Web development', 'Data structures and algorithms', 'Egyptian Ministry programming curriculum'], description: DESCRIPTION, logo: `${SITE}/apple-touch-icon-180.png`, areaServed: [{ '@type': 'Country', name: 'Egypt' }, { '@type': 'Place', name: 'Middle East' }], image: `${SITE}/opengraph-image`, availableLanguage: ['English', 'Arabic'] }, { '@type': 'WebSite', '@id': `${SITE}/#site`, url: SITE, name: SITE_NAME, publisher: { '@id': `${SITE}/#org` }, inLanguage: ['en', 'ar'] }] }} /><SiteBackdrop /><ScrollProgress /><Providers>{children}<SiteTracker /><ChatLauncher role={role} /><WinterSnow /></Providers></I18nProvider>

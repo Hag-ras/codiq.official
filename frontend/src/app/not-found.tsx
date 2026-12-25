@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { SiteFooter, SiteHeader } from '@/components/site';
+import { Hodhod } from '@/components/hodhod';
 import { getLang } from '@/lib/i18n-server';
 
 export const metadata: Metadata = { title: 'Page not found' };
@@ -25,8 +26,7 @@ export default async function NotFound() {
         >
           <span aria-hidden className="absolute -top-3 left-1/2 h-7 w-28 -translate-x-1/2 rotate-3 bg-[#dbe7f8]/85" />
           <span aria-hidden className="absolute inset-y-0 start-5 w-0.5 bg-[#d9675f]/70" />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/hodhod-think.svg" alt={t.bird} width={168} height={168} className="mx-auto" />
+          <Hodhod pose="think" alt={t.bird} size={168} className="mx-auto" />
           <p className="-rotate-3 font-mono text-7xl font-extrabold leading-none text-[#c0392f]">404</p>
           <h1 className="mt-4 text-2xl font-extrabold">{t.title}</h1>
           <p className="mt-2 text-[#55534f]">{t.body}</p>

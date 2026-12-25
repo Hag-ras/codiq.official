@@ -26,7 +26,7 @@ const variants: Record<Variant, string> = {
   ghost: 'text-ink hover:bg-black/5',
   danger: 'bg-white text-danger border border-danger/30 hover:bg-danger/5',
 };
-const btnBase = 'inline-flex items-center justify-center gap-2 rounded-[10px] px-4 py-2.5 text-[15px] font-semibold transition disabled:opacity-50 disabled:pointer-events-none min-h-11';
+const btnBase = 'sketch inline-flex items-center justify-center gap-2 rounded-[10px] px-4 py-2.5 text-[15px] font-semibold transition disabled:opacity-50 disabled:pointer-events-none min-h-11';
 
 export function Button({ variant = 'primary', className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
   return <button className={cx(btnBase, variants[variant], className)} {...p} />;

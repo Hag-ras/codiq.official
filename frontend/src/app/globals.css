@@ -184,3 +184,28 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
   content: ''; width: min(52%, 220px); aspect-ratio: 1; border-radius: 9999px;
   background: var(--avatar) center / cover no-repeat, #3a3b41;
 }
+
+/* ---------- Notebook look, on every page ----------
+   Ruled paper, a red margin, pen-written headings and hand-drawn boxes. */
+:root { --rule: #bcd0ee80; --pen: #1f4f9e; --red-pen: #c0392f; --sketch: #1c1d21; }
+[data-theme="dark"] { --rule: #7fa8e31a; --pen: #8db3ea; --red-pen: #ff8f86; --sketch: #000; }
+body { background-image: repeating-linear-gradient(transparent 0 31px, var(--rule) 31px 32px); }
+@media (min-width: 1280px) {
+  body::before { content: ""; position: fixed; inset-block: 0; inset-inline-start: 28px; width: 2px; background: #d9675f99; pointer-events: none; z-index: 30; }
+}
+h1, h2 { font-family: var(--font-hand), var(--font-hand-ar), var(--font-noto-arabic), cursive !important; letter-spacing: 0 !important; }
+main h1 { color: var(--pen); }
+main h2 { color: var(--red-pen); }
+main h1:not([class*="text-["]) { font-size: 2.6rem; line-height: 1.15; }
+main h2:not([class*="text-["]) { font-size: 2rem; line-height: 1.2; }
+/* The colour-swept second line of the hero is written in red pen */
+.text-shine { background: none !important; -webkit-text-fill-color: var(--red-pen) !important; color: var(--red-pen); transform: rotate(-2.5deg); }
+.blob { display: none; }
+main :is(div, details, li, form, section)[class*="rounded-2xl"][class*="border"],
+main :is(div, details, li)[class*="rounded-xl"][class*="border"] {
+  border: 2px solid var(--line-strong);
+  border-radius: 16px 6px 14px 8px / 8px 14px 6px 16px;
+  box-shadow: 4px 4px 0 var(--sketch);
+}
+.sketch { border-radius: 12px 5px 13px 6px / 6px 13px 5px 12px !important; box-shadow: 3px 3px 0 var(--sketch); }
+.sketch:active { translate: 2px 2px; box-shadow: none; }
