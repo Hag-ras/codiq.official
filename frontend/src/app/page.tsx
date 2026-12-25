@@ -4,7 +4,6 @@ import { redirect } from 'next/navigation';
 import { SiteFooter, SiteHeader } from '@/components/site';
 import { ButtonLink } from '@/components/ui';
 import { Reveal } from '@/components/reveal';
-import { Hodhod } from '@/components/hodhod';
 import { LandingMotion } from '@/components/landing-motion';
 import { getLang, getT } from '@/lib/i18n-server';
 import { publicApi } from '@/lib/server-api';
@@ -67,8 +66,6 @@ export default async function Landing() {
               <span data-magnetic className="inline-block"><ButtonLink href={lang === 'ar' ? '/ar/level-quiz' : '/level-quiz'} variant="secondary">{t('Free level quiz')}</ButtonLink></span>
             </div>
           </div>
-          <div className="relative">
-          <Hodhod pose="hello" alt="" size={150} className="pointer-events-none absolute -top-[136px] end-0 z-10" />
           <div dir="ltr" data-tilt className="relative rounded-2xl bg-night p-6 font-mono text-[14px] leading-8 text-day shadow-[0_30px_60px_-30px_rgba(0,0,0,.5)] md:text-[15px]">
             <div className="mb-3 flex gap-1.5"><i className="size-2.5 rounded-full bg-[#3a3b41]" /><i className="size-2.5 rounded-full bg-[#3a3b41]" /><i className="size-2.5 rounded-full bg-[#3a3b41]" /></div>
             <div><span className="text-clay-light">$</span> codiq --tracks</div>
@@ -79,7 +76,6 @@ export default async function Landing() {
               </div>
             ))}
             <div className="flex items-center gap-2"><span className="text-clay-light">$</span><span className="inline-block h-5 w-2.5 animate-blink bg-clay-light" /></div>
-          </div>
           </div>
         </section>
 

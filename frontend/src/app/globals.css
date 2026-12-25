@@ -184,27 +184,3 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
   content: ''; width: min(52%, 220px); aspect-ratio: 1; border-radius: 9999px;
   background: var(--avatar) center / cover no-repeat, #3a3b41;
 }
-
-/* ---------- Notebook look, on every page ----------
-   Ruled paper, pen-written headings and hand-drawn boxes. */
-:root { --rule: #bcd0ee80; --pen: #1f4f9e; --red-pen: #c0392f; --sketch: #1c1d21; }
-[data-theme="dark"] { --rule: #7fa8e31a; --pen: #8db3ea; --red-pen: #ff8f86; --sketch: #000; }
-body { background-image: repeating-linear-gradient(transparent 0 31px, var(--rule) 31px 32px); }
-/* One type scale everywhere.
-   Handwriting: page titles, and section titles on public pages. Titles inside cards, dialogs and the dashboard use the normal font. */
-h1 { font-family: var(--font-hand), var(--font-hand-ar), var(--font-noto-arabic), cursive !important; font-size: clamp(2.25rem, 4vw, 3rem) !important; font-weight: 700 !important; line-height: 1.25 !important; letter-spacing: 0 !important; }
-h2 { font-family: var(--font-sans) !important; font-size: 1.0625rem !important; font-weight: 700 !important; line-height: 1.5 !important; letter-spacing: 0 !important; }
-main h1 { color: var(--pen); }
-main h2:not(.side-grid h2, [class*="rounded-"] h2, dialog h2, [role="dialog"] h2) { font-family: var(--font-hand), var(--font-hand-ar), var(--font-noto-arabic), cursive !important; font-size: 2rem !important; line-height: 1.3 !important; color: var(--red-pen); }
-/* The colour-swept second line of the hero is written in red pen */
-.text-shine { background: none !important; -webkit-text-fill-color: var(--red-pen) !important; color: var(--red-pen); transform: rotate(-2.5deg); }
-.blob { display: none; }
-main :is(div, details, li, form, section, a, button, label)[class*="rounded-2xl"][class*="border"],
-main :is(div, details, li, a)[class*="rounded-xl"][class*="border"],
-main div[class*="rounded-(--radius-card)"] {
-  border: 2px solid var(--line-strong);
-  border-radius: 16px 6px 14px 8px / 8px 14px 6px 16px;
-  box-shadow: 4px 4px 0 var(--sketch);
-}
-.sketch { border-radius: 12px 5px 13px 6px / 6px 13px 5px 12px !important; box-shadow: 3px 3px 0 var(--sketch); }
-.sketch:active { translate: 2px 2px; box-shadow: none; }
