@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600"><style>
-.flap{animation:flap .26s ease-in-out 7}
-.back{animation-delay:.04s}
+.flap{animation:flap .28s ease-in-out 1.3s 7}
+.back{animation-delay:1.34s}
 @keyframes flap{0%,100%{transform:rotate(0)}50%{transform:rotate(62deg)}}
-.feet{animation:down 2.2s linear both}
+.feet{animation:down 2.4s linear 1.3s both}
 @keyframes down{0%,78%{opacity:0}86%,100%{opacity:1}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style><g class="feet"><ellipse cx="300" cy="552" rx="150" ry="13" fill="#1c1d21" opacity="0.12"/></g>

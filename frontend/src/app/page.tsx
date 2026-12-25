@@ -83,9 +83,9 @@ export default async function Landing() {
         </section>
 
         <section id="tracks" className="relative mx-auto max-w-6xl scroll-mt-20 px-5 py-12">
-          <HodhodPeek className="absolute end-5 top-0 w-20 md:w-28" />
+          <HodhodPeek after="#track-cards" className="absolute end-5 top-0 w-20 md:w-28" />
           <Reveal><h2 className="mb-8 font-mono text-3xl font-bold tracking-[-0.03em]">{t('Three tracks, one academy')}</h2></Reveal>
-          <div className="grid gap-5 md:grid-cols-3">
+          <div id="track-cards" className="grid gap-5 md:grid-cols-3">
             {TRACKS.map((tr, i) => (
               <Reveal key={tr.id} delay={i * 90}>
                 <div className="lift flex h-full flex-col gap-4 rounded-2xl border border-line bg-white p-6">

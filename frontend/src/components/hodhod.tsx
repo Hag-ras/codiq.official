@@ -11,11 +11,10 @@ function christmas() {
 /** The hoopoe flies in once when the page opens and lands where it is placed. A tap makes it hop. */
 export function Hodhod({ className = '' }: { className?: string }) {
   const [src, setSrc] = useState('');
-  const [hops, setHops] = useState(0);
   const lang = useLang();
   useEffect(() => setSrc(`/hodhod-fly${christmas() ? '-xmas' : ''}.svg`), []);
   return (
-    <div aria-hidden onClick={() => setHops((n) => n + 1)} className={`aspect-square cursor-pointer ${className}`}>
+    <div aria-hidden onClick={(e) => { if (!matchMedia('(prefers-reduced-motion: reduce)').matches) e.currentTarget.querySelector('img')?.animate([{ translate: '0 0' }, { translate: '0 -28px' }, { translate: '0 0' }], { duration: 500, easing: 'ease-in-out' }); }} className={`aspect-square cursor-pointer ${className}`}>
       {src && (
         <>
           <span className="hodhod-puff">{Array.from({ length: 8 }, (_, i) => <i key={i} style={{ '--x': `${(i - 3.5) * 18}px`, '--y': `${-12 - (i % 3) * 10}px` } as React.CSSProperties} />)}</span>
@@ -25,7 +24,7 @@ export function Hodhod({ className = '' }: { className?: string }) {
       {src && (
         <div className="hodhod-flight size-full">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img key={hops} src={src} alt="" className={`size-full ${hops ? 'hodhod-hop' : 'hodhod-idle'}`} />
+          <img src={src} alt="" className="size-full hodhod-idle" />
         </div>
       )}
     </div>
@@ -33,16 +32,23 @@ export function Hodhod({ className = '' }: { className?: string }) {
 }
 
 /** A second hoopoe that rises into view, thinking, when the visitor scrolls down to it. */
-export function HodhodPeek({ className = '' }: { className?: string }) {
+export function HodhodPeek({ className = '', after }: { className?: string; after?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [seen, setSeen] = useState(false);
   const [src, setSrc] = useState('');
   useEffect(() => {
     setSrc(`/hodhod-think${christmas() ? '-xmas' : ''}.svg`);
-    const io = new IntersectionObserver(([e]) => setSeen(e!.isIntersecting), { threshold: 0.6 });
-    io.observe(ref.current!);
-    return () => io.disconnect();
-  }, []);
+    // Given `after`, it waits for that element to scroll in and finish its own entrance.
+    const target = (after && document.querySelector(after)) || ref.current!;
+    let timer = 0;
+    const io = new IntersectionObserver(([e]) => {
+      if (!e!.isIntersecting) return;
+      io.disconnect();
+      timer = window.setTimeout(() => setSeen(true), after ? 1200 : 0);
+    }, { rootMargin: '0px 0px -12% 0px' });
+    io.observe(target);
+    return () => { io.disconnect(); clearTimeout(timer); };
+  }, [after]);
   return (
     <div ref={ref} aria-hidden className={`pointer-events-none aspect-square overflow-hidden ${className}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
