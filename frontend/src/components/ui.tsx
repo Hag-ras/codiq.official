@@ -18,15 +18,15 @@ export function Logo({ size = 22, dark = false }: { size?: number; dark?: boolea
 
 type Variant = 'primary' | 'accent' | 'onDark' | 'secondary' | 'ghost' | 'danger';
 const variants: Record<Variant, string> = {
-  primary: 'btn-shine bg-ink text-paper hover:opacity-90',
-  accent: 'bg-(--accent) text-(--on-accent) hover:brightness-110',
+  primary: 'sketch btn-shine bg-[#2b62b3] text-white border-2 border-[#163a70] [--sketch:#163a70] hover:brightness-110',
+  accent: 'sketch bg-(--accent) text-(--on-accent) border-2 border-transparent hover:brightness-110',
   /** For buttons on the always-dark night cards, in both themes */
-  onDark: 'bg-[#f5f3ee] text-[#1c1d21] hover:brightness-95',
-  secondary: 'bg-white text-ink border border-line hover:border-ink',
+  onDark: 'sketch bg-[#f5f3ee] text-[#1c1d21] border-2 border-transparent hover:brightness-95',
+  secondary: 'sketch bg-white text-ink border-2 border-ink hover:bg-black/5',
   ghost: 'text-ink hover:bg-black/5',
-  danger: 'bg-white text-danger border border-danger/30 hover:bg-danger/5',
+  danger: 'sketch bg-white text-danger border-2 border-danger/40 hover:bg-danger/5',
 };
-const btnBase = 'sketch inline-flex items-center justify-center gap-2 rounded-[10px] px-4 py-2.5 text-[15px] font-semibold transition disabled:opacity-50 disabled:pointer-events-none min-h-11';
+const btnBase = 'inline-flex items-center justify-center gap-2 rounded-[10px] px-4 py-2.5 text-[15px] font-semibold transition disabled:opacity-50 disabled:pointer-events-none min-h-11';
 
 export function Button({ variant = 'primary', className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
   return <button className={cx(btnBase, variants[variant], className)} {...p} />;

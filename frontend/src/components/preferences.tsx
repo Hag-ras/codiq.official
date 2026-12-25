@@ -30,7 +30,7 @@ export function Preferences({ className = '' }: { className?: string }) {
     if (next === 'en' && /^\/ar(\/|$)/.test(pathname)) window.location.assign(pathname.slice(3) || '/');
     else router.refresh();
   };
-  const btn = 'grid size-10 place-items-center rounded-full border border-line bg-white text-[15px] font-semibold text-ink transition hover:scale-105 hover:border-ink active:scale-95';
+  const btn = 'sketch grid size-10 place-items-center rounded-full border-2 border-ink bg-white text-[15px] font-semibold text-ink transition hover:scale-105 hover:border-ink active:scale-95';
 
   return (
     <div className={`flex items-center gap-2 ${className}`}>

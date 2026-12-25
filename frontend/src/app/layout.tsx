@@ -14,15 +14,16 @@ import { cookies } from 'next/headers';
 import './globals.css';
 
 // Fonts live in the repo (src/fonts) so a build never depends on reaching Google Fonts
-const sans = localFont({ src: '../fonts/dm-sans-latin.woff2', weight: '100 1000', display: 'swap', variable: '--font-dm-sans' });
+const sans = localFont({ src: '../fonts/dm-sans-latin.woff2', weight: '100 1000', display: 'swap', variable: '--font-dm-sans', adjustFontFallback: false });
 const arabic = localFont({
   src: [
-    { path: '../fonts/noto-sans-arabic-arabic.woff2', weight: '400 700' },
+    { path: '../fonts/cairo.ttf', weight: '200 1000' },
   ],
   display: 'swap',
   variable: '--font-noto-arabic',
+  adjustFontFallback: false,
 });
-const mono = localFont({ src: '../fonts/jetbrains-mono-latin.woff2', weight: '100 800', display: 'swap', variable: '--font-jetbrains' });
+const mono = localFont({ src: '../fonts/jetbrains-mono-latin.woff2', weight: '100 800', display: 'swap', variable: '--font-jetbrains', adjustFontFallback: false });
 
 // Handwriting for headings, the same pen as the /links page
 const hand = localFont({ src: '../fonts/caveat.ttf', weight: '400 700', display: 'swap', variable: '--font-hand', adjustFontFallback: false });
