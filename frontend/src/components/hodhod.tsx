@@ -8,13 +8,19 @@ function christmas() {
   return month === 12 || (month === 1 && day! <= 7);
 }
 
+/** A little jump when clicked or tapped, the same for both birds. */
+function hop(e: React.MouseEvent<HTMLElement>) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  e.currentTarget.querySelector('img')?.animate([{ translate: '0 0' }, { translate: '0 -28px' }, { translate: '0 0' }], { duration: 500, easing: 'ease-in-out' });
+}
+
 /** The hoopoe flies in once when the page opens and lands where it is placed. A tap makes it hop. */
 export function Hodhod({ className = '' }: { className?: string }) {
   const [src, setSrc] = useState('');
   const lang = useLang();
   useEffect(() => setSrc(`/hodhod-fly${christmas() ? '-xmas' : ''}.svg`), []);
   return (
-    <div aria-hidden onClick={(e) => { if (!matchMedia('(prefers-reduced-motion: reduce)').matches) e.currentTarget.querySelector('img')?.animate([{ translate: '0 0' }, { translate: '0 -28px' }, { translate: '0 0' }], { duration: 500, easing: 'ease-in-out' }); }} className={`aspect-square cursor-pointer ${className}`}>
+    <div aria-hidden onClick={hop} className={`aspect-square cursor-pointer ${className}`}>
       {src && (
         <>
           <span className="hodhod-puff">{Array.from({ length: 8 }, (_, i) => <i key={i} style={{ '--x': `${(i - 3.5) * 18}px`, '--y': `${-12 - (i % 3) * 10}px` } as React.CSSProperties} />)}</span>
@@ -51,7 +57,8 @@ export function HodhodPeek({ className = '', after }: { className?: string; afte
     return () => { io.disconnect(); clearTimeout(timer); };
   }, [after]);
   return (
-    <div ref={ref} aria-hidden className={`pointer-events-none aspect-square overflow-hidden ${className}`}>
+    // clipped at the bottom only, so it can rise from nowhere and still jump above its box
+    <div ref={ref} aria-hidden onClick={hop} className={`aspect-square [clip-path:inset(-50%_-50%_0_-50%)] ${seen ? 'cursor-pointer' : 'pointer-events-none'} ${className}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {src && <img src={src} alt="" className={`size-full transition-transform duration-700 ease-[cubic-bezier(.3,1.5,.5,1)] motion-reduce:transition-none ${seen ? 'translate-y-0' : 'translate-y-full motion-reduce:translate-y-0'}`} />}
     </div>
