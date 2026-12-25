@@ -5,6 +5,7 @@ import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { TEMPLATE_LABEL, templateFor, waLink, type TemplateId } from '@/lib/whatsapp';
 import { BulkEmail, noSelection, type Selection } from '@/components/admin/bulk-email';
+import { useNoWhatsApp, WhatsAppCell } from '@/components/admin/no-whatsapp';
 import { WhatsAppQueue } from '@/components/admin/whatsapp-queue';
 import { Badge, Button, Card, Empty, Field, Input, PageTitle, Select } from '@/components/ui';
 
@@ -21,7 +22,7 @@ const Tick = ({ label, checked, onChange, some = false }: { label: string; check
 );
 
 /** Every student and parent account, enrolled or not, so any of them can be messaged from here. */
-function AllPeople({ template, sender, selected, pickPeople }: { template: TemplateId; sender: string; selected: Set<string>; pickPeople: (ids: string[], on: boolean) => void }) {
+function AllPeople({ template, sender, selected, pickPeople, marks }: { marks: ReturnType<typeof useNoWhatsApp>; template: TemplateId; sender: string; selected: Set<string>; pickPeople: (ids: string[], on: boolean) => void }) {
   const [q, setQ] = useState('');
   const [enrolled, setEnrolled] = useState('');
   const [role, setRole] = useState('');
@@ -72,7 +73,7 @@ function AllPeople({ template, sender, selected, pickPeople }: { template: Templ
                     <td className="px-4 py-3">{u.track ?? ''}</td>
                     <td className="px-4 py-3">{packagesOf(u).length ? packagesOf(u).map((n) => <div key={n}>{n}</div>) : <span className="text-muted">None</span>}</td>
                     <td className="px-4 py-3 text-muted">{fmtDate(u.createdAt)}</td>
-                    <td className="px-4 py-3">{u.phone && <a href={waLink({ name: u.name, phone: u.phone, track: u.track, whoFor: u.role === 'PARENT' ? 'parent' : 'student', level: null, lang: u.language === 'ar' ? 'ar' : 'en' }, pick(u), sender)} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center rounded-lg bg-ink px-3 text-sm font-semibold text-paper">WhatsApp</a>}</td>
+                    <td className="px-4 py-3"><WhatsAppCell id={`u:${u.id}`} name={u.name} phone={u.phone} marks={marks} href={u.phone && waLink({ name: u.name, phone: u.phone, track: u.track, whoFor: u.role === 'PARENT' ? 'parent' : 'student', level: null, lang: u.language === 'ar' ? 'ar' : 'en' }, pick(u), sender)} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -107,6 +108,7 @@ export default function LeadsPage() {
   });
   const pickLeads = pickFrom('leads');
   const [queueing, setQueueing] = useState(false);
+  const marks = useNoWhatsApp();
   const leadIds = (data ?? []).map((l) => l.id);
 
   const csv = () => {
@@ -123,12 +125,13 @@ export default function LeadsPage() {
         <Field label="Your name in the message" hint="Saved in this browser.">
           <Input value={sender} onChange={(e) => saveSender(e.target.value)} placeholder="e.g. Ahmed" />
         </Field>
-        <Field label="WhatsApp message" hint="Opens WhatsApp with the text filled in. Fill any [BRACKETS], then press Send.">
+        <Field label="WhatsApp message" hint="Opens WhatsApp with the text filled in. Fill any [BRACKETS], then press Send. If someone asks you to stop, press “Don’t message” next to their name.">
           <Select value={template} onChange={(e) => setTemplate(e.target.value as TemplateId)}>
             {(Object.keys(TEMPLATE_LABEL) as TemplateId[]).map((id) => <option key={id} value={id}>{TEMPLATE_LABEL[id]}</option>)}
           </Select>
         </Field>
       </Card>
+      {marks.error && <p role="alert" className="mb-4 text-sm text-danger">Could not load who asked not to be messaged, so the WhatsApp buttons are hidden. Refresh the page to try again.</p>}
       {isLoading ? <p className="text-muted">Loading…</p> : !data?.length ? <Empty>No free-class requests yet. A request is saved only when someone finishes the level quiz and presses “Book a free first class”. Quiz answers alone are not saved. All students and parents are listed below.</Empty> : (
         <Card className="overflow-x-auto !p-0">
           <table className="w-full min-w-[800px] text-left text-[15px]">
@@ -143,7 +146,7 @@ export default function LeadsPage() {
                   <td className="px-4 py-3">{l.whoFor ?? ''}</td>
                   <td className="px-4 py-3">{l.level ? <Badge tone={l.level === 'ready' ? 'good' : l.level === 'building' ? 'accent' : 'neutral'}>{l.level} · {l.score}/4</Badge> : ''}</td>
                   <td className="px-4 py-3 text-muted">{fmtDate(l.createdAt)}</td>
-                  <td className="px-4 py-3"><a href={waLink(l, template, sender)} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center rounded-lg bg-ink px-3 text-sm font-semibold text-paper">WhatsApp</a></td>
+                  <td className="px-4 py-3"><WhatsAppCell id={`l:${l.id}`} name={l.name} phone={l.phone} marks={marks} href={waLink(l, template, sender)} /></td>
                 </tr>
               ))}
             </tbody>
@@ -151,7 +154,7 @@ export default function LeadsPage() {
         </Card>
       )}
 
-      <AllPeople template={template} sender={sender} selected={selection.users} pickPeople={pickFrom('users')} />
+      <AllPeople marks={marks} template={template} sender={sender} selected={selection.users} pickPeople={pickFrom('users')} />
       <BulkEmail selection={selection} clear={() => setSelection(noSelection())} sender={sender} onWhatsApp={() => setQueueing(true)} />
       <WhatsAppQueue selection={selection} starting={queueing} template={template} sender={sender} onStarted={() => { setQueueing(false); setSelection(noSelection()); }} onCancel={() => setQueueing(false)} />
     </>

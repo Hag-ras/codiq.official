@@ -73,7 +73,7 @@ class AccountController {
     const me = await this.prisma.user.findUniqueOrThrow({
       where: { id: u.id },
       select: {
-        id: true, email: true, name: true, phone: true, phone2: true, parentPhone: true, role: true, track: true, createdAt: true, language: true, emailNotifications: true, termsAcceptedAt: true, termsVersion: true, guardianConsentAt: true,
+        id: true, email: true, name: true, phone: true, phone2: true, parentPhone: true, role: true, track: true, createdAt: true, language: true, emailNotifications: true, noWhatsAppAt: true, termsAcceptedAt: true, termsVersion: true, guardianConsentAt: true,
         parent: { select: { name: true, email: true } },
         children: { select: { name: true, email: true } },
         enrollments: { select: { billing: true, status: true, activeUntil: true, createdAt: true, package: { select: { name: true } } } },

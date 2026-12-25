@@ -112,6 +112,8 @@ model User {
   guardianConsentAt  DateTime?
   /// Class reminders, renewal reminders, grade and progress emails. Users can turn this off in their profile.
   emailNotifications Boolean   @default(true)
+  /// When they asked us not to message them on WhatsApp. Null = we may
+  noWhatsAppAt       DateTime?
   /// Language of the emails we send them ('en' or 'ar'), taken from the site language when they sign up
   language           String    @default("en")
   /// Secret in the link of their calendar feed (.ics). Null until they ask for one; regenerate to revoke.
@@ -702,6 +704,8 @@ model Lead {
   level     String?
   note      String?
   lang      String   @default("en")
+  /// When they asked us not to message them on WhatsApp. Null = we may
+  noWhatsAppAt DateTime?
   createdAt DateTime @default(now())
 
   @@index([createdAt])
