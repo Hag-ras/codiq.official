@@ -4,7 +4,6 @@ import localFont from 'next/font/local';
 import { I18nProvider } from '@/components/i18n-provider';
 import { getLang } from '@/lib/i18n-server';
 import { Providers } from '@/components/providers';
-import { ScrollProgress } from '@/components/scroll-progress';
 import { SiteBackdrop } from '@/components/site-backdrop';
 import { ChatLauncher } from '@/components/chat-launcher';
 import { WinterSnow } from '@/components/winter-snow';
@@ -47,7 +46,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} className={`${sans.variable} ${mono.variable} ${arabic.variable}`} suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: THEME_INIT }} /></head>
       <body className="flex min-h-dvh flex-col font-sans antialiased" suppressHydrationWarning>
-        <I18nProvider lang={lang}><a href="#main" className="skip-link">{lang === 'ar' ? 'تخطَّ إلى المحتوى' : 'Skip to content'}</a><JsonLd data={{ '@context': 'https://schema.org', '@graph': [{ '@type': 'EducationalOrganization', '@id': `${SITE}/#org`, name: SITE_NAME, alternateName: ['Codiq Academy', 'codiq.academy', 'كوديك'], url: SITE, slogan: 'Think it. Code it.', sameAs: SOCIALS.map((x) => x.url), knowsAbout: ['Programming for kids', 'Scratch', 'Python', 'Web development', 'Data structures and algorithms', 'Egyptian Ministry programming curriculum'], description: DESCRIPTION, logo: `${SITE}/apple-touch-icon-180.png`, areaServed: [{ '@type': 'Country', name: 'Egypt' }, { '@type': 'Place', name: 'Middle East' }], image: `${SITE}/opengraph-image`, availableLanguage: ['English', 'Arabic'] }, { '@type': 'WebSite', '@id': `${SITE}/#site`, url: SITE, name: SITE_NAME, publisher: { '@id': `${SITE}/#org` }, inLanguage: ['en', 'ar'] }] }} /><SiteBackdrop /><ScrollProgress /><Providers>{children}<SiteTracker /><ChatLauncher role={role} /><WinterSnow /></Providers></I18nProvider>
+        <I18nProvider lang={lang}><a href="#main" className="skip-link">{lang === 'ar' ? 'تخطَّ إلى المحتوى' : 'Skip to content'}</a><JsonLd data={{ '@context': 'https://schema.org', '@graph': [{ '@type': 'EducationalOrganization', '@id': `${SITE}/#org`, name: SITE_NAME, alternateName: ['Codiq Academy', 'codiq.academy', 'كوديك'], url: SITE, slogan: 'Think it. Code it.', sameAs: SOCIALS.map((x) => x.url), knowsAbout: ['Programming for kids', 'Scratch', 'Python', 'Web development', 'Data structures and algorithms', 'Egyptian Ministry programming curriculum'], description: DESCRIPTION, logo: `${SITE}/apple-touch-icon-180.png`, areaServed: [{ '@type': 'Country', name: 'Egypt' }, { '@type': 'Place', name: 'Middle East' }], image: `${SITE}/opengraph-image`, availableLanguage: ['English', 'Arabic'] }, { '@type': 'WebSite', '@id': `${SITE}/#site`, url: SITE, name: SITE_NAME, publisher: { '@id': `${SITE}/#org` }, inLanguage: ['en', 'ar'] }] }} /><SiteBackdrop /><Providers>{children}<SiteTracker /><ChatLauncher role={role} /><WinterSnow /></Providers></I18nProvider>
       </body>
     </html>
   );

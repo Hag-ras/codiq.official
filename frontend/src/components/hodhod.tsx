@@ -38,14 +38,15 @@ export function HodhodPeek({ className = '', after }: { className?: string; afte
   const [src, setSrc] = useState('');
   useEffect(() => {
     setSrc(`/hodhod-think${christmas() ? '-xmas' : ''}.svg`);
-    // Given `after`, it waits for that element to scroll in and finish its own entrance.
+    // It comes last: only once the visitor has really scrolled to the cards (`after`), and never while the first bird is still landing.
     const target = (after && document.querySelector(after)) || ref.current!;
+    const born = Date.now();
     let timer = 0;
     const io = new IntersectionObserver(([e]) => {
       if (!e!.isIntersecting) return;
       io.disconnect();
-      timer = window.setTimeout(() => setSeen(true), after ? 1200 : 0);
-    }, { rootMargin: '0px 0px -12% 0px' });
+      timer = window.setTimeout(() => setSeen(true), Math.max(900, 4200 - (Date.now() - born)));
+    }, { rootMargin: '0px 0px -35% 0px' });
     io.observe(target);
     return () => { io.disconnect(); clearTimeout(timer); };
   }, [after]);
