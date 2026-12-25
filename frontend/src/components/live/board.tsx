@@ -719,7 +719,7 @@ export function Board({ clean, els, bg, bgRatio, canDraw, lasers, boardKey, page
           </div>
         )}
         {!clean && bare && (
-          <button onClick={() => setBare(false)} className="absolute bottom-2 start-1/2 -translate-x-1/2 rounded-full bg-[#1c1d21]/85 px-4 py-2 text-sm font-bold text-white shadow-lg hover:bg-[#1c1d21]">Show tools</button>
+          <button onClick={() => setBare(false)} className="absolute bottom-2 end-8 rounded-full bg-[#1c1d21]/85 px-4 py-2 text-sm font-bold text-white shadow-lg hover:bg-[#1c1d21]">Show tools</button>
         )}
         {!lead && !following && cam && <button onClick={() => setFollowing(true)} className="absolute top-2 end-2 rounded-xl bg-[#2b62b3] px-4 py-2 text-sm font-bold text-white shadow-lg">Follow instructor</button>}
         {error && <p role="alert" className="absolute bottom-2 start-2 rounded-lg bg-[#1c1d21] px-3 py-2 text-sm text-white">{error}</p>}

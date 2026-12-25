@@ -98,6 +98,7 @@ function MeetBar({ title, sessionId, isHost, monitor, endRef, menuRef }: { title
   }, []);
   const [menu, setMenu] = useState(false);
   const recError = rec.error;
+  const recNote = rec.uploading > 0 ? t('Saving the recording…') : rec.saved && !recError && recording === 'idle' ? `✓ ${rec.saved} ${t('saved')}` : '';
   const startRecording = async () => {
     if (!isMicrophoneEnabled) {
       if (!confirm(t('Your microphone is off, so the recording would have no sound. Turn it on and start recording?'))) return;
@@ -137,8 +138,8 @@ function MeetBar({ title, sessionId, isHost, monitor, endRef, menuRef }: { title
       <div className="pointer-events-none absolute inset-x-0 bottom-full z-30 mb-2 flex flex-wrap items-center justify-center gap-2 px-3 [&>*]:pointer-events-auto">
         {hands.length > 0 && <span className={`${chip} bg-clay text-white`}>✋ {hands.map((p) => p.name?.split(' ')[0]).join(', ')}</span>}
         {monitor && <span className={`${chip} bg-[#2a2c31]`}>👁 {t('Monitoring quietly')}</span>}
-        {rec.uploading > 0 && <span className={`${chip} bg-[#2a2c31]`}>{t('Saving the recording…')}</span>}
-        {rec.saved && rec.uploading === 0 && !recError && recording === 'idle' && <span className={`${chip} bg-[#2a2c31]`}>✓ {rec.saved} {t('saved')}</span>}
+        {/* On wide screens this is in the bar itself, so it never covers the whiteboard tools */}
+        {recNote && <span className={`${chip} bg-[#2a2c31] lg:hidden`}>{recNote}</span>}
         {recError && <button onClick={() => classRecorder.dismissError()} title={t('Dismiss')} className="max-w-[360px] rounded-[10px] bg-[#b3402a] px-3 py-1.5 text-start text-sm font-semibold text-white">{recError}</button>}
         {note && <span role="alert" className={`${chip} bg-[#2a2c31] text-[#f08a7a]`}>{note}</span>}
         {host && recording === 'on' && !participants.some((p) => p.isMicrophoneEnabled) && (
@@ -150,6 +151,7 @@ function MeetBar({ title, sessionId, isHost, monitor, endRef, menuRef }: { title
           <span className="font-mono">{now}</span><span className="h-4 w-px bg-white/25" />
           <span className="truncate">{title}</span>
           {recording !== 'idle' && <span className="shrink-0 text-sm text-[#f08a7a]">● {paused ? t('Paused') : t('Recording')}</span>}
+          {recNote && <span role="status" className="min-w-0 shrink-[0.5] truncate text-sm text-white/70">{recNote}</span>}
         </div>
         <div className="flex items-center justify-center gap-2 sm:gap-3">
           {!monitor && (

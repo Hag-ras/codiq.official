@@ -8,7 +8,7 @@ import { api, uploadFile } from '@/lib/api';
  * records (a crash loses almost nothing), then uploaded and attached to the session when the class ends.
  */
 export type RecState = 'idle' | 'starting' | 'on' | 'paused';
-/** uploading: parts still on their way to the server; saved: the label of the part that arrived last ("Part 2") */
+/** uploading: parts still on their way to the server; saved: the label of the part that just arrived ("Part 2"), empty again a few seconds later */
 export type RecSnapshot = { state: RecState; students: boolean; error: string; sessionId: string; uploading: number; saved: string };
 type Src = { id: string; track: MediaStreamTrack; host: boolean };
 
@@ -78,6 +78,7 @@ const TYPES = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1,
 class ClassRecorder {
   private snap: RecSnapshot = { state: 'idle', students: true, error: '', sessionId: '', uploading: 0, saved: '' };
   private take = '';
+  private savedTimer?: number;
   private queue: Promise<unknown> = Promise.resolve();
   private listeners = new Set<() => void>();
   private recs: { rec: MediaRecorder; size: Size; chunks: Blob[] }[] = [];
@@ -216,6 +217,9 @@ class ClassRecorder {
         const label = await upload(sessionId, blobOf('main')!, blobOf('small'), mime);
         await forget(sessionId, take);
         this.set({ saved: label ?? this.snap.saved });
+        // Good news does not need to stay: it would sit on top of the class
+        window.clearTimeout(this.savedTimer);
+        this.savedTimer = window.setTimeout(() => this.set({ saved: '' }), 6000);
       } catch (e) {
         this.set({ error: `A part could not be uploaded (${(e as Error).message}). It is saved on this computer: open this class again and press Save recording.` });
       } finally { this.set({ uploading: this.snap.uploading - 1 }); }
