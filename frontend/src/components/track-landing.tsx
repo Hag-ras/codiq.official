@@ -39,6 +39,10 @@ export async function TrackLanding(props: TrackProps) {
         <span className="block size-4 rounded-[4px]" style={{ background: page.color }} />
         <h1 className="mt-4 font-mono text-[clamp(30px,5vw,46px)] leading-tight font-bold tracking-[-0.04em]">{c.title}</h1>
         <p className="mt-4 text-lg leading-relaxed text-[#4a4945]">{c.answer}</p>
+        <div className="mt-6 flex flex-wrap gap-3">
+          <ButtonLink href={lang === 'ar' ? '/ar/level-quiz' : '/level-quiz'}>{t('Free level quiz')}</ButtonLink>
+          <ButtonLink href={`/pricing?track=${page.id}`} variant="secondary">{t('See packages')}</ButtonLink>
+        </div>
         <h2 className={h2}>{lang === 'ar' ? 'هتتعلم إيه' : 'What you learn'}</h2>
         <ul className="mt-4 flex list-disc flex-col gap-2 ps-5 text-[17px] text-[#4a4945]">{c.learn.map((x) => <li key={x}>{x}</li>)}</ul>
         <h2 className={h2}>{t('How it works')}</h2>

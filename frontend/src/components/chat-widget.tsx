@@ -91,9 +91,9 @@ export function ChatWidget({ raised = false }: { raised?: boolean }) {
         </div>
       )}
       <button onClick={() => setOpen((o) => !o)} aria-label={open ? t('Close chat') : t('Chat with us')} aria-expanded={open}
-        className={`relative flex min-h-12 items-center gap-2 rounded-full bg-clay px-5 font-semibold text-white shadow-lg hover:opacity-90 ${open ? '' : 'animate-ring'}`}>
+        className={`relative flex min-h-12 items-center gap-2 rounded-full bg-clay px-5 font-semibold max-sm:px-3.5 text-white shadow-lg hover:opacity-90 ${open ? '' : 'animate-ring'}`}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></svg>
-        {t('Chat with us')}
+        <span className="max-sm:sr-only">{t('Chat with us')}</span>
         {unread > 0 && !open && <span className="absolute -top-1 -end-1 grid size-6 place-items-center rounded-full bg-ink text-xs">{unread}</span>}
       </button>
     </div>

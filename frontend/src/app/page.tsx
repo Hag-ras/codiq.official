@@ -61,9 +61,9 @@ export default async function Landing() {
               {t('Live and recorded programming classes for kids aged 8-15, Egyptian Baccalaureate students, and college students. Every session comes with materials, an assignment and a quiz.')}
             </p>
             <div className="flex flex-wrap gap-3">
-              <span data-magnetic className="inline-block"><ButtonLink href="/pricing">{t('See packages')}</ButtonLink></span>
+              <span data-magnetic className="inline-block"><ButtonLink href={lang === 'ar' ? '/ar/level-quiz' : '/level-quiz'}>{t('Free level quiz')}</ButtonLink></span>
+              <span data-magnetic className="inline-block"><ButtonLink href="/pricing" variant="secondary">{t('See packages')}</ButtonLink></span>
               <span data-magnetic className="inline-block"><ButtonLink href="/signup" variant="secondary">{t('Create an account')}</ButtonLink></span>
-              <span data-magnetic className="inline-block"><ButtonLink href={lang === 'ar' ? '/ar/level-quiz' : '/level-quiz'} variant="secondary">{t('Free level quiz')}</ButtonLink></span>
             </div>
           </div>
           <div className="relative mt-14 md:mt-0">

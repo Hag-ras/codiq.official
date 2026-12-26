@@ -32,7 +32,7 @@ function Traffic({ range }: { range: string }) {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <Stat label="Page views (PV)" value={data.pageViews.toLocaleString('en-US')} />
         <Stat label="Visits" value={data.visits.toLocaleString('en-US')} sub={<span className="text-sm text-muted">{data.pagesPerVisit ?? '-'} pages per visit</span>} />
-        <Stat label="Bounce rate" value={pctText(data.bounceRate)} sub={<span className="text-sm text-muted">left after one page</span>} />
+        <Stat label="Bounce rate" value={pctText(data.bounceRate)} sub={<span className="text-sm text-muted">one page, under 10 seconds</span>} />
         <Stat label="Sign-ups" value={String(data.signups)} />
         <Stat label="Conversion (CVR)" value={pctText(data.conversionRate)} sub={<span className="text-sm text-muted">visits that signed up</span>} />
       </div>

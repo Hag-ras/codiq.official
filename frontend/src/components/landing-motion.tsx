@@ -6,7 +6,7 @@ import { EASE, gsap } from '@/lib/gsap';
  * GSAP motion for the landing page. It only animates elements marked with data attributes, so the
  * server-rendered markup stays the source of truth:
  *   data-hero          hero text column (children enter in sequence)
- *   data-hero-title    the headline (rises in) with [data-shine] blurring into focus
+ *   data-hero-title    the headline
  *   data-tilt          3D tilt that follows the pointer
  *   data-parallax="n"  drifts with scroll (n = distance in px)
  *   data-magnetic      pulled slightly toward the pointer
@@ -20,9 +20,7 @@ export function LandingMotion() {
       const hero = document.querySelector<HTMLElement>('[data-hero]');
       if (hero) {
         const tl = gsap.timeline({ defaults: { ease: EASE } });
-        tl.from(hero.children, { y: 40, opacity: 0, duration: 0.9, stagger: 0.12, clearProps: 'transform,opacity' });
-        const shine = hero.querySelector('[data-shine]');
-        if (shine) tl.from(shine, { filter: 'blur(14px)', opacity: 0, duration: 1, clearProps: 'filter,opacity' }, 0.25);
+        tl.from(hero.children, { y: 24, duration: 0.7, stagger: 0.08, clearProps: 'transform' });
       }
 
       const tilt = document.querySelector<HTMLElement>('[data-tilt]');

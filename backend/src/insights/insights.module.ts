@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Get, Module, Param, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Headers, HttpCode, Get, Module, Param, Post, Put, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { Role } from '@prisma/client';
@@ -7,7 +7,7 @@ import { AuthUser, CurrentUser, Public, Roles } from '../common/decorators';
 
 class TrackDto {
   @IsString() @Matches(/^[A-Za-z0-9_-]{8,40}$/) visitId!: string;
-  @IsIn(['view', 'signup']) type!: 'view' | 'signup';
+  @IsIn(['view', 'signup', 'engaged']) type!: 'view' | 'signup' | 'engaged';
   @IsString() @MaxLength(200) path!: string;
   @IsOptional() @IsString() @MaxLength(200) referrer?: string;
 }
@@ -19,6 +19,9 @@ class RatingDto {
 /** Only public pages are counted: never the signed-in app, the admin area, classes or exams. */
 const PRIVATE = /^\/(dashboard|admin|live|record|exam|checkout|api|_next)(\/|$)/;
 
+/** Crawlers, link previews and audit tools that run the page's JavaScript. The user agent is checked, never stored. */
+const BOT = /bot\b|crawl|spider|headless|lighthouse|pagespeed|preview|facebookexternalhit|pingdom|uptime/i;
+
 /** Cookie-free traffic counting. No IP, no user id: just a random id per browser tab and the page. */
 @Controller('track')
 class TrackController {
@@ -26,7 +29,8 @@ class TrackController {
 
   @Public() @Throttle({ default: { limit: 120, ttl: 60_000 } })
   @Post() @HttpCode(204)
-  async track(@Body() d: TrackDto) {
+  async track(@Body() d: TrackDto, @Headers('user-agent') agent?: string) {
+    if (!agent || BOT.test(agent)) return;
     const path = d.path.split('?')[0].split('#')[0];
     if (!path.startsWith('/') || (d.type === 'view' && PRIVATE.test(path))) return;
     let referrer: string | null = null;
@@ -69,7 +73,7 @@ const sinceFor = (range?: string) => new Date(Date.now() - (range === '90d' ? 90
 class InsightsAdminController {
   constructor(private prisma: PrismaService) {}
 
-  /** Page views, visitors, bounce rate (visits that saw one page only) and visit-to-sign-up conversion. */
+  /** Page views, visitors, bounce rate (one page, gone within 10 seconds, no sign-up) and visit-to-sign-up conversion. */
   @Get('traffic')
   async traffic(@Query('range') range?: string) {
     const since = sinceFor(range);
@@ -79,7 +83,8 @@ class InsightsAdminController {
     for (const v of views) visits.set(v.visitId, (visits.get(v.visitId) ?? 0) + 1);
     const signupVisits = new Set(events.filter((e) => e.type === 'signup').map((e) => e.visitId));
     const visitCount = visits.size;
-    const bounced = [...visits.values()].filter((n) => n === 1).length;
+    const engaged = new Set(events.filter((e) => e.type !== 'view').map((e) => e.visitId));
+    const bounced = [...visits].filter(([id, n]) => n === 1 && !engaged.has(id)).length;
     const pct = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 : null);
     const top = (rows: string[]) => {
       const m = new Map<string, number>();
