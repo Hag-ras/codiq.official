@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Cam, Classroom, Mic, isHostRole } from '@/components/live/classroom';
-import { DisconnectButton, LiveKitRoom, RoomAudioRenderer, isTrackReference, useLocalParticipant, useParticipantInfo, useParticipants, useTracks } from '@livekit/components-react';
+import { DisconnectButton, LiveKitRoom, RoomAudioRenderer, isTrackReference, useLocalParticipant, useParticipantInfo, useParticipants, useRoomContext, useTracks } from '@livekit/components-react';
 import '@livekit/components-styles';
 import { Track } from 'livekit-client';
 import { api } from '@/lib/api';
@@ -119,6 +119,24 @@ function MeetBar({ title, sessionId, isHost, monitor, endRef, menuRef }: { title
     document.addEventListener('pointerdown', away);
     return () => document.removeEventListener('pointerdown', away);
   }, [menu]);
+  // The red button: hosts choose between ending the class and only leaving it
+  const room = useRoomContext();
+  const [out, setOut] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const outRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!out) return;
+    const away = (e: PointerEvent) => { if (!outRef.current?.contains(e.target as Node)) setOut(false); };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [out]);
+  const endClass = async () => {
+    setEnding(true);
+    try { await api(`/live/${sessionId}/end`, { method: 'POST' }); await room.disconnect(); }
+    catch (e) { alert((e as Error).message); }
+    finally { setEnding(false); }
+  };
+  const hangUp = <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M12 9c-4 0-7.7 1.2-10.3 3.4a1 1 0 000 1.5l2.2 2.3a1 1 0 001.3.1l2.8-2a1 1 0 00.4-.8v-2.1a12 12 0 017.2 0v2.1a1 1 0 00.4.8l2.8 2a1 1 0 001.3-.1l2.2-2.3a1 1 0 000-1.5C19.700 10.200 16 9 12 9z" /></svg>;
   const [now, setNow] = useState('');
   useEffect(() => {
     const tick = () => setNow(new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }));
@@ -197,7 +215,7 @@ function MeetBar({ title, sessionId, isHost, monitor, endRef, menuRef }: { title
                   <button className={`${item} text-[#f08a7a]`}
                     onClick={async () => {
                       if (!confirm(t('End the class for everyone? Nobody but a host can come back in.'))) return;
-                      await api(`/live/${sessionId}/end`, { method: 'POST' }).catch((e) => alert((e as Error).message));
+                      await endClass();
                     }}>
                     {t('End class')}
                   </button>
@@ -205,7 +223,26 @@ function MeetBar({ title, sessionId, isHost, monitor, endRef, menuRef }: { title
               )}
             </div>
           </div>
-          <DisconnectButton aria-label={t('Leave')} title={t('Leave')} className="!grid !h-11 !w-16 !place-items-center !rounded-full !bg-[#d93a2b] !p-0 !text-white hover:!brightness-110 sm:!h-12 sm:!w-[72px]"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M12 9c-4 0-7.7 1.2-10.3 3.4a1 1 0 000 1.5l2.2 2.3a1 1 0 001.3.1l2.8-2a1 1 0 00.4-.8v-2.1a12 12 0 017.2 0v2.1a1 1 0 00.4.8l2.8 2a1 1 0 001.3-.1l2.2-2.3a1 1 0 000-1.5C19.700 10.200 16 9 12 9z" /></svg></DisconnectButton>
+          {host ? (
+            // A host who only leaves keeps the class open for everyone, so say which one it is
+            <div ref={outRef} className="relative">
+              <button aria-expanded={out} aria-label={t('Leave or end the class')} title={t('Leave or end the class')} onClick={() => setOut(!out)} className="grid h-11 w-16 place-items-center rounded-full bg-[#d93a2b] text-white hover:brightness-110 sm:h-12 sm:w-[72px]">{hangUp}</button>
+              {out && (
+                <div className="absolute end-0 bottom-full z-40 mb-3 w-72 max-w-[calc(100vw-1.5rem)] rounded-xl bg-[#1d1f23] p-2 shadow-xl ring-1 ring-white/15">
+                  <button disabled={ending} onClick={() => void endClass()} className="block w-full rounded-lg bg-[#d93a2b] px-3 py-2.5 text-start text-white hover:brightness-110 disabled:opacity-60">
+                    <span className="block text-sm font-bold">{t('End class for everyone')}</span>
+                    <span className="block text-xs text-white/85">{t('The class is over. Students can no longer join.')}</span>
+                  </button>
+                  <button disabled={ending} onClick={() => void room.disconnect()} className="mt-1 block w-full rounded-lg px-3 py-2.5 text-start hover:bg-white/10 disabled:opacity-60">
+                    <span className="block text-sm font-semibold">{t('Just leave')}</span>
+                    <span className="block text-xs text-white/60">{t('The class stays open and students can still join.')}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <DisconnectButton aria-label={t('Leave')} title={t('Leave')} className="!grid !h-11 !w-16 !place-items-center !rounded-full !bg-[#d93a2b] !p-0 !text-white hover:!brightness-110 sm:!h-12 sm:!w-[72px]">{hangUp}</DisconnectButton>
+          )}
         </div>
         <div ref={endRef} className="flex items-center justify-end gap-1 sm:gap-2" />
       </div>

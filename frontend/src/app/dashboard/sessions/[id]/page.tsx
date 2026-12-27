@@ -66,7 +66,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
         ))}
       </div>
 
-      {tab === 'video' && <VideoTab s={s} ready={!!me} watermark={watermark} isStudent={isStudent} canMonitor={me?.role === 'ADMIN'} />}
+      {tab === 'video' && <VideoTab s={s} ready={!!me} watermark={watermark} isStudent={isStudent} canMonitor={me?.role === 'ADMIN'} canEnd={me?.role === 'ADMIN' || me?.role === 'INSTRUCTOR'} />}
       {tab === 'video' && isStudent && s.hasRecording && !s.isLiveNow && <ClassRating sessionId={s.id} />}
       {tab === 'materials' && (s.materials.length ? (
         <ul className="overflow-hidden rounded-(--radius-card) border border-line bg-white">
@@ -84,8 +84,19 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
   );
 }
 
-function VideoTab({ s, ready, watermark, isStudent, canMonitor }: { s: SessionDetail; ready: boolean; watermark?: string; isStudent: boolean; canMonitor: boolean }) {
+function VideoTab({ s, ready, watermark, isStudent, canMonitor, canEnd }: { s: SessionDetail; ready: boolean; watermark?: string; isStudent: boolean; canMonitor: boolean; canEnd: boolean }) {
   const t = useT();
+  const qc = useQueryClient();
+  // For a host who left without ending: closes the class from here, without going back in
+  const [ending, setEnding] = useState(false);
+  const endClass = async () => {
+    if (!confirm(t('End the class for everyone? Nobody but a host can come back in.'))) return;
+    setEnding(true);
+    try { await api(`/live/${s.id}/end`, { method: 'POST' }); await Promise.all([qc.invalidateQueries({ queryKey: ['session', s.id] }), qc.invalidateQueries({ queryKey: ['sessions', 'mine'] }), qc.invalidateQueries({ queryKey: ['schedule'] })]); }
+    catch (e) { alert((e as Error).message); }
+    finally { setEnding(false); }
+  };
+  const endButton = canEnd && s.isLiveNow && s.startsAt && new Date(s.startsAt) <= new Date() && <Button variant="secondary" disabled={ending} onClick={() => void endClass()}>{t('End class')}</Button>;
   // The links expire after a few minutes. They are only replaced when the player asks, so playback is never reloaded for nothing.
   const [partId, setPartId] = useState('');
   const { data, refetch } = useQuery({ queryKey: ['recording', s.id, partId], gcTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false, placeholderData: keepPreviousData, queryFn: () => api<{ url?: string; youtubeId?: string; qualities?: Quality[]; parts?: { id: string; label: string }[]; partId?: string }>(`/sessions/${s.id}/recording${partId ? `?part=${partId}` : ''}`), enabled: s.hasRecording, staleTime: Infinity });
@@ -123,6 +134,7 @@ function VideoTab({ s, ready, watermark, isStudent, canMonitor }: { s: SessionDe
           <div className="flex flex-wrap gap-2">
             <ButtonLink href={`/live/${s.id}`} variant="accent">{t('Join class')}</ButtonLink>
             {canMonitor && <ButtonLink href={`/live/${s.id}?monitor=1`} variant="secondary">{t('Monitor quietly')}</ButtonLink>}
+            {endButton}
           </div>
         )}
       </Card>
@@ -145,6 +157,7 @@ function VideoTab({ s, ready, watermark, isStudent, canMonitor }: { s: SessionDe
           <span className="min-w-0 flex-1 text-[15px] text-[#4a4945]">{t('The class is still running.')}</span>
           <ButtonLink href={`/live/${s.id}`} variant="accent">{t('Join class')}</ButtonLink>
           {canMonitor && <ButtonLink href={`/live/${s.id}?monitor=1`} variant="secondary">{t('Monitor quietly')}</ButtonLink>}
+          {endButton}
         </div>
       )}
       {data?.parts && data.parts.length > 1 && (
