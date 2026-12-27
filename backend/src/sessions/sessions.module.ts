@@ -5,6 +5,7 @@ import {
 } from 'class-validator';
 import { Prisma, Role, SessionType } from '@prisma/client';
 import { CacheService } from '../common/cache.service';
+import { hostInClass, isLiveNow } from '../common/live-now';
 import { AccessService, activeEnrollment, PrismaService, StorageService } from '../common/infra.module';
 import { AuthUser, CurrentUser, Roles } from '../common/decorators';
 import { isPresentation, SlidesService } from '../common/slides.service';
@@ -101,13 +102,11 @@ export class SessionsService {
   constructor(private prisma: PrismaService, private access: AccessService, private storage: StorageService, private notify: NotificationsService, private certs: CertificatesService, private cache: CacheService, private slides: SlidesService) {}
 
   private summary(s: any, now = new Date()) {
-    const start: Date | null = s.startsAt;
-    const end = start ? new Date(start.getTime() + s.durationMin * 60_000) : null;
     return {
       id: s.id, order: s.order, title: s.title, type: s.type, startsAt: s.startsAt, durationMin: s.durationMin,
       packageId: s.packageId, packageName: s.package?.name, groupId: s.groupId ?? null, instructorName: s.instructor?.name ?? null,
       hasRecording: !!s.videoKey || !!s.youtubeId,
-      isLiveNow: s.type === 'LIVE' && !s.endedAt && !!start && now.getTime() >= start.getTime() - 15 * 60_000 && now <= end!,
+      isLiveNow: isLiveNow(s, now),
       completed: s.progress?.[0]?.completed ?? false,
       dueAt: s.assignment?.dueAt ?? null,
       submission: s.assignment?.submissions?.[0] ?? null,
@@ -129,6 +128,7 @@ export class SessionsService {
         include: {
           package: { select: { name: true } },
           instructor: { select: { name: true } },
+          attendance: hostInClass(),
           progress: { where: { userId: user.id } },
           assignment: { select: { dueAt: true, submissions: { where: { studentId: user.id }, select: { status: true, score: true } } } },
           quiz: { select: { attempts: { where: { studentId: user.id }, orderBy: { score: 'desc' }, take: 1, select: { score: true } } } },
@@ -146,6 +146,7 @@ export class SessionsService {
       include: {
         package: { select: { name: true } },
         instructor: { select: { name: true } },
+        attendance: hostInClass(),
         assignment: { select: { dueAt: true, _count: { select: { submissions: { where: { status: 'SUBMITTED' } } } } } },
       },
     });
@@ -161,6 +162,7 @@ export class SessionsService {
       include: {
         package: { select: { id: true, name: true, track: true } },
         instructor: { select: { id: true, name: true } },
+        attendance: hostInClass(),
         materials: { select: { id: true, name: true, sizeBytes: true, mimeType: true } },
         assignment: { include: { submissions: isStudent ? { where: { studentId: user.id } } : false } },
         quiz: {

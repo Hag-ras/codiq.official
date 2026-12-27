@@ -5,6 +5,7 @@ import { Prisma, Role } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { activeEnrollment, PrismaService } from '../common/infra.module';
 import { AuthUser, CurrentUser, Public } from '../common/decorators';
+import { hostInClass, isLiveNow } from '../common/live-now';
 
 const MAX_RANGE_MS = 62 * 86_400_000;
 
@@ -34,7 +35,7 @@ class ScheduleController {
     }
     const rows = await this.prisma.session.findMany({
       where, orderBy: { startsAt: 'asc' }, take: 500,
-      select: { id: true, title: true, startsAt: true, durationMin: true, endedAt: true, packageId: true, package: { select: { name: true, track: true } }, instructor: { select: { name: true } } },
+      select: { id: true, title: true, startsAt: true, durationMin: true, endedAt: true, packageId: true, package: { select: { name: true, track: true } }, instructor: { select: { name: true } }, attendance: hostInClass() },
     });
     return { rows, whose };
   }
@@ -48,11 +49,12 @@ class ScheduleController {
     const now = new Date();
     return rows.map((s) => {
       const endsAt = new Date(s.startsAt!.getTime() + s.durationMin * 60_000);
+      const live = isLiveNow(s, now);
       return {
         id: s.id, title: s.title, startsAt: s.startsAt, endsAt, durationMin: s.durationMin, packageName: s.package.name, track: s.package.track,
         instructorName: s.instructor?.name ?? null, forChildren: whose.get(s.packageId) ?? null,
-        isLiveNow: !s.endedAt && now.getTime() >= s.startsAt!.getTime() - 15 * 60_000 && now <= endsAt,
-        isPast: now > endsAt,
+        isLiveNow: live,
+        isPast: !live && now > endsAt,
       };
     });
   }

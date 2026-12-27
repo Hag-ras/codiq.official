@@ -241,6 +241,7 @@ export const ar: Record<string, string> = {
   "Download": "تحميل",
   "No materials for this session.": "مفيش مواد للحصة دي.",
   "The class is running. Join with camera and mic, or just watch and chat.": "الحصة شغّالة. ادخل بالكاميرا والميكروفون، أو اتفرّج واكتب في الشات.",
+  "This class has finished. If it was recorded, the recording will appear here.": "الحصة خلصت. لو اتسجلت، التسجيل هيظهر هنا.",
   "The classroom opens 15 minutes before start. The recording will appear here after class.": "الفصل بيفتح قبل الميعاد بـ ١٥ دقيقة. والتسجيل هيظهر هنا بعد الحصة.",
   "Monitor quietly": "راقب بصمت",
   "No deadline": "من غير ميعاد",

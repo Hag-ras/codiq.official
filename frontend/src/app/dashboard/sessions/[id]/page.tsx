@@ -109,7 +109,9 @@ function VideoTab({ s, ready, watermark, isStudent, canMonitor }: { s: SessionDe
       <Card className="flex flex-col items-start gap-3">
         {s.isLiveNow ? <Badge tone="live">● {t('Live now')}</Badge> : <Badge>{fmtDate(s.startsAt, true)}</Badge>}
         <p className="text-[15px] text-[#4a4945]">
-          {s.isLiveNow ? t('The class is running. Join with camera and mic, or just watch and chat.') : t('The classroom opens 15 minutes before start. The recording will appear here after class.')}
+          {s.isLiveNow ? t('The class is running. Join with camera and mic, or just watch and chat.')
+            : s.startsAt && new Date(s.startsAt) <= new Date() ? t('This class has finished. If it was recorded, the recording will appear here.')
+            : t('The classroom opens 15 minutes before start. The recording will appear here after class.')}
         </p>
         {canMonitor && !s.isLiveNow && (
           <div className="flex flex-wrap items-center gap-2">
