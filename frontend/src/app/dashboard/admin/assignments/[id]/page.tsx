@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api, openSignedUrl } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { Badge, Button, ButtonLink, Card, Empty, PageTitle } from '@/components/ui';
+import { Paperclip } from '@/components/paperclip';
 import { Avatar } from '@/components/avatar';
 import { TRACK_LABEL } from '@/lib/types';
 import type { AdminAssignmentDetail } from '@/lib/types';
@@ -41,8 +42,8 @@ export default function AdminAssignmentPage({ params }: { params: Promise<{ id: 
                   <td className="px-4 py-3 text-sm">{fmtDate(s.submittedAt, true)}{data.dueAt && new Date(s.submittedAt) > new Date(data.dueAt) && <div className="text-danger">Late</div>}</td>
                   <td className="max-w-xs px-4 py-3 text-sm">
                     {s.text && <p className="line-clamp-3 whitespace-pre-line">{s.text}</p>}
-                    {s.hasFile && <Button variant="secondary" className="mt-1 min-h-9 py-1.5" onClick={() => openSignedUrl(`/submissions/${s.id}/file`)}>Open {s.fileName ?? 'file'}</Button>}
-                    {!s.text && !s.hasFile && '-'}
+                    {s.files.map((f, i) => <Button key={i} variant="secondary" className="mt-1 flex min-h-9 max-w-full py-1.5" onClick={() => void openSignedUrl(`/submissions/${s.id}/file/${i}`)}><Paperclip size={16} /><span className="truncate">{f.name}</span></Button>)}
+                    {!s.text && !s.files.length && '-'}
                   </td>
                   <td className="px-4 py-3">{s.status === 'GRADED' ? <Badge tone="good">{s.score} / {data.maxScore}</Badge> : <Badge tone="warn">Waiting for grade</Badge>}</td>
                   <td className="max-w-[220px] px-4 py-3 text-sm text-muted">{s.feedback ?? '-'}</td>

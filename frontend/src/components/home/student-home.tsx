@@ -38,7 +38,7 @@ export function StudentHome({ me }: { me: Me }) {
   const live = s.find((x) => x.isLiveNow);
   const next = s.find((x) => !x.completed && x.type === 'RECORDED' && x.hasRecording);
   const todos = [
-    ...s.filter((x) => x.dueAt && !x.submission).map((x) => ({ id: x.id, label: `${t('Assignment')} · ${x.title}`, meta: `${t('Due')} ${fmtDate(x.dueAt)}` })),
+    ...s.filter((x) => x.assignmentTitle && !x.submission).map((x) => ({ id: `${x.id}?tab=assignment`, label: `${t('Assignment')} · ${x.title}`, meta: x.dueAt ? `${t('Due')} ${fmtDate(x.dueAt)}` : t('No deadline') })),
     ...s.filter((x) => x.completed && x.quizScore === null).map((x) => ({ id: x.id, label: `${t('Quiz')} · ${x.title}`, meta: t('Not taken') })),
   ].slice(0, 5);
 

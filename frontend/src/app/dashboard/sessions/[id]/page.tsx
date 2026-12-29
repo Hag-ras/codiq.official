@@ -2,14 +2,15 @@
 import { use, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, openSignedUrl, uploadFile } from '@/lib/api';
+import { api, openSignedUrl } from '@/lib/api';
 import { fmtDate, fmtSize } from '@/lib/format';
-import { Badge, Button, ButtonLink, Card, Empty, Textarea, cx } from '@/components/ui';
+import { Badge, Button, ButtonLink, Card, Empty, cx } from '@/components/ui';
 import type { SessionDetail } from '@/lib/types';
 import { YouTubePlayer } from '@/components/youtube-player';
 import { VideoPlayer, type Quality } from '@/components/video-player';
 import { useT } from '@/components/i18n-provider';
 import { ClassRating } from '@/components/class-rating';
+import { AssignmentTab } from '@/components/assignment-tab';
 
 type Tab = 'video' | 'materials' | 'assignment' | 'quiz';
 
@@ -22,14 +23,15 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
   const watermark = !me || me.role === 'ADMIN' ? undefined : `${me.name} · ${me.phone || me.email}`;
   const [tab, setTab] = useState<Tab>('video');
   const isStudent = me?.role === 'STUDENT';
+  // Links from the Assignments page and the home page open the right part straight away
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('tab') === 'assignment') setTab('assignment'); }, []);
 
   if (error) return <Empty>{(error as Error).message}</Empty>;
   if (!s) return <div className="h-60 animate-pulse rounded-xl bg-black/5" />;
 
   const tabs: [Tab, string][] = [
     ['video', s.type === 'LIVE' && (!s.hasRecording || s.isLiveNow) ? t('Live class') : t('Recording')],
-    ...(s.trial ? [] : [['materials', `${t('Materials')} (${s.materials.length})`] as [Tab, string]]),
-    ...(s.assignment ? [['assignment', t('Assignment')] as [Tab, string]] : []),
+    ...(s.trial ? [] : [['materials', `${t('Materials')} (${s.materials.length})`], ['assignment', t('Assignment')]] as [Tab, string][]),
     ...(s.quiz ? [['quiz', t('Quiz')] as [Tab, string]] : []),
   ];
 
@@ -78,7 +80,9 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
           ))}
         </ul>
       ) : <Empty>{t('No materials for this session.')}</Empty>)}
-      {tab === 'assignment' && s.assignment && <AssignmentTab s={s} isStudent={isStudent} />}
+      {tab === 'assignment' && !s.trial && (s.assignment ? <AssignmentTab s={s} isStudent={isStudent} /> : (
+        <Empty>{t('No assignment for this session.')}{(me?.role === 'ADMIN' || me?.role === 'INSTRUCTOR') && <> <Link href={`/dashboard/${me.role === 'ADMIN' ? 'admin' : 'teach'}/sessions/${s.id}/edit?tab=Assignment`} className="font-semibold text-ink underline">{t('Add an assignment')}</Link></>}</Empty>
+      ))}
       {tab === 'quiz' && s.quiz && <QuizTab s={s} isStudent={isStudent} />}
     </>
   );
@@ -175,60 +179,6 @@ function VideoTab({ s, ready, watermark, isStudent, canMonitor, canEnd }: { s: S
           onPlay={countView} onTime={(v) => report(v)} onPause={(v) => report(v)} onEnded={(v) => report(v, true)} />
       ) : (
         <div className="aspect-video w-full animate-pulse" />
-      )}
-    </div>
-  );
-}
-
-function AssignmentTab({ s, isStudent }: { s: SessionDetail; isStudent: boolean }) {
-  const t = useT();
-  const a = s.assignment!;
-  const sub = a.mySubmission;
-  const qc = useQueryClient();
-  const [text, setText] = useState(sub?.text ?? '');
-  const [file, setFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  return (
-    <div className="grid gap-5 md:grid-cols-[1.2fr_1fr]">
-      <Card>
-        <h2 className="text-lg font-bold">{a.title}</h2>
-        <p className="mt-1 text-sm text-muted">{a.dueAt ? `${t('Due')} ${fmtDate(a.dueAt, true)}` : t('No deadline')} · {a.maxScore} {t('points')}</p>
-        <p className="mt-4 text-[15px] leading-relaxed whitespace-pre-line text-[#4a4945]">{a.brief}</p>
-      </Card>
-      {isStudent && (
-        <Card className="flex flex-col gap-4">
-          {sub?.status === 'GRADED' ? (
-            <>
-              <div className="flex items-center justify-between"><h3 className="font-semibold">{t('Graded')}</h3><Badge tone="good">{sub.score}/{a.maxScore}</Badge></div>
-              {sub.feedback && <p className="rounded-lg bg-paper p-3 text-[15px]">{sub.feedback}</p>}
-            </>
-          ) : (
-            <>
-              <div className="flex items-center justify-between">
-                <h3 className="font-semibold">{t('Your answer')}</h3>
-                {sub && <Badge tone="accent">{t('Submitted')} {fmtDate(sub.submittedAt)}</Badge>}
-              </div>
-              <Textarea value={text} onChange={(e) => setText(e.target.value)} placeholder={t('Write your answer or notes for your teacher')} />
-              <input type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-sm" />
-              {sub?.fileName && !file && <p className="text-sm text-muted">{t('Attached')}: {sub.fileName}</p>}
-              {error && <p className="text-sm text-danger">{error}</p>}
-              <Button variant="accent" disabled={busy || (!text.trim() && !file && !sub?.fileName)}
-                onClick={async () => {
-                  setBusy(true); setError('');
-                  try {
-                    const up = file ? await uploadFile(file, 'submission') : null;
-                    await api(`/sessions/${s.id}/submissions`, { method: 'POST', json: { text, ...(up ? { fileKey: up.key, fileName: up.name } : {}) } });
-                    await qc.invalidateQueries({ queryKey: ['session', s.id] });
-                    setFile(null);
-                  } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
-                }}>
-                {busy ? t('Submitting…') : sub ? t('Resubmit') : t('Submit')}
-              </Button>
-            </>
-          )}
-        </Card>
       )}
     </div>
   );

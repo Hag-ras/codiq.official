@@ -6,6 +6,7 @@ import {
 import { Prisma, Role, SessionType } from '@prisma/client';
 import { CacheService } from '../common/cache.service';
 import { hostInClass, isLiveNow } from '../common/live-now';
+import { submissionFiles } from '../common/submission-files';
 import { AccessService, activeEnrollment, PrismaService, StorageService } from '../common/infra.module';
 import { AuthUser, CurrentUser, Roles } from '../common/decorators';
 import { isPresentation, SlidesService } from '../common/slides.service';
@@ -109,6 +110,7 @@ export class SessionsService {
       isLiveNow: isLiveNow(s, now),
       completed: s.progress?.[0]?.completed ?? false,
       dueAt: s.assignment?.dueAt ?? null,
+      assignmentTitle: s.assignment?.title ?? null, maxScore: s.assignment?.maxScore ?? null,
       submission: s.assignment?.submissions?.[0] ?? null,
       quizScore: s.quiz?.attempts?.[0]?.score ?? null,
       pendingSubmissions: s.assignment?._count?.submissions ?? 0,
@@ -130,7 +132,7 @@ export class SessionsService {
           instructor: { select: { name: true } },
           attendance: hostInClass(),
           progress: { where: { userId: user.id } },
-          assignment: { select: { dueAt: true, submissions: { where: { studentId: user.id }, select: { status: true, score: true } } } },
+          assignment: { select: { title: true, maxScore: true, dueAt: true, submissions: { where: { studentId: user.id }, select: { status: true, score: true, feedback: true, submittedAt: true } } } },
           quiz: { select: { attempts: { where: { studentId: user.id }, orderBy: { score: 'desc' }, take: 1, select: { score: true } } } },
         },
       });
@@ -147,7 +149,7 @@ export class SessionsService {
         package: { select: { name: true } },
         instructor: { select: { name: true } },
         attendance: hostInClass(),
-        assignment: { select: { dueAt: true, _count: { select: { submissions: { where: { status: 'SUBMITTED' } } } } } },
+        assignment: { select: { title: true, maxScore: true, dueAt: true, _count: { select: { submissions: { where: { status: 'SUBMITTED' } } } } } },
       },
     });
     return { packages: [], sessions: sessions.map((s) => this.summary(s)) };
@@ -174,6 +176,7 @@ export class SessionsService {
       },
     });
     const mine = isStudent ? await this.prisma.sessionProgress.findUnique({ where: { userId_sessionId: { userId: user.id, sessionId: id } }, select: { positionSeconds: true } }) : null;
+    const handedIn = (s.assignment as any)?.submissions?.[0];
     const attempted = !!(s.quiz as any)?.attempts?.length;
     const showAnswers = !isStudent || attempted;
     const locked = trial ? await this.prisma.session.count({ where: { packageId: s.packageId, id: { not: s.id }, OR: [{ groupId: null }, { groupId: s.groupId }] } }) : 0;
@@ -188,7 +191,7 @@ export class SessionsService {
       materials: trial ? [] : s.materials,
       assignment: !trial && s.assignment && {
         id: s.assignment.id, title: s.assignment.title, brief: s.assignment.brief, dueAt: s.assignment.dueAt, maxScore: s.assignment.maxScore,
-        mySubmission: (s.assignment as any).submissions?.[0] ?? null,
+        mySubmission: handedIn ? { ...handedIn, files: submissionFiles(handedIn) } : null,
       },
       quiz: !trial && s.quiz && {
         id: s.quiz.id, title: s.quiz.title, passScore: s.quiz.passScore,

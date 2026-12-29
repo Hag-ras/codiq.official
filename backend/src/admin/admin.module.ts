@@ -2,6 +2,7 @@ import { BadRequestException, Body, ConflictException, Controller, Delete, Get, 
 import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { Role } from '@prisma/client';
 import { PrismaService } from '../common/infra.module';
+import { submissionFiles } from '../common/submission-files';
 import { Roles } from '../common/decorators';
 import { avatarSrc } from '../common/avatar';
 import { AnalyticsController } from './analytics.controller';
@@ -262,7 +263,7 @@ class AdminController {
       session: { id: a.session.id, title: a.session.title, instructorName: a.session.instructor?.name ?? null },
       package: a.session.package,
       submissions: a.submissions.map((s) => ({
-        id: s.id, text: s.text, fileName: s.fileName, hasFile: !!s.fileKey, status: s.status, score: s.score, feedback: s.feedback, submittedAt: s.submittedAt, gradedAt: s.gradedAt,
+        id: s.id, text: s.text, fileName: s.fileName, hasFile: !!s.fileKey, files: submissionFiles(s).map(({ name, size }) => ({ name, size })), status: s.status, score: s.score, feedback: s.feedback, submittedAt: s.submittedAt, gradedAt: s.gradedAt,
         student: { id: s.student.id, name: s.student.name, email: s.student.email, avatar: avatarSrc({ id: s.student.id, avatarKey: s.student.avatarKey, avatarUrl: s.student.avatarUrl }) },
       })),
     };

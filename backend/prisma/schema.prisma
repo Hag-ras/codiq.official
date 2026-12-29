@@ -254,8 +254,11 @@ model Submission {
   studentId    String
   student      User             @relation(fields: [studentId], references: [id], onDelete: Cascade)
   text         String?
+  /// The first file, kept for the mobile app. `files` holds all of them
   fileKey      String?
   fileName     String?
+  /// [{ key, name, size }]
+  files        Json             @default("[]")
   status       SubmissionStatus @default(SUBMITTED)
   score        Int?
   feedback     String?

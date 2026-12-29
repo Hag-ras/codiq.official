@@ -32,7 +32,8 @@ export interface Package {
 export interface SessionSummary {
   id: string; order: number; title: string; type: 'LIVE' | 'RECORDED'; startsAt: string | null; durationMin: number;
   packageId: string; packageName: string; instructorName: string | null; hasRecording: boolean; youtubeId?: string | null; isLiveNow: boolean;
-  completed: boolean; dueAt: string | null; submission: { status: 'SUBMITTED' | 'GRADED'; score: number | null } | null;
+  completed: boolean; dueAt: string | null; submission: { status: 'SUBMITTED' | 'GRADED'; score: number | null; submittedAt: string } | null;
+  assignmentTitle: string | null; maxScore: number | null;
   quizScore: number | null; pendingSubmissions: number;
   groupId?: string | null;
 }
@@ -48,7 +49,7 @@ export interface SessionDetail extends SessionSummary {
   materials: { id: string; name: string; sizeBytes: number; mimeType: string }[];
   assignment: null | {
     id: string; title: string; brief: string; dueAt: string | null; maxScore: number;
-    mySubmission: null | { id: string; text: string | null; fileName: string | null; status: 'SUBMITTED' | 'GRADED'; score: number | null; feedback: string | null; submittedAt: string };
+    mySubmission: null | { id: string; text: string | null; files: { key: string; name: string; size?: number }[]; status: 'SUBMITTED' | 'GRADED'; score: number | null; feedback: string | null; submittedAt: string };
   };
   quiz: null | {
     id: string; title: string; passScore: number;
@@ -110,7 +111,7 @@ export interface AdminAssignmentDetail {
   session: { id: string; title: string; instructorName: string | null };
   package: { name: string; track: Track };
   submissions: {
-    id: string; text: string | null; fileName: string | null; hasFile: boolean; status: 'SUBMITTED' | 'GRADED'; score: number | null;
+    id: string; text: string | null; files: { name: string; size?: number }[]; status: 'SUBMITTED' | 'GRADED'; score: number | null;
     feedback: string | null; submittedAt: string; gradedAt: string | null;
     student: { id: string; name: string; email: string; avatar: string | null };
   }[];

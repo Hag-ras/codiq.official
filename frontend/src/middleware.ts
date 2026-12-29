@@ -15,6 +15,7 @@ const RULES: [string, Role[]][] = [
   ['/dashboard/inbox', ['ADMIN', 'ASSISTANT']],
   ['/dashboard/billing', ['STUDENT', 'PARENT']],
   ['/dashboard/exams', ['STUDENT']],
+  ['/dashboard/assignments', ['STUDENT']],
   ['/exam', ['STUDENT']],
   ['/dashboard/courses', ['STUDENT']],
   ['/dashboard/catalog', ['STUDENT', 'PARENT']],

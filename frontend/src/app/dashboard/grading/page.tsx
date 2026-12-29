@@ -3,12 +3,13 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, openSignedUrl } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
+import { Paperclip } from '@/components/paperclip';
 import { Badge, Button, Card, Empty, Input, PageTitle, cx } from '@/components/ui';
 
 type Sub = {
-  id: string; text: string | null; fileName: string | null; fileKey: string | null; status: 'SUBMITTED' | 'GRADED'; score: number | null; feedback: string | null; submittedAt: string;
+  id: string; text: string | null; files: { name: string; size?: number }[]; status: 'SUBMITTED' | 'GRADED'; score: number | null; feedback: string | null; submittedAt: string;
   student: { name: string };
-  assignment: { title: string; maxScore: number; session: { id: string; title: string; package: { name: string } } };
+  assignment: { title: string; maxScore: number; dueAt: string | null; session: { id: string; title: string; package: { name: string } } };
 };
 
 export default function GradingPage() {
@@ -47,14 +48,14 @@ function GradeRow({ s }: { s: Sub }) {
           <span className="font-semibold">{s.student.name}</span>
           <span className="text-sm text-muted">· {s.assignment.session.package.name} · {s.assignment.session.title}</span>
         </div>
-        <p className="mt-1 text-sm text-muted">{s.assignment.title} · submitted {fmtDate(s.submittedAt, true)}</p>
+        <p className="mt-1 text-sm text-muted">{s.assignment.title} · turned in {fmtDate(s.submittedAt, true)}{s.assignment.dueAt && new Date(s.submittedAt) > new Date(s.assignment.dueAt) && <span className="ms-2 text-danger">Late</span>}</p>
         {s.text && <p className="mt-3 rounded-lg bg-paper p-3 text-[15px] whitespace-pre-line">{s.text}</p>}
-        {s.fileKey && <Button variant="secondary" className="mt-3" onClick={() => openSignedUrl(`/submissions/${s.id}/file`)}>Open {s.fileName ?? 'file'}</Button>}
+        {s.files.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{s.files.map((f, i) => <Button key={i} variant="secondary" className="max-w-full" onClick={() => void openSignedUrl(`/submissions/${s.id}/file/${i}`)}><Paperclip size={18} /><span className="truncate">{f.name}</span></Button>)}</div>}
       </div>
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-2">
           <Input type="number" min={0} max={s.assignment.maxScore} value={score} onChange={(e) => setScore(e.target.value)} className="w-24" aria-label="Score" />
-          <span className="text-sm text-muted">/ {s.assignment.maxScore}</span>
+          <span className="shrink-0 text-sm text-muted">/ {s.assignment.maxScore}</span>
           {s.status === 'GRADED' && <Badge tone="good">Graded</Badge>}
         </div>
         <Input placeholder="Feedback for the student" value={feedback} onChange={(e) => setFeedback(e.target.value)} />

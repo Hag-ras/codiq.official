@@ -5,6 +5,7 @@ import { Grade, Role } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { randomBytes } from 'crypto';
 import { activeEnrollment, PrismaService, StorageService, UserStateService } from '../common/infra.module';
+import { submissionFiles } from '../common/submission-files';
 import { withThumb } from '../packages/packages.module';
 import { avatarSrc } from '../common/avatar';
 import { AuthUser, CurrentUser, Roles } from '../common/decorators';
@@ -78,7 +79,7 @@ class AccountController {
         children: { select: { name: true, email: true } },
         enrollments: { select: { billing: true, status: true, activeUntil: true, createdAt: true, package: { select: { name: true } } } },
         progress: { select: { watchedSeconds: true, completed: true, updatedAt: true, session: { select: { title: true } } } },
-        submissions: { select: { text: true, fileName: true, status: true, score: true, feedback: true, submittedAt: true, gradedAt: true, assignment: { select: { title: true } } } },
+        submissions: { select: { text: true, fileKey: true, fileName: true, files: true, status: true, score: true, feedback: true, submittedAt: true, gradedAt: true, assignment: { select: { title: true } } } },
         quizAttempts: { select: { score: true, createdAt: true, quiz: { select: { title: true } } } },
         liveAttendance: { select: { firstJoinAt: true, lastSeenAt: true, attendedSeconds: true, activeSeconds: true, camSeconds: true, micSeconds: true, interactions: true, session: { select: { title: true } } } },
         certificates: { select: { serial: true, issuedAt: true, package: { select: { name: true } } } },
@@ -87,7 +88,7 @@ class AccountController {
       },
     });
     res.set({ 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': 'attachment; filename="codiq-my-data.json"', 'Cache-Control': 'private, no-store' });
-    res.send(JSON.stringify({ exportedAt: new Date().toISOString(), ...me }, null, 2));
+    res.send(JSON.stringify({ exportedAt: new Date().toISOString(), ...me, submissions: me.submissions.map(({ fileKey, fileName, files, ...s }) => ({ ...s, files: submissionFiles({ fileKey, fileName, files }).map((f) => f.name) })) }, null, 2));
   }
 
   /**
@@ -105,7 +106,7 @@ class AccountController {
 
     const files = [
       user.avatarKey,
-      ...(await this.prisma.submission.findMany({ where: { studentId: u.id, fileKey: { not: null } }, select: { fileKey: true } })).map((s) => s.fileKey),
+      ...(await this.prisma.submission.findMany({ where: { studentId: u.id }, select: { fileKey: true, fileName: true, files: true } })).flatMap((s) => submissionFiles(s).map((f) => f.key)),
     ].filter((k): k is string => !!k);
 
     await this.prisma.$transaction([

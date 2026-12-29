@@ -1,17 +1,25 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Module, NotFoundException, Param, Patch, Post, Query, Req } from '@nestjs/common';
-import { IsArray, IsIn, IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
-import { Role, SubmissionStatus } from '@prisma/client';
+import { Type } from 'class-transformer';
+import { ArrayMaxSize, IsArray, IsIn, IsInt, IsOptional, IsString, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { Prisma, Role, SubmissionStatus } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import type { Request } from 'express';
 import { AccessService, PrismaService, StorageService } from '../common/infra.module';
 import { AuthUser, CurrentUser, Roles } from '../common/decorators';
 import { SlidesService } from '../common/slides.service';
+import { submissionFiles, type SubmissionFile } from '../common/submission-files';
 import { NotificationsService } from '../notifications/notifications.module';
 
+class SubmitFileDto {
+  @IsString() @MaxLength(300) key!: string;
+  @IsString() @MinLength(1) @MaxLength(200) name!: string;
+}
 class SubmitDto {
   @IsOptional() @IsString() @MaxLength(20000) text?: string;
   @IsOptional() @IsString() fileKey?: string;
   @IsOptional() @IsString() fileName?: string;
+  /** Every file of the work, including the ones kept from last time. The mobile app sends fileKey instead. */
+  @IsOptional() @IsArray() @ArrayMaxSize(5, { message: 'You can attach up to 5 files' }) @ValidateNested({ each: true }) @Type(() => SubmitFileDto) files?: SubmitFileDto[];
 }
 class GradeDto {
   @IsInt() @Min(0) score!: number;
@@ -84,23 +92,40 @@ class LearningController {
   @Post('sessions/:id/submissions')
   async submit(@CurrentUser() u: AuthUser, @Param('id') sessionId: string, @Body() dto: SubmitDto) {
     await this.access.assertSessionAccess(u, sessionId);
-    if (!dto.text?.trim() && !dto.fileKey) throw new BadRequestException('Write an answer or attach a file');
-    if (dto.fileKey && !dto.fileKey.startsWith(`submission/${u.id}/`)) throw new ForbiddenException();
+    const sent = dto.files ?? (dto.fileKey ? [{ key: dto.fileKey, name: dto.fileName ?? 'file' }] : undefined);
+    if (sent?.some((f) => !f.key.startsWith(`submission/${u.id}/`) || f.key.includes('..'))) throw new ForbiddenException();
     const a = await this.prisma.assignment.findUnique({ where: { sessionId } });
     if (!a) throw new NotFoundException('This session has no assignment');
     const existing = await this.prisma.submission.findUnique({ where: { assignmentId_studentId: { assignmentId: a.id, studentId: u.id } } });
     if (existing?.status === SubmissionStatus.GRADED) throw new BadRequestException('Already graded');
-    return this.prisma.submission.upsert({
+    const before = existing ? submissionFiles(existing) : [];
+    let files: SubmissionFile[] = before; // nothing sent about files: keep what was there
+    if (sent) {
+      files = await Promise.all(sent.map(async (f) => {
+        const kept = before.find((b) => b.key === f.key);
+        if (kept) return kept;
+        const stored = await this.storage.head(f.key);
+        if (!stored) throw new BadRequestException(`"${f.name}" did not finish uploading. Please attach it again`);
+        return { key: f.key, name: f.name, size: stored.size };
+      }));
+    }
+    const text = dto.text ?? existing?.text ?? null;
+    if (!text?.trim() && !files.length) throw new BadRequestException('Write an answer or attach a file');
+    const work = { text, files: files as unknown as Prisma.InputJsonValue, fileKey: files[0]?.key ?? null, fileName: files[0]?.name ?? null };
+    const saved = await this.prisma.submission.upsert({
       where: { assignmentId_studentId: { assignmentId: a.id, studentId: u.id } },
-      create: { assignmentId: a.id, studentId: u.id, ...dto },
-      update: { ...dto, submittedAt: new Date() },
+      create: { assignmentId: a.id, studentId: u.id, ...work },
+      update: { ...work, submittedAt: new Date() },
     });
+    // Files the student took off are gone for good
+    for (const b of before) if (!files.some((f) => f.key === b.key)) void this.storage.remove(b.key);
+    return saved;
   }
 
   @Roles(Role.INSTRUCTOR, Role.ADMIN, Role.ASSISTANT)
   @Get('submissions')
-  submissions(@CurrentUser() u: AuthUser, @Query('status') status?: SubmissionStatus) {
-    return this.prisma.submission.findMany({
+  async submissions(@CurrentUser() u: AuthUser, @Query('status') status?: SubmissionStatus) {
+    const rows = await this.prisma.submission.findMany({
       where: {
         ...(status ? { status } : {}),
         ...(u.role === Role.INSTRUCTOR ? { assignment: { session: { instructorId: u.id } } } : {}),
@@ -108,17 +133,21 @@ class LearningController {
       orderBy: { submittedAt: 'asc' },
       include: {
         student: { select: { name: true } },
-        assignment: { select: { title: true, maxScore: true, session: { select: { id: true, title: true, package: { select: { name: true } } } } } },
+        assignment: { select: { title: true, maxScore: true, dueAt: true, session: { select: { id: true, title: true, package: { select: { name: true } } } } } },
       },
     });
+    return rows.map((s) => ({ ...s, files: submissionFiles(s).map(({ name, size }) => ({ name, size })) }));
   }
 
-  @Get('submissions/:id/file')
-  async submissionFile(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+  /** One file of the work; without a number, the first. */
+  @Get(['submissions/:id/file', 'submissions/:id/file/:n'])
+  async submissionFile(@CurrentUser() u: AuthUser, @Param('id') id: string, @Param('n') n = '0') {
     const s = await this.prisma.submission.findUnique({ where: { id }, include: { assignment: { select: { sessionId: true } } } });
-    if (!s?.fileKey) throw new NotFoundException();
+    if (!s) throw new NotFoundException();
     if (s.studentId !== u.id) await this.assertStaffFor(u, s.assignment.sessionId);
-    return { url: await this.storage.downloadUrl(s.fileKey, s.fileName ?? undefined) };
+    const file = submissionFiles(s)[Number(n)];
+    if (!file) throw new NotFoundException();
+    return { url: await this.storage.downloadUrl(file.key, file.name) };
   }
 
   @Roles(Role.INSTRUCTOR, Role.ADMIN, Role.ASSISTANT)
