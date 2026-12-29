@@ -7,6 +7,7 @@ import { Prisma, Role, SessionType } from '@prisma/client';
 import { CacheService } from '../common/cache.service';
 import { hostInClass, isLiveNow } from '../common/live-now';
 import { submissionFiles } from '../common/submission-files';
+import { assignmentFiles } from '../common/assignment-files';
 import { AccessService, activeEnrollment, PrismaService, StorageService } from '../common/infra.module';
 import { AuthUser, CurrentUser, Roles } from '../common/decorators';
 import { isPresentation, SlidesService } from '../common/slides.service';
@@ -42,7 +43,13 @@ class MaterialDto {
   @IsInt() sizeBytes!: number;
   @IsString() mimeType!: string;
 }
+class AssignmentFileDto {
+  @IsString() key!: string;
+  @IsString() @MinLength(1) @MaxLength(200) name!: string;
+}
 class AssignmentDto {
+  /** Every attached file, including the ones kept from last time. Left out: the files stay as they are */
+  @IsOptional() @IsArray() @ArrayMaxSize(5) @ValidateNested({ each: true }) @Type(() => AssignmentFileDto) files?: AssignmentFileDto[];
   @IsString() @MinLength(2) title!: string;
   @IsString() brief!: string;
   @IsOptional() @IsDateString() dueAt?: string;
@@ -191,6 +198,8 @@ export class SessionsService {
       materials: trial ? [] : s.materials,
       assignment: !trial && s.assignment && {
         id: s.assignment.id, title: s.assignment.title, brief: s.assignment.brief, dueAt: s.assignment.dueAt, maxScore: s.assignment.maxScore,
+        // Storage keys go to staff only: the editor sends them back to keep a file
+        files: assignmentFiles(s.assignment).map(({ key, name, size }) => ({ name, size, ...(isStudent ? {} : { key }) })),
         mySubmission: handedIn ? { ...handedIn, files: submissionFiles(handedIn) } : null,
       },
       quiz: !trial && s.quiz && {
@@ -223,7 +232,7 @@ export class SessionsService {
         instructorId: dto.instructorId, videoKey: dto.videoKey, youtubeId,
         materials: dto.materials?.length ? { create: dto.materials } : undefined,
         assignment: dto.assignment
-          ? { create: { ...dto.assignment, dueAt: dto.assignment.dueAt ? new Date(dto.assignment.dueAt) : null } }
+          ? { create: { ...dto.assignment, files: undefined, dueAt: dto.assignment.dueAt ? new Date(dto.assignment.dueAt) : null } }
           : undefined,
         quiz: dto.quiz?.questions.length
           ? {
@@ -273,10 +282,24 @@ export class SessionsService {
     if (!r.count) throw new NotFoundException('Material not found');
   }
 
-  async saveAssignment(id: string, dto: AssignmentDto) {
+  async saveAssignment(userId: string, id: string, dto: AssignmentDto) {
     const data = { title: dto.title, brief: dto.brief, dueAt: dto.dueAt ? new Date(dto.dueAt) : null, maxScore: dto.maxScore ?? 10 };
-    const existed = await this.prisma.assignment.findUnique({ where: { sessionId: id }, select: { id: true } });
-    const saved = await this.prisma.assignment.upsert({ where: { sessionId: id }, create: { sessionId: id, ...data }, update: data });
+    const existed = await this.prisma.assignment.findUnique({ where: { sessionId: id }, select: { id: true, files: true } });
+    const before = existed ? assignmentFiles(existed) : [];
+    let files = before;
+    if (dto.files) {
+      files = await Promise.all(dto.files.map(async (f) => {
+        const kept = before.find((b) => b.key === f.key);
+        if (kept) return kept;
+        // Only something this person has just uploaded, never someone else's file
+        if (!f.key.startsWith(`material/${userId}/`) || f.key.includes('..')) throw new BadRequestException('Invalid file');
+        const stored = await this.storage.head(f.key);
+        if (!stored) throw new BadRequestException(`"${f.name}" did not finish uploading. Please attach it again`);
+        return { key: f.key, name: f.name, size: stored.size };
+      }));
+    }
+    const saved = await this.prisma.assignment.upsert({ where: { sessionId: id }, create: { sessionId: id, ...data, files: files as object[] }, update: { ...data, files: files as object[] } });
+    for (const b of before) if (!files.some((f) => f.key === b.key)) void this.storage.remove(b.key);
     if (!existed) void this.notify.assignmentPosted(saved.id).catch(() => null); // parents hear about new assignments, not edits
     return saved;
   }
@@ -495,7 +518,7 @@ class SessionsController {
   @Roles(Role.ADMIN, Role.INSTRUCTOR)
   @Put(':id/assignment') async saveAssignment(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: AssignmentDto) {
     await this.access.assertSessionAccess(u, id);
-    return this.sessions.saveAssignment(id, dto);
+    return this.sessions.saveAssignment(u.id, id, dto);
   }
 
   @Roles(Role.ADMIN, Role.INSTRUCTOR)

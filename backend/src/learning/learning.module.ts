@@ -9,6 +9,7 @@ import { AuthUser, CurrentUser, Roles } from '../common/decorators';
 import { SlidesService } from '../common/slides.service';
 import { submissionFiles, type SubmissionFile } from '../common/submission-files';
 import { NotificationsService } from '../notifications/notifications.module';
+import { assignmentFiles } from '../common/assignment-files';
 
 class SubmitFileDto {
   @IsString() @MaxLength(300) key!: string;
@@ -86,6 +87,17 @@ class LearningController {
     if (!m) throw new NotFoundException();
     await this.access.assertSessionAccess(u, m.sessionId);
     return { url: await this.slides.url(m) };
+  }
+
+  /** A file the teacher attached to the session's assignment. */
+  @Get('sessions/:id/assignment/files/:n')
+  async assignmentFile(@CurrentUser() u: AuthUser, @Param('id') sessionId: string, @Param('n') n: string) {
+    const { trial } = await this.access.assertSessionAccess(u, sessionId);
+    if (trial) throw new ForbiddenException(); // the free first session comes without its assignment
+    const a = await this.prisma.assignment.findUnique({ where: { sessionId }, select: { files: true } });
+    const file = a ? assignmentFiles(a)[Number(n)] : undefined;
+    if (!file) throw new NotFoundException();
+    return { url: await this.storage.downloadUrl(file.key, file.name) };
   }
 
   @Roles(Role.STUDENT)

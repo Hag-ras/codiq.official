@@ -242,6 +242,8 @@ model Assignment {
   session     Session      @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   title       String
   brief       String
+  /// The assignment sheet(s) the teacher attached: [{ key, name, size }]
+  files       Json         @default("[]")
   dueAt       DateTime?
   maxScore    Int          @default(10)
   submissions Submission[]

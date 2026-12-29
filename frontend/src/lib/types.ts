@@ -49,6 +49,7 @@ export interface SessionDetail extends SessionSummary {
   materials: { id: string; name: string; sizeBytes: number; mimeType: string }[];
   assignment: null | {
     id: string; title: string; brief: string; dueAt: string | null; maxScore: number;
+    files?: { key?: string; name: string; size?: number }[];
     mySubmission: null | { id: string; text: string | null; files: { key: string; name: string; size?: number }[]; status: 'SUBMITTED' | 'GRADED'; score: number | null; feedback: string | null; submittedAt: string };
   };
   quiz: null | {

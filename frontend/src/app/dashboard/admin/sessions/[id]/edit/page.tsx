@@ -247,21 +247,49 @@ function AssignmentTab({ s, onSaved }: TabProps) {
   const [v, setV] = useState({ title: a?.title ?? '', brief: a?.brief ?? '', dueAt: toLocal(a?.dueAt ?? null), maxScore: String(a?.maxScore ?? 10) });
   const { error, ok, busy, run } = useSave(onSaved);
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setV({ ...v, [k]: e.target.value });
+  const [files, setFiles] = useState<{ key: string; name: string; size?: number }[]>(() => (a?.files ?? []).flatMap((f) => (f.key ? [{ ...f, key: f.key }] : [])));
+  const [uploading, setUploading] = useState(false);
+  const attach = async (picked: File[]) => {
+    setUploading(true);
+    await run(async () => {
+      for (const f of picked.slice(0, 5 - files.length)) {
+        const r = await uploadFile(f, 'material');
+        setFiles((list) => [...list, { key: r.key, name: r.name, size: r.size }]);
+      }
+    }, `Uploaded. Press ${a ? 'Save assignment' : 'Add assignment'} to keep it`);
+    setUploading(false);
+  };
   return (
     <Card>
       <form className="grid max-w-2xl gap-4 sm:grid-cols-2" onSubmit={(e) => {
         e.preventDefault();
         run(() => api(`/sessions/${s.id}/assignment`, { method: 'PUT', json: {
-          title: v.title, brief: v.brief, maxScore: Number(v.maxScore), ...(v.dueAt ? { dueAt: new Date(v.dueAt).toISOString() } : {}),
+          title: v.title, brief: v.brief, maxScore: Number(v.maxScore), files: files.map(({ key, name }) => ({ key, name })), ...(v.dueAt ? { dueAt: new Date(v.dueAt).toISOString() } : {}),
         } }), 'Assignment saved');
       }}>
         <div className="sm:col-span-2"><Field label="Title"><Input value={v.title} onChange={set('title')} minLength={2} required /></Field></div>
         <Field label="Due"><Input type="datetime-local" value={v.dueAt} onChange={set('dueAt')} /></Field>
         <Field label="Points"><Input type="number" min={1} value={v.maxScore} onChange={set('maxScore')} required /></Field>
         <div className="sm:col-span-2"><Field label="Instructions"><Textarea rows={5} value={v.brief} onChange={set('brief')} required /></Field></div>
+        <div className="flex flex-col gap-2 sm:col-span-2">
+          <Field label="Assignment file" hint="The PDF or worksheet students should solve. Up to 5 files.">
+            <Input type="file" multiple accept=".pdf,.doc,.docx,.pptx,.xlsx,.zip,.png,.jpg,.jpeg" disabled={uploading || files.length >= 5} onChange={(e) => {
+              const picked = Array.from(e.target.files ?? []);
+              e.target.value = '';
+              if (picked.length) void attach(picked);
+            }} />
+          </Field>
+          {uploading && <p className="text-sm text-muted">Uploading…</p>}
+          {files.map((f) => (
+            <div key={f.key} className="flex items-center justify-between gap-3 rounded-lg bg-paper px-3 py-2 text-[15px]">
+              <span className="min-w-0 truncate" dir="auto">{f.name} {f.size ? <span className="text-muted">· {fmtSize(f.size)}</span> : null}</span>
+              <button type="button" className="shrink-0 text-sm font-semibold text-danger hover:underline" onClick={() => setFiles((list) => list.filter((x) => x.key !== f.key))}>Remove</button>
+            </div>
+          ))}
+        </div>
         <div className="sm:col-span-2"><Notice error={error} ok={ok} /></div>
         <div className="flex gap-2 sm:col-span-2">
-          <Button type="submit" disabled={busy}>{busy ? 'Saving…' : a ? 'Save assignment' : 'Add assignment'}</Button>
+          <Button type="submit" disabled={busy || uploading}>{busy ? 'Saving…' : a ? 'Save assignment' : 'Add assignment'}</Button>
           {a && <Button type="button" variant="ghost" onClick={() => {
             if (confirm('Delete this assignment? All submissions and grades for it will be removed.')) run(() => api(`/sessions/${s.id}/assignment`, { method: 'DELETE' }), 'Assignment deleted');
           }}>Delete</Button>}

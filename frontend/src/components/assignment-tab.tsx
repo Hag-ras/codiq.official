@@ -39,6 +39,15 @@ export function AssignmentTab({ s, isStudent }: { s: SessionDetail; isStudent: b
         <h2 className="text-lg font-bold">{a.title}</h2>
         <p className="mt-1 text-sm text-muted">{a.dueAt ? `${t('Due')} ${fmtDate(a.dueAt, true)}` : t('No deadline')} · {a.maxScore} {t('points')}</p>
         <p className="mt-4 text-[15px] leading-relaxed break-words whitespace-pre-line text-[#4a4945]" dir="auto">{a.brief}</p>
+        {!!a.files?.length && (
+          <ul className="mt-4 flex flex-col gap-2">
+            {a.files.map((f, i) => (
+              <li key={i}><button type="button" onClick={() => void openSignedUrl(`/sessions/${s.id}/assignment/files/${i}`)} className="flex min-h-11 w-full items-center gap-2 rounded-lg border border-line px-3 text-start text-[15px] hover:border-ink">
+                <Paperclip size={18} /><span className="min-w-0 flex-1 truncate" dir="auto">{f.name}</span>{f.size ? <span className="shrink-0 text-sm text-muted" dir="ltr">{fmtSize(f.size)}</span> : null}
+              </button></li>
+            ))}
+          </ul>
+        )}
       </Card>
       {isStudent && (
         <Card className="flex min-w-0 flex-col gap-4">
