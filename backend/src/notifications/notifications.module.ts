@@ -85,12 +85,12 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   async liveReminders(now: Date) {
     const sessions = await this.prisma.session.findMany({
       where: { type: 'LIVE', endedAt: null, startsAt: { gt: now, lte: new Date(now.getTime() + DAY) } },
-      select: { id: true, title: true, startsAt: true, packageId: true, package: { select: { name: true } } },
+      select: { id: true, title: true, startsAt: true, packageId: true, groupId: true, package: { select: { name: true } } },
     });
     for (const s of sessions) {
       const soon = s.startsAt!.getTime() - now.getTime() <= HOUR;
       const kind = soon ? 'live-1h' : 'live-24h';
-      const students = await this.prisma.enrollment.findMany({ where: { ...activeEnrollment(s.packageId), user: { role: 'STUDENT' } }, select: { userId: true } });
+      const students = await this.prisma.enrollment.findMany({ where: { ...activeEnrollment(s.packageId), ...(s.groupId ? { groupId: s.groupId } : {}), user: { role: 'STUDENT' } }, select: { userId: true } });
       for (const { userId } of students) {
         const { studentName, people } = await this.audience(userId, { student: true, parent: true });
         for (const p of people) {
