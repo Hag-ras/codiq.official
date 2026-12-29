@@ -261,7 +261,7 @@ function AssignmentTab({ s, onSaved }: TabProps) {
   };
   return (
     <Card>
-      <form className="grid max-w-2xl gap-4 sm:grid-cols-2" onSubmit={(e) => {
+      <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => {
         e.preventDefault();
         run(() => api(`/sessions/${s.id}/assignment`, { method: 'PUT', json: {
           title: v.title, brief: v.brief, maxScore: Number(v.maxScore), files: files.map(({ key, name }) => ({ key, name })), ...(v.dueAt ? { dueAt: new Date(v.dueAt).toISOString() } : {}),
