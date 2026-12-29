@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Module, NotFoundException, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsIn, IsInt, IsOptional, IsString, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import { Prisma, Role, SubmissionStatus } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import type { Request } from 'express';
@@ -42,6 +42,26 @@ class PresignDto {
   @IsOptional() @IsIn([480, 360]) rendition?: number;
   @IsOptional() @IsString() @MaxLength(300) baseKey?: string;
 }
+/** A recording going up in pieces (storage wants every piece but the last to be the same size, at least 5 MB). */
+class MultipartStartDto {
+  @IsString() @MaxLength(200) fileName!: string;
+  @IsString() @Matches(/^video\/(mp4|webm)$/) contentType!: string;
+  @IsInt() @Min(1) size!: number;
+  @IsOptional() @IsIn([480, 360]) rendition?: number;
+  @IsOptional() @IsString() @MaxLength(300) baseKey?: string;
+}
+class MultipartDto {
+  @IsString() @MaxLength(300) key!: string;
+  @IsString() @MaxLength(1000) uploadId!: string;
+}
+class PartDto extends MultipartDto {
+  @IsInt() @Min(1) @Max(1024) part!: number;
+  @IsInt() @Min(1) @Max(16 * 1024 * 1024) size!: number;
+}
+class CompleteDto extends MultipartDto {
+  /** The whole file's size: a file with a piece missing is never accepted */
+  @IsInt() @Min(1) size!: number;
+}
 const MB = 1024 * 1024;
 const MAX_BYTES: Record<(typeof PURPOSES)[number], number> = { avatar: 5 * MB, thumbnail: 5 * MB, chat: 25 * MB, submission: 50 * MB, receipt: 10 * MB, material: 300 * MB, recording: 8 * 1024 * MB };
 
@@ -61,15 +81,60 @@ class LearningController {
     if (dto.purpose === 'avatar' && !/^image\/(jpeg|png|webp)$/.test(dto.contentType)) throw new BadRequestException('Profile pictures must be JPEG, PNG or WebP');
     if ((dto.purpose === 'submission' || dto.purpose === 'receipt') && !/^(image\/(jpeg|png|webp)|application\/pdf|text\/plain|application\/zip|application\/(msword|vnd\.openxmlformats-officedocument\.[a-z.]+)|application\/octet-stream)$/.test(dto.contentType)) throw new BadRequestException('That file type is not allowed');
     if (dto.purpose === 'chat' && !CHAT_TYPES.test(dto.contentType)) throw new BadRequestException('You can send images (JPEG, PNG, WebP, GIF), PDF, Word, Excel, PowerPoint or text files');
-    const safe = dto.fileName.replace(/[^\w.\-]+/g, '_').slice(-80);
-    let key = `${dto.purpose}/${u.id}/${randomUUID()}-${safe}`;
-    if (dto.rendition) {
-      // The player finds the smaller sizes of a recording by name, so they must sit next to the full file
-      const b = dto.baseKey ?? '';
-      if (dto.purpose !== 'recording' || !b.startsWith(`recording/${u.id}/`) || b.includes('..') || !/\.mp4$/.test(b) || /\.\d{3,4}p\.mp4$/.test(b) || !/^video\/mp4/.test(dto.contentType)) throw new BadRequestException('Invalid recording copy');
-      key = `${b.replace(/\.mp4$/, '')}.${dto.rendition}p.mp4`;
-    }
+    const key = this.newKey(u, dto.purpose, dto);
     return { key, url: await this.storage.uploadUrl(key, dto.contentType, dto.size) };
+  }
+
+  private newKey(u: AuthUser, purpose: string, dto: { fileName: string; contentType: string; rendition?: number; baseKey?: string }) {
+    const safe = dto.fileName.replace(/[^\w.\-]+/g, '_').slice(-80);
+    if (!dto.rendition) return `${purpose}/${u.id}/${randomUUID()}-${safe}`;
+    // The player finds the smaller sizes of a recording by name, so they must sit next to the full file
+    const b = dto.baseKey ?? '';
+    if (purpose !== 'recording' || !b.startsWith(`recording/${u.id}/`) || b.includes('..') || !/\.mp4$/.test(b) || /\.\d{3,4}p\.mp4$/.test(b) || !/^video\/mp4/.test(dto.contentType)) throw new BadRequestException('Invalid recording copy');
+    return `${b.replace(/\.mp4$/, '')}.${dto.rendition}p.mp4`;
+  }
+
+  /** Only staff, and only their own recording files. */
+  private ownRecording(u: AuthUser, key?: string) {
+    if (!this.access.isStaff(u)) throw new ForbiddenException();
+    if (key !== undefined && (!key.startsWith(`recording/${u.id}/`) || key.includes('..'))) throw new BadRequestException('Invalid recording file');
+  }
+
+  @Post('uploads/multipart/start') @HttpCode(200)
+  async multipartStart(@CurrentUser() u: AuthUser, @Body() dto: MultipartStartDto) {
+    this.ownRecording(u);
+    if (dto.size > MAX_BYTES.recording) throw new BadRequestException(`That file is too large (max ${Math.round(MAX_BYTES.recording / MB)} MB)`);
+    const key = this.newKey(u, 'recording', dto);
+    return { key, uploadId: await this.storage.startMultipart(key, dto.contentType) };
+  }
+
+  @Post('uploads/multipart/part') @HttpCode(200)
+  async multipartPart(@CurrentUser() u: AuthUser, @Body() dto: PartDto) {
+    this.ownRecording(u, dto.key);
+    return { url: await this.storage.partUrl(dto.key, dto.uploadId, dto.part, dto.size) };
+  }
+
+  /** Which pieces are already there, so an interrupted upload carries on instead of starting again. */
+  @Post('uploads/multipart/parts') @HttpCode(200)
+  async multipartParts(@CurrentUser() u: AuthUser, @Body() dto: MultipartDto) {
+    this.ownRecording(u, dto.key);
+    try {
+      return { parts: (await this.storage.parts(dto.key, dto.uploadId)).map(({ part, size }) => ({ part, size })) };
+    } catch {
+      throw new NotFoundException('That upload is no longer there');
+    }
+  }
+
+  @Post('uploads/multipart/complete') @HttpCode(200)
+  async multipartComplete(@CurrentUser() u: AuthUser, @Body() dto: CompleteDto) {
+    this.ownRecording(u, dto.key);
+    const parts = await this.storage.parts(dto.key, dto.uploadId);
+    if (dto.size > MAX_BYTES.recording || parts.reduce((n, p) => n + p.size, 0) !== dto.size) {
+      await this.storage.abortMultipart(dto.key, dto.uploadId);
+      throw new BadRequestException('The upload was incomplete. Press Save recording to send it again');
+    }
+    await this.storage.completeMultipart(dto.key, dto.uploadId, parts);
+    return { key: dto.key };
   }
 
   @Get('materials/:id/download')

@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaClient, Role } from '@prisma/client';
 import { AuthUser } from './decorators';
 import { CacheService } from './cache.service';
-import { ListObjectsV2Command, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { AbortMultipartUploadCommand, CompleteMultipartUploadCommand, CreateMultipartUploadCommand, ListPartsCommand, UploadPartCommand, ListObjectsV2Command, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 @Injectable()
@@ -31,6 +31,30 @@ export class StorageService {
   }
   uploadUrl(key: string, contentType: string, size?: number) {
     return getSignedUrl(this.s3, new PutObjectCommand({ Bucket: this.bucket, Key: key, ContentType: contentType, ...(size ? { ContentLength: size } : {}) }), { expiresIn: 900 });
+  }
+  // ---- Big files in pieces: a dropped connection only re-sends the piece it broke ----
+  async startMultipart(key: string, contentType: string) {
+    return (await this.s3.send(new CreateMultipartUploadCommand({ Bucket: this.bucket, Key: key, ContentType: contentType }))).UploadId!;
+  }
+  partUrl(key: string, uploadId: string, part: number, size: number) {
+    return getSignedUrl(this.s3, new UploadPartCommand({ Bucket: this.bucket, Key: key, UploadId: uploadId, PartNumber: part, ContentLength: size }), { expiresIn: 3600 });
+  }
+  /** The pieces that have arrived. Asked from storage, so the browser never needs to read its answers. */
+  async parts(key: string, uploadId: string) {
+    const all: { part: number; size: number; etag: string }[] = [];
+    let marker: string | undefined;
+    do {
+      const r = await this.s3.send(new ListPartsCommand({ Bucket: this.bucket, Key: key, UploadId: uploadId, PartNumberMarker: marker }));
+      for (const p of r.Parts ?? []) all.push({ part: p.PartNumber!, size: p.Size ?? 0, etag: p.ETag! });
+      marker = r.IsTruncated ? r.NextPartNumberMarker : undefined;
+    } while (marker);
+    return all;
+  }
+  async completeMultipart(key: string, uploadId: string, parts: { part: number; etag: string }[]) {
+    await this.s3.send(new CompleteMultipartUploadCommand({ Bucket: this.bucket, Key: key, UploadId: uploadId, MultipartUpload: { Parts: parts.map((p) => ({ PartNumber: p.part, ETag: p.etag })) } }));
+  }
+  async abortMultipart(key: string, uploadId: string) {
+    await this.s3.send(new AbortMultipartUploadCommand({ Bucket: this.bucket, Key: key, UploadId: uploadId })).catch(() => null);
   }
   /** Size and type of a stored object, or null if it does not exist. */
   async head(key: string) {

@@ -1,5 +1,6 @@
 'use client';
-import { api, uploadFile } from '@/lib/api';
+import { api } from '@/lib/api';
+import { uploadRecording } from '@/lib/upload-recording';
 
 /**
  * Records a live class in the host's own browser, so LiveKit's paid recorder is not needed.
@@ -44,31 +45,34 @@ export async function pendingRecording(sessionId: string) {
 }
 export const discardPending = (sessionId: string) => forget(sessionId);
 
-async function putFile(file: File, extra: { rendition?: number; baseKey?: string }) {
-  const { key, url } = await api<{ key: string; url: string }>('/uploads/presign', { method: 'POST', json: { purpose: 'recording', fileName: file.name, contentType: file.type, size: file.size, ...extra } });
-  const put = await fetch(url, { method: 'PUT', body: file, headers: { 'Content-Type': file.type } });
-  if (!put.ok) throw new Error('Upload failed');
-  return key;
-}
-
 /** Uploads the full recording, then its smaller copy next to it (the player lists both), then makes it the class's next part. */
-async function upload(sessionId: string, main: Blob, small: Blob | null, mime: string) {
+type Progress = (sent: number, total: number) => void;
+async function upload(sessionId: string, take: string, main: Blob, small: Blob | null, mime: string, onProgress?: Progress) {
   const type = mime.split(';')[0] || 'video/webm';
   const mp4 = type.includes('mp4');
   const name = `class-${sessionId.slice(0, 8)}`;
-  const key = await putFile(new File([main], `${name}.${mp4 ? 'mp4' : 'webm'}`, { type }), {});
+  const all = main.size + (small && mp4 ? small.size : 0);
+  // The full file's key is remembered: if the small copy or the last step fails, a retry doesn't send it again
+  const sentKey = `codiq-upload-done:${sessionId}:${take}:${main.size}`;
+  let key = localStorage.getItem(sentKey);
+  if (!key) {
+    key = await uploadRecording(new File([main], `${name}.${mp4 ? 'mp4' : 'webm'}`, { type }), {}, `${sessionId}:${take}:main`, (n) => onProgress?.(n, all));
+    try { localStorage.setItem(sentKey, key); } catch { /* only costs a second upload */ }
+  }
   // The smaller copy is a bonus: if it fails the class is still saved at the main size
-  if (small && mp4) await putFile(new File([small], `${name}.480p.mp4`, { type }), { rendition: 480, baseKey: key }).catch(() => null);
-  return (await api<{ label: string | null }>(`/live/${sessionId}/recording/attach`, { method: 'POST', json: { key } })).label;
+  if (small && mp4) await uploadRecording(new File([small], `${name}.480p.mp4`, { type }), { rendition: 480, baseKey: key }, `${sessionId}:${take}:small`, (n) => onProgress?.(main.size + n, all)).catch(() => null);
+  const { label } = await api<{ label: string | null }>(`/live/${sessionId}/recording/attach`, { method: 'POST', json: { key } });
+  localStorage.removeItem(sentKey);
+  return label;
 }
 
 /** Uploads what earlier, interrupted recordings left on this computer, one part after the other. */
-export async function savePending(sessionId: string) {
+export async function savePending(sessionId: string, onProgress?: Progress) {
   const rows = await stored(sessionId);
   for (const take of [...new Set(rows.map((r) => r.take))].sort()) {
     const mine = rows.filter((r) => r.take === take);
     const mainRows = mine.filter((r) => (r.size ?? 'main') === 'main'), smallRows = mine.filter((r) => r.size === 'small');
-    await upload(sessionId, new Blob(mainRows.map((r) => r.blob), { type: mine[0].mime }), smallRows.length ? new Blob(smallRows.map((r) => r.blob), { type: mine[0].mime }) : null, mine[0].mime);
+    await upload(sessionId, take, new Blob(mainRows.map((r) => r.blob), { type: mine[0].mime }), smallRows.length ? new Blob(smallRows.map((r) => r.blob), { type: mine[0].mime }) : null, mine[0].mime, onProgress);
     await forget(sessionId, take);
   }
 }
@@ -214,7 +218,7 @@ class ClassRecorder {
     const blobOf = (size: Size) => { const r = recs.find((x) => x.size === size); return r ? new Blob(r.chunks, { type: mime }) : null; };
     this.queue = this.queue.then(async () => {
       try {
-        const label = await upload(sessionId, blobOf('main')!, blobOf('small'), mime);
+        const label = await upload(sessionId, take, blobOf('main')!, blobOf('small'), mime);
         await forget(sessionId, take);
         this.set({ saved: label ?? this.snap.saved });
         // Good news does not need to stay: it would sit on top of the class
