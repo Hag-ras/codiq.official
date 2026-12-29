@@ -97,7 +97,7 @@ function layout(lang: Lang, title: string, bodyHtml: string, button?: { label: s
 /** Label/value table. */
 const facts = (lang: Lang, rows: [string, string][]) =>
   `<table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e4e0d8;margin-top:8px">${rows
-    .map(([k, v]) => `<tr><td style="padding:9px 0;border-bottom:1px solid #e4e0d8;color:#6b6a66;font-size:14px;text-align:${lang === 'ar' ? 'right' : 'left'}">${esc(k)}</td><td style="padding:9px 0;border-bottom:1px solid #e4e0d8;text-align:${lang === 'ar' ? 'left' : 'right'};font-weight:700;font-size:14px">${esc(v)}</td></tr>`)
+    .map(([k, v]) => `<tr><td style="padding:${lang === 'ar' ? '9px 0 9px 16px' : '9px 16px 9px 0'};border-bottom:1px solid #e4e0d8;color:#6b6a66;font-size:14px;text-align:${lang === 'ar' ? 'right' : 'left'}">${esc(k)}</td><td style="padding:9px 0;border-bottom:1px solid #e4e0d8;text-align:${lang === 'ar' ? 'left' : 'right'};font-weight:700;font-size:14px">${esc(v)}</td></tr>`)
     .join('')}</table>`;
 const plain = (rows: [string, string][]) => rows.map(([k, v]) => `${k}: ${v}`).join('\n');
 const off = (lang: Lang) => tr(lang, 'You can turn these emails off in Profile > Email notifications.');
