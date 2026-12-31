@@ -13,7 +13,7 @@ export default function AdminSessionsPage() {
   const [pkg, setPkg] = useState('');
   useEffect(() => { setPkg(new URLSearchParams(window.location.search).get('package') ?? ''); }, []);
   const qc = useQueryClient();
-  const { data: packages } = useQuery({ queryKey: ['packages', 'all'], queryFn: () => api<Package[]>('/packages?all=1') });
+  const { data: packages } = useQuery({ queryKey: ['packages', 'manage'], queryFn: () => api<Package[]>('/packages/manage/all') });
   const { data: views } = useQuery({ queryKey: ['admin-views'], queryFn: () => api<Record<string, { views: number; viewers: number }>>('/admin/views'), staleTime: 0, refetchOnMount: 'always' });
   const { data, isLoading } = useQuery({ queryKey: ['admin-sessions', pkg], queryFn: () => api<Row[]>(`/sessions${pkg ? `?packageId=${pkg}` : ''}`) });
 

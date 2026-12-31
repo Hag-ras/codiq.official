@@ -15,7 +15,7 @@ const state = (c: AdminCoupon) => !c.active ? ['Off', 'neutral'] as const : c.ex
 export default function CouponsPage() {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ['coupons'], queryFn: () => api<AdminCoupon[]>('/admin/coupons') });
-  const { data: packages } = useQuery({ queryKey: ['packages', 'all'], queryFn: () => api<Package[]>('/packages?all=1') });
+  const { data: packages } = useQuery({ queryKey: ['packages', 'manage'], queryFn: () => api<Package[]>('/packages/manage/all') });
   const [open, setOpen] = useState(false);
   const [v, setV] = useState(blank);
   const [error, setError] = useState('');

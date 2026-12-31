@@ -25,7 +25,6 @@ class CreatePackageDto {
 class UpdatePackageDto extends PartialType(CreatePackageDto) {}
 class ListPackagesQueryDto {
   @IsOptional() @IsEnum(Track) track?: Track;
-  @IsOptional() @IsString() all?: string;
 }
 
 /** The public address of a course's picture (the version changes when the picture does, so caches refresh) */
@@ -47,10 +46,10 @@ class PackagesController {
 
   @Public()
   @Get()
-  list(@Query() { track, all }: ListPackagesQueryDto) {
-    return this.cache.wrap(`pkg:list:${track ?? ''}:${all ? 1 : 0}`, 60, () =>
+  list(@Query() { track }: ListPackagesQueryDto) {
+    return this.cache.wrap(`pkg:list:${track ?? ''}`, 60, () =>
       this.prisma.package.findMany({
-        where: { ...(track ? { track } : {}), ...(all ? {} : { isPublished: true }) },
+        where: { ...(track ? { track } : {}), isPublished: true },
         include: { _count: { select: { sessions: true } } },
         orderBy: [{ track: 'asc' }, { priceOneTime: 'asc' }],
       }).then((l) => l.map(withThumb)),
@@ -77,7 +76,7 @@ class PackagesController {
   @Get(':idOrSlug')
   async one(@Param('idOrSlug') key: string) {
     const pkg = await this.cache.wrap(`pkg:one:${key}`, 60, async () => {
-      const p = await this.prisma.package.findFirst({ where: { OR: [{ id: key }, { slug: key }] } });
+      const p = await this.prisma.package.findFirst({ where: { OR: [{ id: key }, { slug: key }], isPublished: true } });
       if (!p) return null;
       const pick = { id: true, order: true, title: true, type: true, startsAt: true, durationMin: true, videoKey: true, youtubeId: true } as const;
       let sessions = await this.prisma.session.findMany({ where: { packageId: p.id, groupId: null }, orderBy: { order: 'asc' }, select: pick });

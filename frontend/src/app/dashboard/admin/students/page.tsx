@@ -23,7 +23,7 @@ export default function StudentsPage() {
   const params = new URLSearchParams({ role: 'STUDENT', page: String(page), pageSize: String(PAGE_SIZE) });
   Object.entries(f).forEach(([k, v]) => v && params.set(k, v));
   const { data, error } = useQuery({ queryKey: ['users', 'students', params.toString()], placeholderData: keepPreviousData, queryFn: () => api<Res>(`/users?${params}`) });
-  const { data: packages } = useQuery({ queryKey: ['packages', 'all'], queryFn: () => api<Package[]>('/packages?all=1') });
+  const { data: packages } = useQuery({ queryKey: ['packages', 'manage'], queryFn: () => api<Package[]>('/packages/manage/all') });
   const filtered = Object.values(f).some(Boolean);
 
   return (
