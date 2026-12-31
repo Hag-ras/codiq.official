@@ -51,10 +51,21 @@ class PackagesController {
     return this.cache.wrap(`pkg:list:${track ?? ''}:${all ? 1 : 0}`, 60, () =>
       this.prisma.package.findMany({
         where: { ...(track ? { track } : {}), ...(all ? {} : { isPublished: true }) },
-        include: { _count: { select: { sessions: true, enrollments: true } } },
+        include: { _count: { select: { sessions: true } } },
         orderBy: [{ track: 'asc' }, { priceOneTime: 'asc' }],
       }).then((l) => l.map(withThumb)),
     );
+  }
+
+  /** The admin's list: hidden courses too, with how many students each has. That number is never public. */
+  @Roles(Role.ADMIN)
+  @Get('manage/all')
+  async manage() {
+    const list = await this.prisma.package.findMany({
+      include: { _count: { select: { sessions: true, enrollments: true } } },
+      orderBy: [{ track: 'asc' }, { priceOneTime: 'asc' }],
+    });
+    return list.map(withThumb);
   }
 
   /**

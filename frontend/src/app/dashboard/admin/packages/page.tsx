@@ -10,7 +10,7 @@ import { TRACK_LABEL, type Package } from '@/lib/types';
 
 export default function AdminCoursesPage() {
   const qc = useQueryClient();
-  const { data } = useQuery({ queryKey: ['packages', 'all'], queryFn: () => api<Package[]>('/packages?all=1') });
+  const { data } = useQuery({ queryKey: ['packages', 'manage'], queryFn: () => api<Package[]>('/packages/manage/all') });
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
